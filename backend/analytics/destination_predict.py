@@ -396,7 +396,7 @@ def build_training_candidates(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """
     try:
         samples = conn.execute(
-            "SELECT voyage_id, mmsi, target_id, target_type, arrival_ts, obs_ts, obs_lat, obs_lon, "
+            "SELECT voyage_id, mmsi, target_id, arrival_ts, obs_ts, obs_lat, obs_lon, "
             "       remaining_h, segment, laden, draught, sog_trail6h "
             "FROM eta_samples"
         ).df()
@@ -427,8 +427,12 @@ def build_training_candidates(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
         else {}
     )
 
-    rows: list[dict] = []
-    for vid, grp in samples.groupby("voyage_id", sort=False):
+    cols: dict[str, list] = {c: [] for c in _CANDIDATE_COLUMNS}
+    frames: list[pd.DataFrame] = []
+    for n_voyages, (vid, grp) in enumerate(samples.groupby("voyage_id", sort=False), start=1):
+        if n_voyages > 1 and (n_voyages - 1) % _CANDIDATE_CHUNK_VOYAGES == 0:
+            frames.append(_candidate_frame(cols))
+            cols = {c: [] for c in _CANDIDATE_COLUMNS}
         grp = grp.sort_values("obs_ts").reset_index(drop=True)
         n = len(grp)
         if n == 0:
@@ -494,32 +498,87 @@ def build_training_candidates(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
                 cell_route, _method = route_cache.distance(lat, lon, target_dict)
                 gc_cell = haversine_nm(clat, clon, target_dict["lat"], target_dict["lon"])
                 route_dist = max(cell_route - gc_cell + float(gc[j]), float(gc[j]))
-                rows.append(
-                    {
-                        "voyage_id": vid,
-                        "mmsi": mmsi,
-                        "arrival_ts": arrival_ts,
-                        "obs_ts": obs_ts,
-                        "remaining_h": float(grp["remaining_h"].iloc[i]),
-                        "target_id": t_ids[j],
-                        "target_type": t_types[j],
-                        "gc_dist_nm": float(gc[j]),
-                        "bearing_align": float(align[j]),
-                        "canal_backtrack": canal_backtrack(
-                            lat, lon, float(t_lat[j]), float(t_lon[j]), chokepoint
-                        ),
-                        "segment": seg,
-                        "laden": laden,
-                        "draught": draught,
-                        "sog_trail6h": trail,
-                        "route_dist_nm": route_dist,
-                        "is_destination": int(t_ids[j] == true_target),
-                        "prev_target_id": prev_target,
-                    }
-                )
+                for name, value in (
+                    ("voyage_id", vid),
+                    ("mmsi", mmsi),
+                    ("arrival_ts", arrival_ts),
+                    ("obs_ts", obs_ts),
+                    ("remaining_h", float(grp["remaining_h"].iloc[i])),
+                    ("target_id", t_ids[j]),
+                    ("target_type", t_types[j]),
+                    ("gc_dist_nm", float(gc[j])),
+                    ("bearing_align", float(align[j])),
+                    (
+                        "canal_backtrack",
+                        canal_backtrack(lat, lon, float(t_lat[j]), float(t_lon[j]), chokepoint),
+                    ),
+                    ("segment", seg),
+                    ("laden", laden),
+                    ("draught", draught),
+                    ("sog_trail6h", trail),
+                    ("route_dist_nm", route_dist),
+                    ("is_destination", int(t_ids[j] == true_target)),
+                    ("prev_target_id", prev_target),
+                ):
+                    cols[name].append(value)
 
+    frames.append(_candidate_frame(cols))
     route_cache.flush()
-    return pd.DataFrame(rows)
+    return _concat_candidate_frames(frames)
+
+
+# Columns of the training candidate frame, in order.
+_CANDIDATE_COLUMNS = (
+    "voyage_id",
+    "mmsi",
+    "arrival_ts",
+    "obs_ts",
+    "remaining_h",
+    "target_id",
+    "target_type",
+    "gc_dist_nm",
+    "bearing_align",
+    "canal_backtrack",
+    "segment",
+    "laden",
+    "draught",
+    "sog_trail6h",
+    "route_dist_nm",
+    "is_destination",
+    "prev_target_id",
+)
+# The candidate rows are materialised as a DataFrame every this many voyages. They
+# used to accumulate as one dict per row until the end: about 1 KB a row, which at
+# 234k voyages (~4.9M rows) took the weekly retrain past its 6 GB MemoryMax and got
+# it OOM-killed on 2026-10-24. Columnar, only one chunk is ever held as Python objects.
+_CANDIDATE_CHUNK_VOYAGES = 10_000
+
+
+def _candidate_frame(cols: dict[str, list]) -> pd.DataFrame:
+    """One chunk of candidate rows (dtypes reconciled across chunks on concat)."""
+    return pd.DataFrame(cols, columns=list(_CANDIDATE_COLUMNS))
+
+
+def _concat_candidate_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """Concatenate chunks into exactly the frame one full build would have produced.
+
+    A chunk in which an optional column is all None infers `object` holding None, where
+    the other chunks infer `str` or `float64` holding NaN (`prev_target_id`, `segment`,
+    `draught`, `sog_trail6h`); concatenated, the column becomes `object` with both.
+    Re-inferring each object or string column over the whole concatenated column
+    restores the single-build dtype and values.
+    """
+    frames = [f for f in frames if not f.empty]
+    if not frames:
+        return pd.DataFrame()  # what the single build returned for no rows
+    if len(frames) == 1:
+        return frames[0]
+    df = pd.concat(frames, ignore_index=True)
+    for c in df.columns:
+        if df[c].dtype == object or pd.api.types.is_string_dtype(df[c].dtype):
+            # From a list, as the single build was: an object ndarray is not re-inferred.
+            df[c] = pd.Series(df[c].tolist(), index=df.index, name=c)
+    return df
 
 
 def _attach_priors(
@@ -626,7 +685,14 @@ def train_and_evaluate(conn: duckdb.DuckDBPyConnection, persist: bool = True) ->
     ml_scored = test.assign(_score=predict_proba(booster, test))
     ml_metrics = _obs_group_metrics(ml_scored, "_score")
 
-    heur_scored = test.assign(_score=[heuristic_raw_score(r) for r in test.to_dict("records")])
+    # Sliced: to_dict("records") on the whole test split builds every row's dict at once.
+    heur_scored = test.assign(
+        _score=[
+            heuristic_raw_score(r)
+            for start in range(0, len(test), 100_000)
+            for r in test.iloc[start : start + 100_000].to_dict("records")
+        ]
+    )
     heur_metrics = _obs_group_metrics(heur_scored, "_score")
 
     report["ml_metrics"] = ml_metrics

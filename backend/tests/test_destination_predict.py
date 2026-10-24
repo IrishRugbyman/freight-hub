@@ -552,5 +552,55 @@ def test_score_candidates_falls_back_to_heuristic_on_stale_model_feature_mismatc
     assert scored["method"].iloc[0] == "heuristic"
 
 
+# ---------------------------------------------------------------------------
+# Chunked candidate build: concatenated chunks equal one single build
+# ---------------------------------------------------------------------------
+
+
+def _chunks_vs_single(*chunks: dict[str, list]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(concatenated chunk frames, one frame built from all rows at once)."""
+    merged = {c: [v for ch in chunks for v in ch[c]] for c in chunks[0]}
+    got = dp._concat_candidate_frames([pd.DataFrame(ch) for ch in chunks])
+    return got, pd.DataFrame(merged)
+
+
+def test_concat_candidate_frames_all_none_string_chunk_matches_single_build():
+    got, want = _chunks_vs_single(
+        {"prev_target_id": ["port_a", None], "segment": ["Capesize", "Panamax"]},
+        {"prev_target_id": [None, None], "segment": [None, None]},
+    )
+    pd.testing.assert_frame_equal(got, want)
+    assert pd.api.types.is_string_dtype(got["prev_target_id"].dtype)
+
+
+def test_concat_candidate_frames_all_none_float_chunk_stays_float64():
+    got, want = _chunks_vs_single({"draught": [9.5, None]}, {"draught": [None, None]})
+    pd.testing.assert_frame_equal(got, want)
+    assert got["draught"].dtype == np.float64
+
+
+def test_concat_candidate_frames_bool_chunk_and_none_chunk_matches_single_build():
+    got, want = _chunks_vs_single({"laden": [True, False]}, {"laden": [None, True]})
+    pd.testing.assert_frame_equal(got, want)
+
+
+def test_concat_candidate_frames_numeric_columns_untouched():
+    got, want = _chunks_vs_single(
+        {"mmsi": [1, 2], "is_destination": [1, 0]}, {"mmsi": [3], "is_destination": [0]}
+    )
+    pd.testing.assert_frame_equal(got, want)
+    assert got["mmsi"].dtype == np.int64
+
+
+def test_build_training_candidates_chunk_size_does_not_change_the_frame(monkeypatch):
+    conn = duckdb.connect(":memory:")
+    _seed_voyage_db(conn)
+    whole = dp.build_training_candidates(conn)
+    monkeypatch.setattr(dp, "_CANDIDATE_CHUNK_VOYAGES", 1)
+    chunked = dp.build_training_candidates(conn)
+    assert whole["voyage_id"].nunique() > 1  # otherwise there is only one chunk
+    pd.testing.assert_frame_equal(chunked, whole)
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

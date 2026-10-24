@@ -4,6 +4,45 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-10-24 - destination retrain fits in its 6 GB cap again (OOM-killed two weeks running)
+
+`freight-dest-retrain` was OOM-killed at its `MemoryMax=6G` on 2026-10-17 and 2026-10-24,
+so the destination reranker went two weekly retrains without one. Cause: the label set
+grew from 130k voyages (2026-09-10, 4.35 GB peak) to 234,643, and
+`build_training_candidates` held every candidate row as its own Python dict (17 keys,
+about 1 KB a row) until the end, then built the DataFrame from the list. The unit's own
+comment said what to do on a cgroup OOM: chunk the build, not raise the number.
+
+- `build_training_candidates` appends to per-column lists and materialises a DataFrame
+  every `_CANDIDATE_CHUNK_VOYAGES` (10,000) voyages, so only one chunk is ever held as
+  Python objects. `_concat_candidate_frames` re-infers each object/string column over
+  the whole concatenated column: a chunk in which an optional column (`prev_target_id`,
+  `segment`, `draught`, `sog_trail6h`) is all None infers `object` where the others
+  infer `str`/`float64`, and pandas 3 would otherwise leave the joined column `object`
+  with a mix of None and NaN. No empty chunk is ever emitted.
+- The `eta_samples` read drops `target_type`, which was never used (the type comes from
+  `eta_targets`); the test-split heuristic scoring calls `to_dict("records")` per
+  100k-row slice instead of on the whole split.
+- Verified identical to the old build, dtypes included (`assert_frame_equal`), on a real
+  3,000-voyage slice at 400 voyages per chunk. Tests: chunk size 1 vs one chunk gives
+  the same frame, and the all-None string/float/bool chunk cases against a single
+  `pd.DataFrame` build as the oracle. Both tests failed on the first version (a leading
+  empty chunk turned `voyage_id` into float64; an object ndarray is not re-inferred,
+  only a list is).
+- **Full dry run, 234,643 voyages / 4,516,701 rows, under the unit's own 6G cap: 4.03 GB
+  peak, 15m23s, exit 0.** Heuristic top-1 0.640 / top-3 0.907, ML 0.702 / 0.963, so the
+  challenger still wins and would promote. The next timer run (Sat 02:20) does it for
+  real.
+- Headroom is now ~2 GB and the label set is still growing; the rest of the peak is
+  after the build (`_attach_priors` copies, the train/calib/test frames, LightGBM).
+  If it nears the cap again, the next step is a rolling training window or float32
+  features, both of which change the model and need the gate re-checked.
+
+Also on 2026-10-24, from the same investigation: every other freight timer unit without a
+sized cap (`freight-mst`, `freight-registry`, `freight-api-errors`) got
+`MemoryMax=4G` via `~/ops/batch-memory-cap.sh`. `freight-analytics-derived` was
+OOM-killed at its 5G cap on 2026-10-21; not investigated yet.
+
 ## 2026-09-28 - main.py split into routers; ETA target seeding stops depending on the web app
 
 `backend/app/main.py` had grown to 8,963 lines holding all 83 endpoints plus the
