@@ -79,7 +79,10 @@ Use `fresh_cutoff()` / `visible_cutoff()` from `app/common.py` rather than re-de
   that they return empty, so a long lock reads as no data, never as old data.
   `/api/health` reads with `HEALTH_RETRIES` (10 x 0.3 s) and `feed_status()` caches a
   known answer for 30 s. Before 2026-10-29 health made three reads at the default 9 s
-  budget each, so a held collector lock cost 27 s.
+  budget each, so a held collector lock cost 27 s. The lock itself was the collector's
+  per-row `executemany` writes (58 s per snapshot, 44 s per 90 s live cycle), made bulk
+  the same day in market-data (`ais/collector.py`, ~0.2 s); a "gave up" warning in this
+  journal now means a genuinely stuck writer, not routine contention.
 - Writing any file at runtime uses `common.write_atomic()` (tempfile + `os.replace`).
 
 ## Batch jobs (systemd, unit files live in this directory)
