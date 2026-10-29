@@ -40,6 +40,8 @@ Tanker demolition and the two fleet-age proxies shipped 2026-07-27. Remaining:
       state a measured skew rather than a suspected one.
 - [ ] Our own chokepoint transit index rebased to collection start, charted next to (never spliced
       with) the Baltic series.
+- [ ] Hormuz as a `live` signal from Global Fishing Watch AIS presence, and a GFW Suez/Hormuz
+      baseline from 2023. Plan and constraints in `ROADMAP.md` Phase 5.2 and 5.4.
 
 ## Deliberately not building
 

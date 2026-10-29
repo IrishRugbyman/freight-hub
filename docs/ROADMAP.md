@@ -24,6 +24,47 @@ Only worth doing if the Leaflet map feels like the performance bottleneck. Every
 
 ---
 
+## Phase 5 - Global Fishing Watch data: fill the gaps our terrestrial AIS cannot see
+
+Access is in place and probed (CHANGELOG 2026-10-29). Rules specific to this source:
+token backend-only, GFW data cached in its own DuckDB (`gfw.duckdb`, owned by its
+fetcher, read-only from the API), "Powered by Global Fishing Watch" on every surface
+that shows it, and GFW numbers labelled as GFW, never merged into our own AIS counts.
+They come from a different receiver network and a 3-5 day lag.
+
+- [ ] **5.1 Fetcher.** `registry/fetch_gfw.py`: daily timer after the MST crawl, with
+      `OnFailure=alert-email@%N.service`. Pulls `/4wings/report` per configured
+      polygon (start with Hormuz, then Bab-el-Mandeb and Suez), for AIS presence
+      (`cargo`, daily distinct MMSI) and radar presence (per pass, matched vs
+      unmatched). Re-pull the trailing 10 days each run, because GFW backfills late
+      passes. Serialise requests (one concurrent report), retry on 524 via the
+      last-report endpoint. Tests: response parsing, pass grouping, idempotent upsert.
+- [ ] **5.2 Hormuz on `/cycle`.** A `live` signal in `cycle_signals.yaml` from GFW AIS
+      presence (daily cargo count, 7-day mean), with a threshold and falsifier like
+      every other tile. The radar count is shown only for full-coverage passes on the
+      6-day orbit repeat, never as a daily line. This replaces the "no AIS coverage"
+      gap note with a stated-lag reading.
+- [ ] **5.3 Tanker/bulk split.** Classify the GFW MMSIs that GFW calls `cargo`:
+      join to PG `vessels` first, then GFW vessel identity (`/v3/vessels/search`,
+      cached once per MMSI, a few hundred requests). Ship the split only if more than
+      80% of daily presence gets classified. Otherwise it stays `cargo` with that
+      reason stated.
+- [ ] **5.4 History for baselines.** Backfill GFW AIS presence for the Suez and Hormuz
+      polygons from 2023 to give the transit tiles a pre-2026-06-09 baseline, charted
+      next to our own index, never spliced into it.
+- [ ] **5.5 Vessel panel: AIS-off events.** `public-global-gaps-events` (12h+ gaps
+      starting 50+ nm offshore) per vessel, fetched on demand through the backend and
+      cached, shown next to the Equasis/OFAC facts as an observed event, not a risk
+      score.
+- [ ] **5.6 Dark-vessel indicator (research first).** Unmatched radar detections at
+      Hormuz/Bab-el-Mandeb, with a length cut if the per-detection data carries one
+      (unconfirmed). Do not publish until the small-craft share is measured; until
+      then it is a research note, not a tile.
+- [ ] Revisit after 5.1-5.2: whether GFW port visits (all vessel types) can serve as
+      arrival labels for `research/supply-nowcast` and as a cross-check on MST port calls.
+
+---
+
 ## Backlog (not yet phased)
 
 Promote to a phase only with a written plan:
@@ -60,10 +101,10 @@ Promote to a phase only with a written plan:
 ## Deliberately Not Building
 
 - **Global AIS coverage:** terrestrial receivers make mid-ocean subscription useless; the 24 curated basins cover every chokepoint that matters.
-- **Satellite AIS / paid data:** out of budget and against the free-source ethos.
+- **Satellite AIS / paid data:** out of budget and against the free-source ethos. The exception is GFW's free, delayed, aggregated satellite AIS (Phase 5): it fills gaps on the board, and the live map stays terrestrial.
 - **Destination-string geocoding:** the free-text destination field is garbage-in and stays an untrusted ETA target. (ETA *itself* is now a planned initiative, computed only to resolved chokepoint/port targets - see `docs/ROADMAP_TRUE_ETA.md`. ML gated on accumulated clean history; physics ships first.)
 - **WebSocket bidirectional streaming:** SSE (Phase 4, optional) is sufficient for a read-only feed.
-- **Backfilling history:** impossible by definition; charts honestly start at their collection date.
+- **Backfilling history:** impossible for our own AIS; charts of our own data honestly start at their collection date. GFW history (Phase 5.4) is a separate, labelled series beside them, never spliced in.
 - **Per-visitor accounts/auth:** public showcase.
 - **External sanctions lists ingestion:** risk scoring uses only owned data and public registry facts; matching named sanctioned entities is a legal-grade exercise this project should not pretend to do.
 - **Aggressive Equasis crawling:** one request per 6-10s with a per-run cap, full stop. Do not rotate accounts or evade blocks.

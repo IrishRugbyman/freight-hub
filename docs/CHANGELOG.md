@@ -4,6 +4,45 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-10-29 - Global Fishing Watch API access, probed at Hormuz
+
+Registered for the Global Fishing Watch API (free, self-serve). The token is
+`GFW_API_TOKEN` in `backend/.env`, backed up encrypted in `~/ops/secrets`. Nothing
+consumes it yet. This entry records the probe, so the build plan (ROADMAP Phase 5)
+starts from measured facts.
+
+**Terms that constrain any build** (read 2026-10-29 from the API docs and terms):
+CC BY-NC 4.0, non-commercial only. The token may not appear in any public web
+interface, so it is backend-only and served through our own cache. Every page that
+shows the data needs a "Powered by Global Fishing Watch" link to globalfishingwatch.org.
+Quota is 50,000 requests/day and 1.5M/month, with one concurrent `/4wings/report` per
+user. Going over the quota blocks the account for 24 hours or 30 days.
+
+**What it adds that we lack.** Our AIS is terrestrial (aisstream), so Hormuz and 7 of
+25 basins are empty. GFW merges satellite AIS and Sentinel-1 radar, with history back
+to 2012 (AIS) and 2017 (radar). Port visits, loitering and AIS-gap events cover all
+vessel types. Encounters only cover pairs involving fishing, carrier or bunker vessels,
+so they do not see tanker-to-tanker STS transfers.
+
+**Probe, Hormuz box lon 55.8-57.2 / lat 25.8-27.0:**
+- `public-global-sar-presence` (radar), 2026-07-29 to 2026-10-25: a pass covered the
+  box on 55 of 89 days, with data up to about 5 days old. Detections per pass ran
+  19-166, and the variation follows how much of the box each pass covered, not traffic.
+  The full-coverage passes repeat on the 6-day Sentinel-1 orbit cycle (2026-09-13, -19,
+  -25, 10-07, -13, -19). That subset is the only comparable series: about 100 vessels
+  in August, about 150 in October. About 65% of detections have no AIS match. These
+  are not shadow tankers: small craft and anchored or coastal vessels are mixed in, so
+  any "dark" signal needs a size cut first.
+- `public-global-presence` (GFW AIS, including satellite), October: 40-69 distinct
+  `cargo` MMSIs a day in the box, 3-4 days behind. This is the first daily vessel
+  count we have at Hormuz.
+- GFW folds tankers into `vessel_type='cargo'` (a `'tanker'` filter returns null).
+  Our PG `vessels` table knows 122 of the 367 MMSIs seen (120 bulk, 2 tanker), so a
+  tanker/bulk split needs another classifier (GFW vessel identity per MMSI is the
+  candidate).
+- API quirk: the `/4wings/report` body takes `geojson` as a JSON object. A stringified
+  FeatureCollection, as in the docs' example, returns 422 "body malformed".
+
 ## 2026-10-24 - destination retrain fits in its 6 GB cap again (OOM-killed two weeks running)
 
 `freight-dest-retrain` was OOM-killed at its `MemoryMax=6G` on 2026-10-17 and 2026-10-24,
