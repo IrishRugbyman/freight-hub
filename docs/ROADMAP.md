@@ -65,6 +65,27 @@ They come from a different receiver network and a 3-5 day lag.
 
 ---
 
+## Phase 6 - Waterway drought: Panama Canal and Rhine draught constraints
+
+Low water cuts what a ship or barge can load. That is a freight-supply shock: Panama
+transit caps in 2023-24, and Rhine barge surcharges for coal and oil products to
+Germany/Switzerland. It belongs on `/cycle` as a watched signal with a threshold and a
+falsifier.
+
+- [ ] **6.1 Rhine at Kaub.** Daily discharge and gauge level from PEGELONLINE (WSV,
+      open REST, no key; station `KAUB` answered 2026-10-29). The REST API serves recent
+      data only, so store daily from day one. Find the long history (BfG/GRDC) before
+      stating any percentile, and leave the percentile out until it exists.
+- [ ] **6.2 Gatun Lake level.** The Panama Canal Authority's published daily lake level and
+      draft restrictions. Verify the source is machine-readable before committing. If it
+      is not, it becomes a `registered` tile, not a scraped one.
+- [ ] **6.3 Leading indicator.** SPI-3/SPI-6 over the Rhine and Gatun catchments via
+      `climate-indices`, on ERA5 precipitation. This shares the precipitation ingest and SPI
+      module with energy ROADMAP Phase 89, so build it once in market-data. Publish only if
+      it measurably leads the level series.
+
+---
+
 ## Backlog (not yet phased)
 
 Promote to a phase only with a written plan:
