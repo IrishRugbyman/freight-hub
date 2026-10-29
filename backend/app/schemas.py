@@ -112,7 +112,7 @@ class RouteResult(ApiModel):
     fwd_curve_effect: float
     freight: float
     freight_base: float
-    freight_bwet_adjusted: bool
+    freight_index: str | None = None
     port_cost: float
     finance_cost: float
     insurance_cost: float
@@ -125,12 +125,14 @@ class RouteResult(ApiModel):
     status_near: str
 
 
-class BwetInfo(ApiModel):
-    bwet_close: float | None
-    bwet_baseline: float
-    scale_factor: float
-    source: str
-    bwet_date: str | None
+class FreightIndexInfo(ApiModel):
+    """One Baltic tanker index against its 2023-24 mean; scale_factor None = no fixing."""
+
+    series: str
+    value: float | None
+    baseline: float | None
+    scale_factor: float | None
+    date: str | None
 
 
 class ArbMatrixCell(ApiModel):
@@ -144,13 +146,14 @@ class ArbMatrixCell(ApiModel):
 class RoutesResponse(ApiModel):
     name: str
     as_of: str
+    prices_as_of: str | None = None
     spots: dict[str, float]
     routes: list[RouteResult]
     n_open: int
     n_closed: int
     n_near: int
     hist_series: list[dict]
-    bwet: BwetInfo
+    freight_indices: list[FreightIndexInfo]
     matrix: list[ArbMatrixCell] = []
     matrix_origins: list[str] = []
     matrix_destinations: list[str] = []

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from fastapi import APIRouter
 from loaders.freight import load_ais_dispersion
 
 from ..runner_dispersion import run_dispersion_default
-from ..runner_routes import run_routes_default
+from ..runner_routes import routes_cached
 from ..schemas import (
     AisDispersionRow,
     DispersionResponse,
@@ -17,6 +18,7 @@ from ..schemas import (
 )
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 
 _STATIC = Path(__file__).resolve().parent.parent / "static"  # app/static
@@ -32,8 +34,19 @@ def _serve_cached(static_path: Path, compute_fn, schema_class):
 
 @router.get("/api/routes", response_model=RoutesResponse)
 def routes():
-    """Transport-arb route matrix (precomputed, static JSON fallback to live compute)."""
-    return _serve_cached(_STATIC_ROUTES, run_routes_default, RoutesResponse)
+    """Transport-arb route matrix, computed live (6 h cache).
+
+    Falls back to the last precomputed snapshot only if the compute fails; that snapshot
+    carries its own ``as_of``/``prices_as_of``, so the page shows its age rather than
+    passing it off as today's.
+    """
+    try:
+        return routes_cached()
+    except Exception:
+        log.exception("routes compute failed; serving the static snapshot")
+        if _STATIC_ROUTES.exists():
+            return RoutesResponse.model_validate_json(_STATIC_ROUTES.read_text())
+        raise
 
 
 @router.get("/api/dispersion", response_model=DispersionResponse)

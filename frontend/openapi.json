@@ -869,53 +869,6 @@
         "title": "ArrivalsResponse",
         "type": "object"
       },
-      "BwetInfo": {
-        "properties": {
-          "bwet_baseline": {
-            "title": "Bwet Baseline",
-            "type": "number"
-          },
-          "bwet_close": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bwet Close"
-          },
-          "bwet_date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bwet Date"
-          },
-          "scale_factor": {
-            "title": "Scale Factor",
-            "type": "number"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          }
-        },
-        "required": [
-          "bwet_close",
-          "bwet_baseline",
-          "scale_factor",
-          "source",
-          "bwet_date"
-        ],
-        "title": "BwetInfo",
-        "type": "object"
-      },
       "CargoStateChangeRow": {
         "properties": {
           "cargo_state": {
@@ -4914,6 +4867,68 @@
         "title": "FleetUtilizationRow",
         "type": "object"
       },
+      "FreightIndexInfo": {
+        "description": "One Baltic tanker index against its 2023-24 mean; scale_factor None = no fixing.",
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "scale_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Factor"
+          },
+          "series": {
+            "title": "Series",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "series",
+          "value",
+          "baseline",
+          "scale_factor",
+          "date"
+        ],
+        "title": "FreightIndexInfo",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -7425,9 +7440,16 @@
             "title": "Freight Base",
             "type": "number"
           },
-          "freight_bwet_adjusted": {
-            "title": "Freight Bwet Adjusted",
-            "type": "boolean"
+          "freight_index": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freight Index"
           },
           "fwd_curve_effect": {
             "title": "Fwd Curve Effect",
@@ -7510,7 +7532,7 @@
           "fwd_curve_effect",
           "freight",
           "freight_base",
-          "freight_bwet_adjusted",
+          "freight_index",
           "port_cost",
           "finance_cost",
           "insurance_cost",
@@ -7531,8 +7553,12 @@
             "title": "As Of",
             "type": "string"
           },
-          "bwet": {
-            "$ref": "#/components/schemas/BwetInfo"
+          "freight_indices": {
+            "items": {
+              "$ref": "#/components/schemas/FreightIndexInfo"
+            },
+            "title": "Freight Indices",
+            "type": "array"
           },
           "hist_series": {
             "items": {
@@ -7582,6 +7608,17 @@
             "title": "Name",
             "type": "string"
           },
+          "prices_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prices As Of"
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/RouteResult"
@@ -7600,13 +7637,14 @@
         "required": [
           "name",
           "as_of",
+          "prices_as_of",
           "spots",
           "routes",
           "n_open",
           "n_closed",
           "n_near",
           "hist_series",
-          "bwet",
+          "freight_indices",
           "matrix",
           "matrix_origins",
           "matrix_destinations"
@@ -14099,7 +14137,7 @@
     },
     "/api/health": {
       "get": {
-        "description": "DB reachability + count and timestamp of currently-tracked vessels.\n\n`ok` stays a statement about *this service*, not about the upstream feed:\nuptime monitoring watches it, and flipping it during an aisstream outage\nwould page for something no deploy of ours can fix. The feed's own state is\nreported separately, and honestly.",
+        "description": "DB reachability + count and timestamp of currently-tracked vessels.\n\n`ok` stays a statement about *this service*, not about the upstream feed:\nuptime monitoring watches it, and flipping it during an aisstream outage\nwould page for something no deploy of ours can fix. The feed's own state is\nreported separately, and honestly.\n\nReads use the short ``HEALTH_RETRIES`` lock budget: uptime monitoring needs an\nanswer in seconds, and a locked read now reports no data rather than old data.",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
@@ -14180,7 +14218,7 @@
     },
     "/api/routes": {
       "get": {
-        "description": "Transport-arb route matrix (precomputed, static JSON fallback to live compute).",
+        "description": "Transport-arb route matrix, computed live (6 h cache).\n\nFalls back to the last precomputed snapshot only if the compute fails; that snapshot\ncarries its own ``as_of``/``prices_as_of``, so the page shows its age rather than\npassing it off as today's.",
         "operationId": "routes_api_routes_get",
         "responses": {
           "200": {

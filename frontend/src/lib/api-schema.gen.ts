@@ -1700,6 +1700,9 @@ export interface paths {
          *     uptime monitoring watches it, and flipping it during an aisstream outage
          *     would page for something no deploy of ours can fix. The feed's own state is
          *     reported separately, and honestly.
+         *
+         *     Reads use the short ``HEALTH_RETRIES`` lock budget: uptime monitoring needs an
+         *     answer in seconds, and a locked read now reports no data rather than old data.
          */
         get: operations["health_api_health_get"];
         put?: never;
@@ -1769,7 +1772,11 @@ export interface paths {
         };
         /**
          * Routes
-         * @description Transport-arb route matrix (precomputed, static JSON fallback to live compute).
+         * @description Transport-arb route matrix, computed live (6 h cache).
+         *
+         *     Falls back to the last precomputed snapshot only if the compute fails; that snapshot
+         *     carries its own ``as_of``/``prices_as_of``, so the page shows its age rather than
+         *     passing it off as today's.
          */
         get: operations["routes_api_routes_get"];
         put?: never;
@@ -2233,19 +2240,6 @@ export interface components {
             total_vessels: number;
             /** Window Days */
             window_days: number;
-        };
-        /** BwetInfo */
-        BwetInfo: {
-            /** Bwet Baseline */
-            bwet_baseline: number;
-            /** Bwet Close */
-            bwet_close: number | null;
-            /** Bwet Date */
-            bwet_date: string | null;
-            /** Scale Factor */
-            scale_factor: number;
-            /** Source */
-            source: string;
         };
         /** CargoStateChangeRow */
         CargoStateChangeRow: {
@@ -3443,6 +3437,22 @@ export interface components {
             /** Unknown Count */
             unknown_count: number;
         };
+        /**
+         * FreightIndexInfo
+         * @description One Baltic tanker index against its 2023-24 mean; scale_factor None = no fixing.
+         */
+        FreightIndexInfo: {
+            /** Baseline */
+            baseline: number | null;
+            /** Date */
+            date: string | null;
+            /** Scale Factor */
+            scale_factor: number | null;
+            /** Series */
+            series: string;
+            /** Value */
+            value: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -4144,8 +4154,8 @@ export interface components {
             freight: number;
             /** Freight Base */
             freight_base: number;
-            /** Freight Bwet Adjusted */
-            freight_bwet_adjusted: boolean;
+            /** Freight Index */
+            freight_index: string | null;
             /** Fwd Curve Effect */
             fwd_curve_effect: number;
             /** Gross Margin */
@@ -4186,7 +4196,8 @@ export interface components {
         RoutesResponse: {
             /** As Of */
             as_of: string;
-            bwet: components["schemas"]["BwetInfo"];
+            /** Freight Indices */
+            freight_indices: components["schemas"]["FreightIndexInfo"][];
             /** Hist Series */
             hist_series: {
                 [key: string]: unknown;
@@ -4214,6 +4225,8 @@ export interface components {
             n_open: number;
             /** Name */
             name: string;
+            /** Prices As Of */
+            prices_as_of: string | null;
             /** Routes */
             routes: components["schemas"]["RouteResult"][];
             /** Spots */

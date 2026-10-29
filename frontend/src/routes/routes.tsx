@@ -12,8 +12,9 @@ import {
   type RouteResult,
   type RoutesResponse,
   type ArbMatrixCell,
-  type BwetInfo,
+  type FreightIndexInfo,
 } from '@/lib/api'
+import { dataAge } from '@/lib/dataAge'
 
 export const Route = createFileRoute('/routes')({ component: RoutesPage })
 
@@ -102,35 +103,48 @@ function ArbHeatmap({ matrix, origins, destinations }: {
   )
 }
 
-function BwetBanner({ bwet }: { bwet: BwetInfo }) {
-  const level = bwet.scale_factor > 3 ? 'high' : bwet.scale_factor > 1.5 ? 'elevated' : 'normal'
-  const color = level === 'high' ? '#ef4444' : level === 'elevated' ? '#eab308' : '#22c55e'
+const INDEX_LABEL: Record<string, string> = {
+  BDTI: 'Baltic Dirty Tanker (crude routes)',
+  BCTI: 'Baltic Clean Tanker (product routes)',
+}
+
+function freightLevel(scale: number | null) {
+  if (scale == null) return { level: 'no fixing', color: '#78716c' }
+  if (scale > 3) return { level: 'high', color: '#ef4444' }
+  if (scale > 1.5) return { level: 'elevated', color: '#eab308' }
+  return { level: 'normal', color: '#22c55e' }
+}
+
+function FreightBanner({ indices }: { indices: FreightIndexInfo[] }) {
   return (
     <Card>
       <CardContent className="pt-5">
-        <div className="flex items-center gap-6 flex-wrap">
-          <div>
-            <p className="text-xs text-muted-foreground">BWET (tanker freight proxy)</p>
-            <p className="text-2xl font-mono font-bold" style={{ color }}>${fmtu(bwet.bwet_close ?? 0, 2)}</p>
-            <p className="text-xs text-muted-foreground">as of {bwet.bwet_date}</p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">vs 2023-24 baseline</p>
-            <p className="text-xl font-mono font-semibold" style={{ color }}>{bwet.scale_factor.toFixed(1)}x</p>
-            <p className="text-xs text-muted-foreground">${fmtu(bwet.bwet_baseline, 1)} baseline</p>
-          </div>
-          <div className="flex-1 min-w-48">
-            <p className="text-xs text-muted-foreground mb-1">
-              Freight level: <span style={{ color }}>{level.toUpperCase()}</span>
-            </p>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {level === 'high'
-                ? `At ${bwet.scale_factor.toFixed(0)}x 2023-24 norms. Most long-haul routes uneconomic.`
-                : level === 'elevated'
-                ? 'Above historical average. Long-haul margins compressed.'
-                : 'Near historical average. Routes valued at baseline economics.'}
-            </p>
-          </div>
+        <div className="flex items-start gap-8 flex-wrap">
+          {indices.map(fi => {
+            const { level, color } = freightLevel(fi.scale_factor)
+            const age = dataAge(fi.date, 4)
+            return (
+              <div key={fi.series}>
+                <p className="text-xs text-muted-foreground">{INDEX_LABEL[fi.series] ?? fi.series}</p>
+                <p className="text-2xl font-mono font-bold" style={{ color }}>
+                  {fi.value != null ? fmtu(fi.value, 0) : '-'}
+                  <span className="text-base font-semibold ml-2">
+                    {fi.scale_factor != null ? `${fi.scale_factor.toFixed(1)}x` : ''}
+                  </span>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  vs {fi.baseline != null ? fmtu(fi.baseline, 0) : '-'} (2023-24 mean) · {level}
+                </p>
+                <p className={`text-xs ${age.stale ? 'text-amber-400' : 'text-muted-foreground'}`}>{age.text}</p>
+              </div>
+            )
+          })}
+          <p className="flex-1 min-w-48 text-xs text-muted-foreground leading-relaxed">
+            Each seaborne route's freight is its 2023-24 cost scaled by its own index: crude
+            tonnage by the BDTI, product tonnage by the BCTI. Pipeline tariffs, including the
+            Seaway leg of Cushing to Rotterdam, are not scaled. The index is a composite, so
+            this is a proxy for the route's own assessment (TD3C, TC5, ...), not a substitute.
+          </p>
         </div>
       </CardContent>
     </Card>
@@ -171,7 +185,7 @@ function RouteTable({ routes }: { routes: RouteResult[] }) {
               <td className="text-right py-1.5 pr-3">{fmtu(r.dest_fwd)}</td>
               <td className="text-right py-1.5 pr-3 text-muted-foreground">
                 {fmtu(r.freight)}
-                {r.freight_bwet_adjusted && <span className="text-[9px] text-yellow-500 ml-0.5">BWET</span>}
+                {r.freight_index && <span className="text-[9px] text-yellow-500 ml-0.5">{r.freight_index}</span>}
               </td>
               <td className="text-right py-1.5 pr-3 font-semibold" style={{ color: STATUS_COLOR[r.status_near] }}>
                 {fmt(r.net_margin)}
@@ -188,7 +202,7 @@ function RouteTable({ routes }: { routes: RouteResult[] }) {
         </tbody>
       </table>
       <p className="text-xs text-muted-foreground mt-2">
-        Net = F(dest, T+voyage) - P(origin) - freight - port - finance - insurance. Base = no BWET adj.
+        Net = F(dest, T+voyage) - P(origin) - freight - port - finance - insurance. Base = freight at the 2023-24 index level.
       </p>
     </div>
   )
@@ -296,14 +310,21 @@ function RoutesPage() {
 
       {data && (
         <>
-          <BwetBanner bwet={data.bwet} />
+          <FreightBanner indices={data.freight_indices} />
 
           {/* Summary strip */}
           <div className="flex gap-4 text-sm font-mono items-center">
             <span className="text-green-400">{data.n_open} open</span>
             <span className="text-yellow-400">{data.n_near} near</span>
             <span className="text-muted-foreground">{data.n_closed} closed</span>
-            <span className="text-xs text-muted-foreground ml-2">as of {data.as_of}</span>
+            {(() => {
+              const age = dataAge(data.prices_as_of, 4)
+              return (
+                <span className={`text-xs ml-2 ${age.stale ? 'text-amber-400' : 'text-muted-foreground'}`}>
+                  oil {age.text}
+                </span>
+              )
+            })()}
             <div className="ml-auto flex gap-4 text-xs text-muted-foreground">
               {Object.entries(data.spots).map(([p, v]) => (
                 <span key={p}><span className="text-foreground font-mono">${fmtu(v, 2)}</span> {p}</span>

@@ -67,9 +67,19 @@ Use `fresh_cutoff()` / `visible_cutoff()` from `app/common.py` rather than re-de
 - `slowapi` limiter, 240/minute per IP, 429 JSON body.
 - GZip above 2048 bytes (the vessels payload is 1.5 MB+ raw).
 - CORS is an explicit allow-list: `https://freight.lbzgiu.xyz` + `http://localhost:5173`, GET only.
-- Static-backed endpoints (`/api/routes`, `/api/dispersion`) serve precomputed JSON from
-  `app/static/` via `_serve_cached()` (`routers/research.py`) and fall back to a live compute when the file is absent.
-  Regenerate with `.venv/bin/python precompute_freight.py`.
+- `/api/routes` is computed live through `runner_routes.routes_cached()` (6 h in-process
+  TTL, ~1.6 s of PG reads) and falls back to `app/static/routes_default.json` only if the
+  compute raises. `/api/dispersion` serves `app/static/dispersion_default.json` via
+  `_serve_cached()`: its inputs are a one-off licensed extract ending 2025-12-15, so it
+  cannot be refreshed and the page labels it a research archive. Regenerate both
+  snapshots with `.venv/bin/python precompute_freight.py` after a schema change, or the
+  fallback stops validating.
+- **Lock fallbacks are age-capped.** `live_all()` / `live_visible()` substitute a cached
+  frame for a locked read only while it is under `_LIVE_STALE_MAX_S` (300 s) old; past
+  that they return empty, so a long lock reads as no data, never as old data.
+  `/api/health` reads with `HEALTH_RETRIES` (10 x 0.3 s) and `feed_status()` caches a
+  known answer for 30 s. Before 2026-10-29 health made three reads at the default 9 s
+  budget each, so a held collector lock cost 27 s.
 - Writing any file at runtime uses `common.write_atomic()` (tempfile + `os.replace`).
 
 ## Batch jobs (systemd, unit files live in this directory)

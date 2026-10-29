@@ -4,6 +4,49 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-10-29 - Phase 7: no page shows stale data as current
+
+First phase of the display-to-decisions arc (ROADMAP). Audit found two frozen pages, an
+overclaiming label and a health check that could take 27 s and answer with old data.
+
+**/routes: stale, and wrong.** The page served a static snapshot dated 2026-08-14 that
+nothing regenerated. Behind it was a correctness bug: freight was scaled by the BWET ETF
+*price* (54x its 2023-24 mean on 2026-10-23, against 6.3x for the Baltic Dirty Tanker
+Index), so the VLCC routes were charged ~$80/bbl and every route was closed by
+construction. Now scaled per route by BDTI (crude) or BCTI (products), pipeline legs
+unscaled, history scaled per day the same way (detail in the transport-arb CHANGELOG).
+The endpoint computes live behind a 6 h cache with the snapshot as a failure fallback, and
+the page shows the oil data date and each index fixing date, amber when past 4 days.
+All 8 routes are still closed: freight really is 6.3x / 3.5x baseline.
+
+**/dispersion: relabelled a research archive.** Its backtest stops at 2025-12-15 because
+its 5TC and historical-dispersion inputs are a one-off licensed extract. The page now says
+so, badges it "not live", and separates it from the live AIS series (which gets its own
+data date and states the 2026-08-06 to 2026-09-08 outage gap). The Sharpe card read "10y
+OOS"; it is one fixed-parameter backtest with no holdout, so it now reads "10y, fixed
+params". Checked while there: no look-ahead, the engine lags positions one bar.
+
+**/cycle.** Already flagged stale rows ("needs review - recorded <date>"), so no code
+change. Container rates refreshed from the SSE primary pages: CCFI 1876.27, SCFI 3681.34,
+2026-10-23. Searched 2026-10-29 and left as recorded, still flagged: container orderbook
+(43.9% Alphaliner October seen only in a search snippet, Splash247 page returned 403;
+Linerlytica ~45% undated), dry-bulk orderbook, tanker orderbook (an all-tanker 29% exists
+but not on the recorded crude basis) and tanker scrapping (no newer tally). Hormuz stays a
+published gap.
+
+**/api/health: 27 s and old data.** Three sequential DuckDB reads each spent the full 9 s
+lock-retry budget while the collector held the write lock (journal 2026-10-29 22:42-22:45:
+17 "gave up" warnings beside a 6,063-vessel snapshot write and a websocket reconnect).
+The locked read then fell back to a cached frame with no age limit, which reported 4,460
+vessels last updated 2026-10-13. Now: the fallback frame must be under 300 s old,
+`feed_status()` caches a known answer for 30 s, and health reads with a 3 s budget per
+read. Not explained: how a 2026-10-13 frame survived in the cache of a single-worker
+process that read successfully every few minutes; the age cap closes the symptom either
+way. 6 tests in `test_live_cache.py`, two mutation-checked.
+
+**Shared:** `frontend/src/lib/dataAge.ts` (data-age label from the newest input's date,
+unknown date = stale), 8 vitest cases including a DST crossing.
+
 ## 2026-10-29 - Global Fishing Watch API access, probed at Hormuz
 
 Registered for the Global Fishing Watch API (free, self-serve). The token is

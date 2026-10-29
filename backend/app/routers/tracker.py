@@ -16,7 +16,14 @@ from quant_lib.freight import flag_from_mmsi
 
 from .. import db
 from ..common import iso
-from ..live import covered_regions, feed_status, live_all, live_visible, query_live
+from ..live import (
+    HEALTH_RETRIES,
+    covered_regions,
+    feed_status,
+    live_all,
+    live_visible,
+    query_live,
+)
 from ..ports import canonical_destination, canonical_origin
 from ..schemas import (
     ChokepointCount,
@@ -40,13 +47,16 @@ def health() -> dict:
     uptime monitoring watches it, and flipping it during an aisstream outage
     would page for something no deploy of ours can fix. The feed's own state is
     reported separately, and honestly.
+
+    Reads use the short ``HEALTH_RETRIES`` lock budget: uptime monitoring needs an
+    answer in seconds, and a locked read now reports no data rather than old data.
     """
-    df = query_live()
+    df = query_live(retries=HEALTH_RETRIES)
     return {
         "ok": True,
         "tracked": int(len(df)),
         "last_update": iso(df["updated_ts"].max()) if not df.empty else None,
-        "feed": feed_status().model_dump(),
+        "feed": feed_status(retries=HEALTH_RETRIES).model_dump(),
     }
 
 

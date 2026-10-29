@@ -291,6 +291,7 @@ def client_with_snaps(tmp_path, monkeypatch) -> TestClient:
 _ROUTES_FIXTURE = {
     "name": "test_routes",
     "as_of": "2026-01-01",
+    "prices_as_of": "2025-12-31",
     "spots": {"WTI": 70.0},
     "routes": [
         {
@@ -308,7 +309,7 @@ _ROUTES_FIXTURE = {
             "fwd_curve_effect": -1.0,
             "freight": 1.5,
             "freight_base": 1.5,
-            "freight_bwet_adjusted": False,
+            "freight_index": "BDTI",
             "port_cost": 0.2,
             "finance_cost": 0.1,
             "insurance_cost": 0.05,
@@ -325,13 +326,15 @@ _ROUTES_FIXTURE = {
     "n_closed": 0,
     "n_near": 0,
     "hist_series": [],
-    "bwet": {
-        "bwet_close": 16.6,
-        "bwet_baseline": 16.6,
-        "scale_factor": 1.0,
-        "source": "static",
-        "bwet_date": None,
-    },
+    "freight_indices": [
+        {
+            "series": "BDTI",
+            "value": 1122.0,
+            "baseline": 1122.0,
+            "scale_factor": 1.0,
+            "date": "2025-12-31",
+        }
+    ],
     "matrix": [],
     "matrix_origins": [],
     "matrix_destinations": [],

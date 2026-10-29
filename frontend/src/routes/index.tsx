@@ -70,7 +70,7 @@ const DASHBOARDS: Dashboard[] = [
     to: '/routes',
     label: 'Routes',
     icon: RouteIcon,
-    description: 'Forward-adjusted crude and products transport arbitrage across 8 routes, BWET-scaled.',
+    description: 'Forward-adjusted crude and products transport arbitrage across 8 routes, freight scaled by the Baltic tanker indices.',
     featured: false,
   },
   {
@@ -82,7 +82,7 @@ const DASHBOARDS: Dashboard[] = [
   },
 ]
 
-const SOURCES = ['AIS (aisstream.io)', 'EIA forwards', 'Baltic / BWET', 'Equasis registry']
+const SOURCES = ['AIS (aisstream.io)', 'EIA forwards', 'Baltic Exchange indices', 'Equasis registry']
 
 function LandingPage() {
   const { data: meta } = useMeta()

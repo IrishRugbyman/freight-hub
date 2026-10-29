@@ -13,9 +13,10 @@ accuracy scoreboard). Critical path A->B->C->E->F ships a real upgrade without M
 ## What this is
 
 Standalone freight/maritime web app, live at **https://freight.lbzgiu.xyz**. First and
-currently only page is a **live vessel tracker** (interactive Leaflet map of tankers +
-bulk carriers from AIS). The nav has disabled "Routes"/"Dispersion" seams for the two
-freight-domain research projects now living in `research/` (see below). Separate from
+centre of the site is a **live vessel tracker** (interactive Leaflet map of tankers +
+bulk carriers from AIS), with Analytics, Fleet, Events, Pipelines, Cycle, Routes and
+Dispersion pages beside it. Routes and Dispersion are fed by the research projects in
+`research/` (see below): Routes is computed live, Dispersion is a dated research archive. Separate from
 quant-portfolio because it is a *live* app, not the static precompute showcase.
 
 ## Freight Cycle board (`/cycle`)

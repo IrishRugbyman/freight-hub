@@ -133,15 +133,48 @@ def test_track_empty_for_unknown_vessel(client_with_snaps):
     assert pts == []
 
 
-def test_routes_serves_static(client, static_routes_json):
+def test_routes_serves_live_compute(client, monkeypatch):
+    from app.routers import research
+    from app.schemas import RoutesResponse
+    from conftest import _ROUTES_FIXTURE
+
+    live = RoutesResponse.model_validate({**_ROUTES_FIXTURE, "name": "live"})
+    monkeypatch.setattr(research, "routes_cached", lambda: live)
+    r = client.get("/api/routes")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["name"] == "live"
+    assert body["prices_as_of"] == "2025-12-31"
+    assert body["freight_indices"][0]["series"] == "BDTI"
+    assert body["routes"][0]["freight_index"] == "BDTI"
+
+
+def test_routes_compute_failure_falls_back_to_static(client, static_routes_json, monkeypatch):
+    from app.routers import research
+
+    def boom():
+        raise RuntimeError("market_data unreachable")
+
+    monkeypatch.setattr(research, "routes_cached", boom)
     r = client.get("/api/routes")
     assert r.status_code == 200
     body = r.json()
     assert body["name"] == "test_routes"
-    assert body["n_open"] == 1
-    assert len(body["routes"]) == 1
-    assert body["routes"][0]["id"] == "rt1"
+    assert body["as_of"] == "2026-01-01"
     assert body["routes"][0]["status"] == "open"
+
+
+def test_routes_cached_recomputes_only_after_ttl(monkeypatch):
+    from app import runner_routes
+
+    calls = []
+    monkeypatch.setattr(runner_routes, "_cache", None)
+    monkeypatch.setattr(runner_routes, "run_routes_default", lambda: calls.append(1) or len(calls))
+    ttl = runner_routes.ROUTES_TTL_S
+    assert runner_routes.routes_cached(now=1000.0) == 1
+    assert runner_routes.routes_cached(now=1000.0 + ttl - 1) == 1
+    assert runner_routes.routes_cached(now=1000.0 + ttl) == 2
+    assert len(calls) == 2
 
 
 def test_dispersion_serves_static(client, static_dispersion_json):

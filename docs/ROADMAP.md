@@ -13,6 +13,37 @@ Forward-looking only. Completed work is in `docs/CHANGELOG.md`.
 
 ---
 
+## Next arc: from display to decisions (priority, ahead of Phases 4-6)
+
+Audit of 2026-10-29: 9 pages, ~34k LOC, 716 backend tests, but almost all of it displays
+positions and counts. The one real model (ETA: 12.0 h median error at 24-48 h lead vs 29.3 h
+naive) is buried in `/analytics`, two pages are frozen, and the supply nowcast is not on the site.
+Same arc as energy ROADMAP Phases 90-93, sharing its forecast ledger.
+
+## Phase 7 - Credibility fixes [COMPLETE 2026-10-29]
+
+## Phase 8 - ETA as the headline, scored live
+
+- [ ] Out-of-time validation: train on the period before a cutoff, score after it, and report
+      that beside the current scoreboard (which shows no out-of-time split). Account for the
+      2026-08-06 to 2026-09-08 AIS gap explicitly.
+- [ ] `eta_predictions` is rewritten each run, so past predictions are lost. Log each issued
+      ETA to the shared forecast ledger (energy Phase 91) before arrival; score on arrival
+      from `eta_arrivals`.
+- [ ] Promote ETA to a top-level page: live predictions with intervals, the live score since
+      the ledger started, interval coverage, error by lead-time bucket and by target.
+
+## Phase 9 - Daily brief and live signals
+
+- [ ] `/brief`: what changed in 24 h (transits by chokepoint vs baseline, congestion, laden
+      share, new reroute/STS/gap events), ranked by deviation from baseline.
+- [ ] Email digest via Resend, with threshold alerts on chokepoint transit drops and queue
+      build-ups; replaces RSS-only events as the push channel.
+- [ ] Supply nowcast (`research/supply-nowcast`): finish Phases 2-5, then wire it in as a tab
+      only once its history is long enough to score, logging each reading to the ledger.
+      Current blockers to fix first: latest reading unreliable (panel ends at each vessel's
+      last observed day), DWT coverage 15.1%, 63% blank destinations.
+
 ## Phase 4 - Stretch: deck.gl WebGL layer, density heatmap, live push (OPTIONAL)
 
 Only worth doing if the Leaflet map feels like the performance bottleneck. Everything renders on the visitor's GPU.

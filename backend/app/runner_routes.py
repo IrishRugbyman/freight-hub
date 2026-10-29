@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import sys
-from functools import lru_cache
+import time
 
 from .project_paths import project_dir
 
@@ -13,22 +13,31 @@ if str(_TA_SRC) not in sys.path:
 from transport_arb.config import TransportArbConfig
 from transport_arb.pipeline import run_once
 
-from .schemas import ArbMatrixCell, BwetInfo, RouteResult, RoutesResponse
+from .schemas import ArbMatrixCell, FreightIndexInfo, RouteResult, RoutesResponse
 
 _CONFIG = project_dir("transport-arb") / "configs" / "crude_v1.json"
+
+# Oil settles once a day and the Baltic indices fix once a day, so 6 h keeps the matrix
+# within a day of its inputs without recomputing (~1.6 s of PG reads) on every request.
+ROUTES_TTL_S = 6 * 3600
+_cache: tuple[float, RoutesResponse] | None = None
 
 
 def _clean(v: float) -> float:
     return round(v, 3) if not math.isnan(v) else 0.0
 
 
-@lru_cache(maxsize=1)
-def run_routes_default() -> RoutesResponse:
-    """Run the transport-arb route matrix on its default config.
+def routes_cached(now: float | None = None) -> RoutesResponse:
+    """The route matrix, recomputed at most once per ``ROUTES_TTL_S``."""
+    global _cache
+    now = time.monotonic() if now is None else now
+    if _cache is None or now - _cache[0] >= ROUTES_TTL_S:
+        _cache = (now, run_routes_default())
+    return _cache[1]
 
-    Memoised for the process lifetime; ``precompute_freight.py`` writes the result to
-    ``app/static/`` so the API normally never calls this.
-    """
+
+def run_routes_default() -> RoutesResponse:
+    """Run the transport-arb route matrix on its default config (uncached)."""
     cfg = TransportArbConfig.from_json(_CONFIG)
     r = run_once(cfg)
 
@@ -50,7 +59,7 @@ def run_routes_default() -> RoutesResponse:
                 fwd_curve_effect=_clean(rt.get("fwd_curve_effect", 0)),
                 freight=_clean(rt.get("freight", 0)),
                 freight_base=_clean(rt.get("freight_base", rt.get("freight", 0))),
-                freight_bwet_adjusted=bool(rt.get("freight_bwet_adjusted", False)),
+                freight_index=rt.get("freight_index"),
                 port_cost=_clean(rt.get("port_cost", 0)),
                 finance_cost=_clean(rt.get("finance_cost", 0)),
                 insurance_cost=_clean(rt.get("insurance_cost", 0)),
@@ -64,14 +73,7 @@ def run_routes_default() -> RoutesResponse:
             )
         )
 
-    bw = r.get("bwet", {})
-    bwet_info = BwetInfo(
-        bwet_close=bw.get("bwet_close"),
-        bwet_baseline=bw.get("bwet_baseline", 16.6),
-        scale_factor=bw.get("scale_factor", 1.0),
-        source=bw.get("source", "static"),
-        bwet_date=bw.get("bwet_date"),
-    )
+    freight_indices = [FreightIndexInfo(**fi) for fi in r.get("freight_indices", [])]
 
     origins_seen: list[str] = []
     dests_seen: list[str] = []
@@ -106,13 +108,14 @@ def run_routes_default() -> RoutesResponse:
     return RoutesResponse(
         name=r["name"],
         as_of=r["as_of"],
+        prices_as_of=r.get("prices_as_of"),
         spots=r["spots"],
         routes=routes,
         n_open=r["n_open"],
         n_closed=r["n_closed"],
         n_near=r["n_near"],
         hist_series=r["hist_series"],
-        bwet=bwet_info,
+        freight_indices=freight_indices,
         matrix=matrix,
         matrix_origins=origins_seen,
         matrix_destinations=dests_seen,

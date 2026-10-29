@@ -12,7 +12,7 @@ export type RouteResult = Schemas['RouteResult']
 
 export type ArbMatrixCell = Schemas['ArbMatrixCell']
 
-export type BwetInfo = Schemas['BwetInfo']
+export type FreightIndexInfo = Schemas['FreightIndexInfo']
 
 export type RoutesResponse = Schemas['RoutesResponse']
 

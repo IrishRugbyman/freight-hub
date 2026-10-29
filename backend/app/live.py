@@ -27,6 +27,15 @@ _live_cache_lock = _threading.Lock()
 _live_cache: dict = {"df": None, "ts": 0.0, "path": ""}
 _live_visible_cache: dict = {"df": None, "ts": 0.0, "path": ""}
 _LIVE_CACHE_TTL = 30.0  # seconds
+# How old a cached frame may be and still stand in for a locked read. The collector's
+# write lock lasts seconds; a frame older than this is no longer "the fleet right now",
+# and serving it hides a lock outage. On 2026-10-29 /api/health answered a locked read
+# with a frame showing 4,460 vessels last updated 2026-10-13 against ~6,000 live.
+_LIVE_STALE_MAX_S = 300.0
+# Lock-retry budget for reads on the uptime-monitored /api/health path: 10 x 0.3 s.
+HEALTH_RETRIES = 10
+_feed_cache_lock = _threading.Lock()
+_feed_cache: dict = {"status": None, "ts": 0.0, "path": ""}
 
 # Self-healing coverage flag: a region has terrestrial AIS coverage iff the collector
 # has captured any snapshot there in the trailing window. Nine of the 24 subscribed
@@ -40,8 +49,12 @@ _COVERAGE_CACHE_TTL = 3600.0  # seconds; full snapshot scan, refreshed hourly
 _COVERAGE_WINDOW_DAYS = 7
 
 
-def live_all():
-    """Return the full live_positions DataFrame, served from a 30s in-process cache."""
+def live_all(retries: int = 30):
+    """Return the full live_positions DataFrame, served from a 30s in-process cache.
+
+    On a locked read, a cached frame younger than ``_LIVE_STALE_MAX_S`` stands in;
+    an older one does not, so a long lock shows as no data rather than old data.
+    """
     import time
 
     now = time.monotonic()
@@ -57,14 +70,17 @@ def live_all():
     df = db.query(
         "SELECT * FROM live_positions WHERE updated_ts > ?",
         [fresh_cutoff()],
+        retries=retries,
     )
     if not df.empty:
         with _live_cache_lock:
             _live_cache["df"] = df
             _live_cache["ts"] = now
             _live_cache["path"] = current_path
-    elif _live_cache["df"] is not None and path_match:
-        # DB was locked on same path - return stale cache rather than propagating 0s
+    elif (
+        _live_cache["df"] is not None and path_match and now - _live_cache["ts"] < _LIVE_STALE_MAX_S
+    ):
+        # DB was locked on same path - return a recent cache rather than propagating 0s
         return _live_cache["df"]
     return df
 
@@ -151,7 +167,11 @@ def live_visible():
             _live_visible_cache["df"] = df
             _live_visible_cache["ts"] = now_mono
             _live_visible_cache["path"] = current_path
-    elif _live_visible_cache["df"] is not None and path_match:
+    elif (
+        _live_visible_cache["df"] is not None
+        and path_match
+        and now_mono - _live_visible_cache["ts"] < _LIVE_STALE_MAX_S
+    ):
         return _live_visible_cache["df"]
     return df
 
@@ -192,18 +212,19 @@ def covered_regions() -> set[str]:
     return regions
 
 
-def query_live(where: str = "", params: list | None = None):
+def query_live(where: str = "", params: list | None = None, retries: int = 30):
     """Fresh live_positions rows with an optional extra WHERE clause."""
     if not where and not params:
-        return live_all()
+        return live_all(retries=retries)
     clause = f" AND {where}" if where else ""
     return db.query(
         f"SELECT * FROM live_positions WHERE updated_ts > ?{clause}",
         [fresh_cutoff(), *(params or [])],
+        retries=retries,
     )
 
 
-def feed_status() -> FeedStatus:
+def feed_status(retries: int = 30) -> FeedStatus:
     """State of the upstream AIS feed, read past every freshness filter.
 
     The queries are deliberately unfiltered. Every other read applies the
@@ -218,11 +239,33 @@ def feed_status() -> FeedStatus:
     durable record. Falling back to it is what turns "we have never had a feed"
     into "the feed stopped on this date", which are very different things to
     show a visitor. Only when both are empty is the answer genuinely unknown.
+
+    A known answer is cached for ``_LIVE_CACHE_TTL``: the feed's state moves on a
+    minutes scale, and each uncached call is up to two locked reads.
     """
-    df = db.query("SELECT max(updated_ts) AS last_seen FROM live_positions")
+    import time
+
+    now = time.monotonic()
+    current_path = str(db.db_path())
+    with _feed_cache_lock:
+        if (
+            _feed_cache["path"] == current_path
+            and _feed_cache["status"] is not None
+            and now - _feed_cache["ts"] < _LIVE_CACHE_TTL
+        ):
+            return _feed_cache["status"]
+    status = _feed_status_uncached(retries)
+    if status.state != "unknown":
+        with _feed_cache_lock:
+            _feed_cache.update(status=status, ts=now, path=current_path)
+    return status
+
+
+def _feed_status_uncached(retries: int) -> FeedStatus:
+    df = db.query("SELECT max(updated_ts) AS last_seen FROM live_positions", retries=retries)
     last_seen = None if df.empty else df["last_seen"].iloc[0]
     if last_seen is None or pd.isna(last_seen):
-        snaps = db.query("SELECT max(snapshot_ts) AS last_seen FROM ais_snapshots")
+        snaps = db.query("SELECT max(snapshot_ts) AS last_seen FROM ais_snapshots", retries=retries)
         last_seen = None if snaps.empty else snaps["last_seen"].iloc[0]
     if last_seen is None or pd.isna(last_seen):
         return FeedStatus(

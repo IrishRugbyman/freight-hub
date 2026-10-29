@@ -78,8 +78,8 @@ signals:
     label: Container freight (CCFI, SCFI alongside)
     tier: registered
     unit: index
-    value: 1901.27
-    value_note: CCFI composite; SCFI stood at 3062.95 the same week (-17.4 w/w)
+    value: 1876.27
+    value_note: CCFI composite (-2.4% w/w from 1922.64); SCFI stood at 3681.34 the same week (+1.76 pts)
     threshold_value: 900.0
     threshold_label: CCFI back to the 2019 hub (< 900) = event premium cleared
     direction: below
@@ -87,15 +87,16 @@ signals:
     falsifier: >-
       Rates stay elevated after rerouting ends, with cargo volumes confirming real
       demand rather than a routing premium.
-    source_label: Shanghai Shipping Exchange (2026-07-24)
+    source_label: Shanghai Shipping Exchange (2026-10-23)
     source_url: https://www.sse.net.cn/index/singleIndex?indexType=ccfi
-    as_of: 2026-07-24
+    as_of: 2026-10-23
     review_interval_days: 14
     verified: true
     verified_note: >-
-      Read off the SSE index pages on 2026-07-26: CCFI 1901.27 and SCFI 3062.95, both
-      dated 2026-07-24. Supersedes the secondary 2026-07-10 pair (3184.83 / 1873.15).
-      The value is now the CCFI so that it shares units with its own threshold.
+      Read off the SSE CCFI and SCFI pages on 2026-10-29: CCFI 1876.27 (prior 1922.64,
+      2026-10-16) and SCFI 3681.34 (prior 3679.58), both dated 2026-10-23. Supersedes the
+      2026-07-24 pair (1901.27 / 3062.95). The value stays the CCFI so that it shares
+      units with its own threshold.
     provenance: >-
       The weekly series is subscription-only; SSE publishes the latest two fixings free,
       so this stays a hand-recorded observation refreshed from the primary page.
