@@ -255,8 +255,9 @@ class DestinationModel:
         """Raw per-candidate probability (not yet group-normalized)."""
         return predict_proba(self.booster, df)
 
-    def save(self, model_dir: Path = MODEL_DIR) -> None:
+    def save(self, model_dir: Path | None = None) -> None:
         """Persist the booster + meta (promotion verdict, metrics) to disk."""
+        model_dir = MODEL_DIR if model_dir is None else model_dir  # looked up at call time
         model_dir.mkdir(parents=True, exist_ok=True)
         self.booster.save_model(str(model_dir / "dest_lgbm.txt"))
         payload = {
@@ -269,8 +270,9 @@ class DestinationModel:
         log.info("saved destination ML model (promoted=%s) to %s", self.promoted, model_dir)
 
     @classmethod
-    def load(cls, model_dir: Path = MODEL_DIR) -> DestinationModel | None:
+    def load(cls, model_dir: Path | None = None) -> DestinationModel | None:
         """Load a saved model, or None if artifacts are absent/incomplete."""
+        model_dir = MODEL_DIR if model_dir is None else model_dir  # looked up at call time
         meta_path = model_dir / "dest_ml_meta.json"
         model_path = model_dir / "dest_lgbm.txt"
         if not meta_path.exists() or not model_path.exists():

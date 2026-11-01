@@ -633,8 +633,9 @@ class ETAModel:
         return out
 
     # -- persistence -------------------------------------------------------
-    def save(self, model_dir: Path = MODEL_DIR) -> None:
+    def save(self, model_dir: Path | None = None) -> None:
         """Persist every target's boosters + meta (offsets, champion map) to disk."""
+        model_dir = MODEL_DIR if model_dir is None else model_dir  # looked up at call time
         model_dir.mkdir(parents=True, exist_ok=True)
         for target, heads in self.heads.items():
             for name, booster in heads.models.items():
@@ -653,13 +654,14 @@ class ETAModel:
         log.info("saved ETA ML model + champion map to %s", model_dir)
 
     @classmethod
-    def load(cls, model_dir: Path = MODEL_DIR) -> ETAModel | None:
+    def load(cls, model_dir: Path | None = None) -> ETAModel | None:
         """Load a saved model, or None if artifacts are absent/incomplete.
 
         Reads both layouts: the current one (``targets`` in the meta) and the
         single-target one written before 2026-09-27, whose top-level
         ``cqr_offsets`` and ``"ml"`` champion values mean the ``raw`` target.
         """
+        model_dir = MODEL_DIR if model_dir is None else model_dir  # looked up at call time
         meta_path = model_dir / "eta_ml_meta.json"
         if not meta_path.exists():
             return None
