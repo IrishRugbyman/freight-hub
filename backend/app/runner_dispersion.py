@@ -30,7 +30,7 @@ def run_dispersion_default() -> DispersionResponse:
     ``app/static/`` so the API normally never calls this.
     """
     cfg = DispersionConfig.from_json(_CONFIG)
-    df = load_merged(cfg.start_date, cfg.end_date, cfg.db_path)
+    df = load_merged(cfg.start_date, cfg.end_date)
     df = build_signals(df, cfg)
 
     position = select_position(df, cfg.strategy)
