@@ -124,7 +124,7 @@ function TrackerPage() {
         )}
 
         {selected && (
-          <div className="pointer-events-auto flex min-h-0 w-full justify-end max-md:fixed max-md:inset-x-3 max-md:bottom-14 max-md:top-auto max-md:max-h-[55svh]">
+          <div className="pointer-events-auto flex min-h-0 w-full justify-end max-md:fixed max-md:inset-x-3 max-md:bottom-28 max-md:top-auto max-md:max-h-[50svh]">
             <Panel className="flex min-h-0 w-full flex-col overflow-hidden md:w-64">
               <VesselDetail
                 vessel={selected}
@@ -138,7 +138,7 @@ function TrackerPage() {
       </div>
 
       {/* status strip - centered bottom so it doesn't overlap left panel or zoom control */}
-      <div className="absolute bottom-3 left-1/2 z-[1000] -translate-x-1/2">
+      <div className="absolute bottom-3 left-1/2 z-[1000] w-max max-w-[calc(100vw-5rem)] -translate-x-1/2">
         <Panel className="px-3 py-1.5 text-xs text-muted-foreground">
           {isLoading ? (
             <span className="flex items-center gap-1.5">

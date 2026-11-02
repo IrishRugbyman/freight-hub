@@ -313,7 +313,7 @@ function RoutesPage() {
           <FreightBanner indices={data.freight_indices} />
 
           {/* Summary strip */}
-          <div className="flex gap-4 text-sm font-mono items-center">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-mono items-center">
             <span className="text-green-400">{data.n_open} open</span>
             <span className="text-yellow-400">{data.n_near} near</span>
             <span className="text-muted-foreground">{data.n_closed} closed</span>
