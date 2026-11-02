@@ -7,26 +7,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   useMarketSummary, useCrudeOnWater, useRegionMomentum, useFleetAtTime, useFleetTrend,
 } from '@/lib/api'
-import { EmptyState, TOOLTIP_STYLE, REGION_LABELS } from './-analyticsShared'
+import { EmptyState, TOOLTIP_STYLE } from './-analyticsShared'
 import { Skeleton, SkeletonKpis } from '@/components/ui/skeleton'
-
-// ---------------------------------------------------------------------------
-// regionLabel - used only in RegionMomentumCard (Overview tab)
-// ---------------------------------------------------------------------------
-const _MOMENTUM_EXTRA_LABELS: Record<string, string> = {
-  panama: 'Panama',
-  dover_channel: 'Dover',
-  cape_good_hope: 'C. Good Hope',
-  bab_el_mandeb: 'Bab el-Mandeb',
-  primorsk_baltic: 'Baltic',
-  bosphorus_dardanelles: 'Bosphorus',
-  us_pacific_nw: 'US Pacific',
-  gibson: 'Gibson',
-}
-
-function regionLabel(r: string) {
-  return { ...REGION_LABELS, ..._MOMENTUM_EXTRA_LABELS }[r] ?? r.replace(/_/g, ' ')
-}
+import { regionLabel, regionShort } from '@/lib/regions'
 
 // ---------------------------------------------------------------------------
 // SEG_ORDER / segSort - used only in FleetAtTimeCard (Overview tab)
@@ -138,7 +121,7 @@ export function RegionMomentumCard() {
   const chartData = React.useMemo(
     () =>
       rows.slice(0, 12).map(r => ({
-        region: regionLabel(r.region),
+        region: regionShort(r.region),
         delta: r.delta,
         current: r.current_total,
         laden_pct: r.laden_ratio_pct,
@@ -228,6 +211,8 @@ export function RegionMomentumCard() {
 // ---------------------------------------------------------------------------
 // FleetAtTimeCard
 // ---------------------------------------------------------------------------
+const SNAPSHOT_REGIONS = ['ara', 'singapore_malacca', 'suez', 'dover_channel', 'bosphorus_dardanelles', 'gibraltar', 'cape_good_hope', 'us_gulf', 'us_east_coast', 'primorsk_baltic', 'japan_korea', 'saldanha_richards_bay', 'panama']
+
 export function FleetAtTimeCard() {
   const [inputTs, setInputTs] = useState('')
   const [region, setRegion] = useState('')
@@ -265,19 +250,9 @@ export function FleetAtTimeCard() {
             onChange={e => setRegion(e.target.value)}
           >
             <option value="">All regions</option>
-            <option value="ara">ARA</option>
-            <option value="singapore_malacca">Singapore / Malacca</option>
-            <option value="suez">Suez</option>
-            <option value="dover_channel">Dover Channel</option>
-            <option value="bosphorus_dardanelles">Bosphorus</option>
-            <option value="gibraltar">Gibraltar</option>
-            <option value="cape_good_hope">Cape of Good Hope</option>
-            <option value="us_gulf">US Gulf</option>
-            <option value="us_east_coast">US East Coast</option>
-            <option value="primorsk_baltic">Baltic</option>
-            <option value="japan_korea">Japan / Korea</option>
-            <option value="saldanha_richards_bay">S. Africa</option>
-            <option value="panama">Panama</option>
+            {SNAPSHOT_REGIONS.map((r) => (
+              <option key={r} value={r}>{regionLabel(r)}</option>
+            ))}
           </select>
           <button
             className="rounded bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
@@ -312,7 +287,7 @@ export function FleetAtTimeCard() {
               <div>
                 <span className="text-muted-foreground">Vessels: </span>
                 <span className="font-semibold text-primary">{data.total_vessels.toLocaleString()}</span>
-                {data.region && <span className="ml-1 text-muted-foreground">in {data.region.replace(/_/g, ' ')}</span>}
+                {data.region && <span className="ml-1 text-muted-foreground">in {regionLabel(data.region)}</span>}
               </div>
             </div>
             {[{ label: 'Tankers', rows: tankers }, { label: 'Bulkers', rows: bulkers }, { label: 'Other', rows: others }]

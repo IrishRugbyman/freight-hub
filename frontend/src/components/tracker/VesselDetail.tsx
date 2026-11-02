@@ -3,6 +3,7 @@ import { useEquasis, useVesselState, useVoyages, useVesselBehavioralRisk, useVes
 import type { Vessel, VoyageEvent } from '@/lib/api'
 import { EtaChip } from '@/components/EtaChip'
 import { colorFor } from '@/lib/segments'
+import { regionLabel } from '@/lib/regions'
 
 const NAV_LABELS: Record<number, string> = {
   0: 'Underway',
@@ -444,7 +445,7 @@ export function VesselDetail({
             </span>
           </div>
         )}
-        <Row label="Region" value={vessel.region?.replace(/_/g, ' ')} />
+        <Row label="Region" value={regionLabel(vessel.region)} />
         <Row label="Position" value={`${vessel.lat.toFixed(3)}, ${vessel.lon.toFixed(3)}`} />
         <Row label="Last seen" value={new Date(vessel.updated_ts + 'Z').toLocaleTimeString()} />
       </Section>

@@ -9,7 +9,8 @@ import {
   useRegionUtil, useFleetUtilization, useSlowSteamers,
   useOwnerFleetStatus,
 } from '@/lib/api'
-import { fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker } from './-analyticsShared'
+import { EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker } from './-analyticsShared'
+import { regionLabel, regionShort } from '@/lib/regions'
 
 
 // ---------------------------------------------------------------------------
@@ -86,7 +87,7 @@ export function SpeedAnomaliesCard() {
                 <div className="min-w-0 flex-1">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
-                  {row.region && <span className="ml-1 text-muted-foreground/60">{row.region}</span>}
+                  {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
                   {row.registry_risk != null && (
                     <span className={`ml-1 rounded px-1 text-[10px] ${row.registry_risk >= 70 ? 'bg-red-500/20 text-red-400' : row.registry_risk >= 40 ? 'bg-yellow-500/20 text-yellow-400' : 'bg-green-500/20 text-green-400'}`}>
                       risk {row.registry_risk}
@@ -220,7 +221,7 @@ export function RegionUtilCard() {
   const rows = (data?.rows ?? []).slice(0, 12)
 
   const chartData = rows.map(r => ({
-    region: r.region.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).slice(0, 14),
+    region: regionShort(r.region),
     Underway: r.underway,
     Anchored: r.anchored,
     Moored: r.moored,
@@ -355,7 +356,7 @@ export function SlowSteamersCard() {
                 <div className="min-w-0 flex-1">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
-                  {row.region && <span className="ml-1 text-muted-foreground/60">{fmt(row.region)}</span>}
+                  {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
                   {row.risk_score != null && row.risk_score >= 25 && (
                     <span className={`ml-1 rounded px-1 text-[10px] ${row.risk_score >= 70 ? 'bg-red-500/20 text-red-400' : 'bg-yellow-500/20 text-yellow-400'}`}>
                       risk {row.risk_score}

@@ -10,6 +10,7 @@ import {
   useFlagMismatches, useChokepoints,
 } from '@/lib/api'
 import { fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker } from './-analyticsShared'
+import { regionLabel } from '@/lib/regions'
 
 // ---------------------------------------------------------------------------
 // Local helpers (Risk tab only)
@@ -147,7 +148,7 @@ export function VesselRiskLeaderboardCard() {
                         </div>
                       </td>
                       <td className="py-1.5 pr-3 text-muted-foreground text-xs">{row.segment ?? row.kind ?? '-'}</td>
-                      <td className="py-1.5 pr-3 text-muted-foreground text-xs">{row.region?.replace(/_/g, ' ') ?? '-'}</td>
+                      <td className="py-1.5 pr-3 text-muted-foreground text-xs">{regionLabel(row.region) || '-'}</td>
                       <td className="py-1.5 pr-2 text-center tabular-nums font-mono text-xs">
                         {row.sts_count > 0 ? <span className="text-orange-400">{row.sts_count}</span> : <span className="text-muted-foreground/40">0</span>}
                       </td>
@@ -590,7 +591,7 @@ export function StsRiskCard() {
                 {showing.map((ev) => (
                   <tr key={ev.event_id} className="cursor-pointer border-t border-border/30 hover:bg-muted/20" onClick={() => goToTracker(ev.mmsi)}>
                     <td className="py-0.5 pr-2 text-muted-foreground">{ev.start_ts.slice(5, 16).replace('T', ' ')}</td>
-                    <td className="py-0.5 pr-2">{ev.region ? fmt(ev.region) : '-'}</td>
+                    <td className="py-0.5 pr-2">{ev.region ? regionLabel(ev.region) : '-'}</td>
                     <td className="max-w-[8rem] truncate py-0.5 pr-2">{ev.name ?? ev.mmsi}</td>
                     <td className="max-w-[8rem] truncate py-0.5 pr-2">{ev.name2 ?? (ev.mmsi2 ?? '-')}</td>
                     <td className="py-0.5 pr-2 tabular-nums text-muted-foreground">

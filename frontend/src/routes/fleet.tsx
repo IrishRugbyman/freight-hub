@@ -12,6 +12,7 @@ import {
 } from '@/lib/api'
 import { SkeletonTableRows } from '@/components/ui/skeleton'
 import { RISK_TEXT, riskScoreClass, detentionClass } from '@/lib/status'
+import { regionLabel } from '@/lib/regions'
 
 export const Route = createFileRoute('/fleet')({
   component: FleetPage,
@@ -538,7 +539,7 @@ export default function FleetPage() {
                 </td>
                 <td className="px-2.5 py-1.5 text-muted-foreground">{row.segment ?? '—'}</td>
                 <td className="px-2.5 py-1.5 text-muted-foreground">
-                  {row.region?.replace(/_/g, ' ') ?? '—'}
+                  {regionLabel(row.region) || '-'}
                 </td>
                 <td className="px-2.5 py-1.5">
                   {row.mmsi != null ? (

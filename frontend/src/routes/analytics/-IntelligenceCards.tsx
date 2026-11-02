@@ -11,6 +11,7 @@ import {
   type RerouteRiskEvent,
 } from '@/lib/api'
 import { EmptyState, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker } from './-analyticsShared'
+import { regionLabel } from '@/lib/regions'
 
 
 // ---------------------------------------------------------------------------
@@ -96,7 +97,7 @@ export function AnomalyWatchlistCard() {
                       <span className="text-sm font-medium truncate">{row.name ?? `MMSI ${row.mmsi}`}</span>
                       {row.ofac && <span className="rounded bg-red-500/20 px-1 py-px text-[9px] font-bold text-red-400 uppercase">OFAC</span>}
                       <span className="text-xs text-muted-foreground">{row.segment ?? row.kind}</span>
-                      {row.region && <span className="text-xs text-muted-foreground/70">{row.region.replace(/_/g, ' ')}</span>}
+                      {row.region && <span className="text-xs text-muted-foreground/70">{regionLabel(row.region)}</span>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5">
                       {row.signals.map((sig, i) => (
@@ -165,7 +166,7 @@ export function DestinationChangesCard() {
                 <div className="min-w-0 flex-1">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
-                  {row.region && <span className="ml-1 text-muted-foreground/60">{row.region.replace(/_/g, ' ')}</span>}
+                  {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
                 </div>
                 <div className="shrink-0 text-right">
                   <span className="text-muted-foreground line-through">{row.from_dest}</span>
@@ -242,7 +243,7 @@ export function StsProximityCard() {
                     <span className={`text-xs tabular-nums ${pair.risk_region ? 'text-orange-400' : 'text-muted-foreground'}`}>
                       {pair.dist_m < 1000 ? `${Math.round(pair.dist_m)} m` : `${(pair.dist_m / 1000).toFixed(1)} km`}
                     </span>
-                    {pair.region && <span className="ml-1 text-[10px] text-muted-foreground/60">{pair.region.replace(/_/g, ' ')}</span>}
+                    {pair.region && <span className="ml-1 text-[10px] text-muted-foreground/60">{regionLabel(pair.region)}</span>}
                   </div>
                 </div>
               </div>
@@ -303,7 +304,7 @@ export function StsOffendersCard() {
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.ofac && <span className="ml-1 rounded bg-red-500/20 px-1 text-[9px] font-bold text-red-400 uppercase">OFAC</span>}
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
-                  {row.region && <span className="ml-1 text-muted-foreground/60">{row.region.replace(/_/g, ' ')}</span>}
+                  {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
                 </div>
                 <div className="shrink-0 text-right tabular-nums">
                   <span className="font-semibold text-orange-400">{row.sts_events}</span>
@@ -364,7 +365,7 @@ export function ReroutesCard() {
                 <div className="min-w-0 flex-1">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
-                  {row.region && <span className="ml-1 text-muted-foreground/60">{row.region.replace(/_/g, ' ')}</span>}
+                  {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
                 </div>
                 <div className="shrink-0 text-right">
                   {row.old_destination && (
@@ -446,7 +447,7 @@ export function RiskEventsCard() {
                 <div className="min-w-0 flex-1">
                   <span className="font-medium">{ev.name ?? `MMSI ${ev.mmsi}`}</span>
                   {ev.segment && <span className="ml-1 text-muted-foreground">{ev.segment}</span>}
-                  {ev.region && <span className="ml-1 text-muted-foreground/60">{ev.region.replace(/_/g, ' ')}</span>}
+                  {ev.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(ev.region)}</span>}
                   {ev.name2 && <span className="ml-1 text-muted-foreground/70">+ {ev.name2}</span>}
                   {ev.old_destination && ev.new_destination && (
                     <span className="ml-1 text-[10px] text-muted-foreground/70">{ev.old_destination} {'→'} {ev.new_destination}</span>
@@ -585,7 +586,7 @@ export function ShadowFleetCard() {
                       <span className="text-sm font-medium truncate">{row.name ?? `MMSI ${row.mmsi}`}</span>
                       {row.ofac && <span className="rounded bg-red-500/20 px-1 py-px text-[9px] font-bold text-red-400 uppercase">OFAC</span>}
                       {row.segment && <span className="text-xs text-muted-foreground">{row.segment}</span>}
-                      {row.region && <span className="text-xs text-muted-foreground/60">{row.region.replace(/_/g, ' ')}</span>}
+                      {row.region && <span className="text-xs text-muted-foreground/60">{regionLabel(row.region)}</span>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-6">
                       <span className="text-[10px]">

@@ -8,8 +8,9 @@ import {
   useTradeLaneMatrix, useDestinationFlows, useCargoTransitions, useCargoStateChanges, useLaden,
 } from '@/lib/api'
 import {
-  EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, REGION_LABELS, useGoToTracker,
+  EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker,
 } from './-analyticsShared'
+import { regionLabel, regionShort } from '@/lib/regions'
 
 function cellHeatColor(count: number, maxCount: number): string {
   if (maxCount === 0) return 'transparent'
@@ -145,7 +146,7 @@ export function TradeLaneMatrixCard() {
                 {origins.map(origin => (
                   <tr key={origin} className="border-t border-border/20">
                     <td className="py-1 pr-2 text-muted-foreground whitespace-nowrap">
-                      {origin.replace(/_/g, ' ')}
+                      {regionLabel(origin)}
                     </td>
                     {dests.map(dest => {
                       const cell = cellMap.get(`${origin}|${dest}`)
@@ -232,7 +233,7 @@ export function DestinationFlowCard() {
                 {rows.map((row, i) => (
                   <tr key={i} className="border-b border-border/20 hover:bg-muted/20">
                     <td className="py-1.5 pr-3 text-muted-foreground">
-                      {REGION_LABELS[row.origin_region] ?? row.origin_region.replace(/_/g, ' ')}
+                      {regionShort(row.origin_region)}
                     </td>
                     <td className="py-1.5 pr-3 font-mono font-medium text-foreground/90">{row.destination}</td>
                     <td className="pr-3 text-muted-foreground">{row.segment ?? row.kind ?? '-'}</td>
@@ -310,7 +311,7 @@ export function CargoTransitionsCard() {
                   <tr key={`${r.mmsi}-${i}`} className="cursor-pointer border-t border-border/30 hover:bg-muted/20" onClick={() => goToTracker(r.mmsi, r.lat, r.lon)}>
                     <td className="max-w-[8rem] truncate py-0.5 pr-2">{r.name ?? r.mmsi}</td>
                     <td className="py-0.5 pr-2 text-muted-foreground">{r.segment ?? r.kind ?? '-'}</td>
-                    <td className="max-w-[7rem] truncate py-0.5 pr-2 text-muted-foreground">{r.region ? r.region.replace(/_/g, ' ') : '-'}</td>
+                    <td className="max-w-[7rem] truncate py-0.5 pr-2 text-muted-foreground">{r.region ? regionLabel(r.region) : '-'}</td>
                     <td className="py-0.5 pr-2">
                       {r.direction === 'loading' ? (
                         <span className="text-green-400">&#8679; Loading</span>

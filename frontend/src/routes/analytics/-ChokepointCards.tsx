@@ -11,6 +11,7 @@ import {
   type ChokepointStatusRow, type UpcomingVessel,
 } from '@/lib/api'
 import { fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from './-analyticsShared'
+import { regionLabel } from '@/lib/regions'
 
 // ---------------------------------------------------------------------------
 // Local constants (Chokepoints tab only)
@@ -145,7 +146,7 @@ export function ChokepointStatusCard() {
   // Chokepoints the free terrestrial AIS feed does not reach (no receivers in-basin).
   const noCoverage = (coverage ?? [])
     .filter(c => CHOKEPOINTS.includes(c.region) && !c.has_coverage)
-    .map(c => fmt(c.region))
+    .map(c => regionLabel(c.region))
 
   return (
     <Card className="bg-card/60 backdrop-blur border-border/40">
@@ -235,7 +236,7 @@ export function ChokepointAnomalyCard() {
               const barWidth = pct != null ? Math.min(100, Math.round(pct * 50)) : 0
               return (
                 <div key={row.chokepoint} className="grid grid-cols-[100px_1fr_auto] items-center gap-2">
-                  <span className="text-xs font-medium">{CP_LABEL[row.chokepoint] ?? row.chokepoint.replace(/_/g, ' ')}</span>
+                  <span className="text-xs font-medium">{CP_LABEL[row.chokepoint] ?? regionLabel(row.chokepoint)}</span>
                   <div className="relative h-3 overflow-hidden rounded-full bg-muted/30">
                     <div
                       className={`h-full rounded-full transition-all ${row.direction === 'high' ? 'bg-red-500/60' : row.direction === 'low' ? 'bg-blue-500/40' : 'bg-primary/50'}`}

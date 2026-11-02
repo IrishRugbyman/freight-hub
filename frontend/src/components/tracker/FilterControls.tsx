@@ -1,5 +1,6 @@
 import type { Filters } from './types'
 import { segmentsForKind, type Kind } from '@/lib/segments'
+import { regionLabel } from '@/lib/regions'
 
 const selectCls =
   'w-full rounded border border-border bg-secondary px-2 py-1 text-sm text-foreground focus:border-primary focus:outline-none'
@@ -64,7 +65,7 @@ export function FilterControls({
           <option value="">Worldwide</option>
           {regions.map((r) => (
             <option key={r} value={r}>
-              {r.replace(/_/g, ' ')}
+              {regionLabel(r)}
             </option>
           ))}
         </select>

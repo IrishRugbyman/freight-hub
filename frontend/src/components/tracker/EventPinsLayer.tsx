@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { useEvents, type AisEvent } from '@/lib/api'
+import { regionLabel } from '@/lib/regions'
 
 const TYPE_COLORS: Record<string, string> = {
   gap: '#ef4444',
@@ -44,7 +45,7 @@ function makeEventMarker(ev: AisEvent): L.Marker {
     `<b>${TYPE_LABELS[ev.type]}</b><br/>
      ${ev.vessel_name || `MMSI ${ev.mmsi}`}
      ${ev.type === 'sts' && ev.vessel2_name ? ` + ${ev.vessel2_name}` : ''}<br/>
-     ${ev.region?.replace(/_/g, ' ') ?? ''}<br/>
+     ${regionLabel(ev.region)}<br/>
      <a href="/events" style="color:#60a5fa">View all events</a>`
   )
 }

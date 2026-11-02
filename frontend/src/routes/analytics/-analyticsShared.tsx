@@ -29,16 +29,6 @@ export const TOOLTIP_STYLE = {
 
 export const LEGEND_STYLE = { fontSize: 11 }
 
-// Used across Ports & Cargo tab (DestinationFlowCard) and Overview tab (RegionMomentumCard)
-export const REGION_LABELS: Record<string, string> = {
-  ara: 'ARA', singapore_malacca: 'Sing/Mal', hormuz: 'Hormuz',
-  suez: 'Suez', japan_korea: 'Japan/Korea', us_gulf: 'US Gulf',
-  west_africa: 'W Africa', east_africa: 'E Africa', north_sea: 'N Sea',
-  black_sea: 'Black Sea', med: 'Med', us_east_coast: 'US East',
-  us_west_coast: 'US West', brazil: 'Brazil', australia: 'Australia',
-  saldanha_richards_bay: 'S Africa', unknown: '?',
-}
-
 /** Navigate to the tracker with a vessel selected, centred on it when a position is known. */
 export function useGoToTracker() {
   const navigate = useNavigate()

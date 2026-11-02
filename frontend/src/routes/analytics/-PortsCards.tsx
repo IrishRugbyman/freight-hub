@@ -10,8 +10,9 @@ import {
   useDensity, useArrivals,
 } from '@/lib/api'
 import {
-  fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker,
+  EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker,
 } from './-analyticsShared'
+import { regionLabel } from '@/lib/regions'
 
 function congestionBadge(factor: number): string {
   if (factor >= 2.0) return 'CRITICAL'
@@ -373,7 +374,7 @@ export function PortCongestionCard() {
                   <tr key={row.zone} className="border-b border-border/20 hover:bg-muted/20">
                     <td className="py-1.5 pr-3 font-medium text-foreground/90">
                       {row.zone.replace(/_/g, ' ')}
-                      {row.region && <span className="ml-1 text-muted-foreground/60 text-[10px]">({row.region})</span>}
+                      {row.region && <span className="ml-1 text-muted-foreground/60 text-[10px]">({regionLabel(row.region)})</span>}
                     </td>
                     <td className="text-right pr-3 tabular-nums">{row.current_vessels}</td>
                     <td className="text-right pr-3 tabular-nums text-muted-foreground">
@@ -458,7 +459,7 @@ export function ChokepointCongestionCard() {
                 {rows.map(row => (
                   <tr key={row.chokepoint} className="border-b border-border/20 hover:bg-muted/20">
                     <td className="py-1.5 pr-3 font-medium text-foreground/90">
-                      {row.chokepoint.replace(/_/g, ' ')}
+                      {regionLabel(row.chokepoint)}
                     </td>
                     <td className="text-right pr-3 tabular-nums">{row.current_vessels}</td>
                     <td className="text-right pr-3 tabular-nums text-muted-foreground">
@@ -610,7 +611,7 @@ export function DensityCard() {
           <CardTitle>Fleet Density</CardTitle>
           <div className="flex gap-2">
             <select className="rounded border border-border bg-secondary px-2 py-1 text-xs" value={region} onChange={(e) => setRegion(e.target.value)}>
-              {DENSITY_REGIONS.map((r) => <option key={r} value={r}>{fmt(r)}</option>)}
+              {DENSITY_REGIONS.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
             </select>
             <select className="rounded border border-border bg-secondary px-2 py-1 text-xs" value={days} onChange={(e) => setDays(Number(e.target.value))}>
               {[7, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}

@@ -1,5 +1,6 @@
 import { Rectangle, Tooltip } from 'react-leaflet'
 import { useChokepoints } from '@/lib/api'
+import { regionLabel } from '@/lib/regions'
 
 /** Draws each region bbox with a live vessel count label. */
 export function ChokepointLayer() {
@@ -19,8 +20,8 @@ export function ChokepointLayer() {
         >
           <Tooltip direction="center" permanent className="chokepoint-label">
             {c.has_coverage
-              ? `${c.region.replace(/_/g, ' ')} · ${c.total}`
-              : `${c.region.replace(/_/g, ' ')} · no terrestrial AIS coverage`}
+              ? `${regionLabel(c.region)} · ${c.total}`
+              : `${regionLabel(c.region)} · no terrestrial AIS coverage`}
           </Tooltip>
         </Rectangle>
       ))}
