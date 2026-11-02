@@ -8,7 +8,7 @@ cautions, cycle board rules) has already been read; this file covers only what i
 
 ```
 app/          FastAPI service. main.py builds the app (middleware + router registration only);
-              routers/ holds the 86 GET endpoints, one module per page or analytics area;
+              routers/ holds the 87 GET endpoints, one module per page or analytics area;
               schemas.py (~1.7k lines of pydantic response models); shared helpers in
               common.py / live.py / ports.py; per-domain modules (cycle, fleet, feed, equasis,
               myshiptracking) + runner_*.py bridges into research/ projects.
@@ -28,7 +28,8 @@ data/         DuckDB files owned by the batch jobs. Never commit, never hand-edi
 | `app/main.py` | The `FastAPI` app, limiter, GZip, CORS, and the `include_router` list. No endpoints. |
 | `app/routers/tracker.py` | `/api/vessels`, `/api/chokepoints`, `/api/meta`, `/api/health`, `/api/stream` |
 | `app/routers/vessels.py` | `/api/vessels/{id}/...` detail endpoints (track, state, voyages, Equasis, MST) |
-| `app/routers/fleet.py`, `events.py`, `pipelines.py`, `cycle.py`, `research.py` | one page each |
+| `app/routers/fleet.py`, `events.py`, `pipelines.py`, `cycle.py`, `research.py`, `brief.py` | one page each |
+| `app/event_noise.py` | serve-time noise filters for stored `ais_events` rows (gap restart cohorts, loiters at ports, fake reroutes), shared by `/events` and the brief. Pure: no DB handle |
 | `app/routers/analytics_*.py` | `/api/analytics/*`, split `fleet` / `risk` / `chokepoints` / `ports` / `cargo` / `eta`, mirroring the frontend's `routes/analytics/-*Cards.tsx` |
 | `app/common.py` | freshness cutoffs, `valid_imo` / `str_or_none` / `iso` coercion, `haversine_nm`, `write_atomic` |
 | `app/live.py` | the cached `live_positions` frame (`live_all`, `live_visible`, `query_live`), `covered_regions`, `feed_status` |
@@ -97,6 +98,7 @@ Use `fresh_cutoff()` / `visible_cutoff()` from `app/common.py` rather than re-de
 | `freight-eta-retrain.timer` | Sun 01:10, gated | `analytics/models/eta_*` | 4G |
 | `freight-dest-retrain.timer` | Sat 02:20, gated | `analytics/models/dest_*` | 6G |
 | `freight-api-errors.timer` | every 5 min | `/var/lib/freight-api-errors/state.json` | - |
+| `freight-brief.timer` | 06:30 UTC daily, `analytics.brief_email --send` | `data/brief_email_state.json` (reads the DB read-only) | 512M |
 
 The four analytics/retrain jobs serialise on `flock data/.analytics.lock` (1 h wait). Every
 batch unit alerts on failure through `OnFailure=alert-email@%N.service`: in the unit file for
@@ -209,6 +211,22 @@ new clipped start, hence a new id). The rules now, all in `analytics/detect.py`:
   Gaps already stored with the old definition have `start_ts` = the restart snapshot, not the
   last-heard time; new rows are marked by `others_heard` in details.
 
+**Daily brief (2026-11-02).** `analytics/brief.py` is stage 7a of the build (every pass, guarded, ~1.5 s):
+"what changed in 24 h" per chokepoint (transits), anchorage zone (mean vessels at anchor), region
+(laden share) and event type, as a robust z against the same 24 h window on each of the previous 28
+days (median + scaled MAD, floored sigma), written to `brief_runs` / `brief_items` and served by
+`GET /api/brief`. **Coverage gates every item before any z-score**: it reads only `fleet_density`
+(rows are per vessel per snapshot, so hourly totals are snapshots x vessels) for cadence and
+vessel-snapshots, so a collector outage, restart or receiver gap is published as `coverage`, never
+as a move; thin baseline windows are dropped; a region heard at < 0.25x or > 3x its usual level is
+`coverage`; a series is only judged from the first date its definition is comparable (gaps: rows
+with `others_heard`; `sts`: `COMPARABLE_SINCE`). All thresholds are constants at the top of
+`brief.py`. `analytics/brief_email.py` (+ `brief_alerts.yaml`, `freight-brief.service/.timer`) mails the
+digest and once-per-episode alerts through Resend; dry run by default, `--send` to mail, sent-state in
+`data/brief_email_state.json`. Not yet using `ais_snapshots.pos_ts` (ROADMAP Phase 9). Add a new brief
+item by writing a `_*_series` function returning `ItemSeries` and a `MIN_DELTA` entry; tests seed
+`tests/brief_world.py`, whose per-day counts wobble so the baseline MAD is never degenerate.
+
 Per-account quotas on the crawlers are not tuning knobs: raising the Equasis rate locks the
 account for 7 days, and MyShipTracking is anonymous but IP-rate-limited. See the root CLAUDE.md.
 
@@ -273,6 +291,8 @@ Fixtures all live in `tests/conftest.py`; add to it rather than seeding a DuckDB
   `LGB_PARAMS["num_threads"]` to 1 per test; production stays `-1`. On a loaded box OpenMP
   workers waiting on each other made the two ETA modules take 712 s instead of ~15 s.
   `FREIGHT_TEST_LGBM_THREADS=-1` restores the production setting
+- `tests/brief_world.py` (a plain module, not a fixture) - `new_db`, `seed_feed` / `seed_transits` /
+  `seed_queue` / `seed_events` lay a deterministic AIS world around one `AS_OF` for the brief tests
 - `setup_pg_vessels(monkeypatch, rows)` - serves registry reads from a PG **temp table** named
   `vessels`, which shadows `public.vessels` via search_path precedence
 

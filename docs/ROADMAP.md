@@ -34,10 +34,13 @@ Out-of-time validation, the forecast ledger and the `/eta` page are done: see CH
 
 ## Phase 9 - Daily brief and live signals
 
-- [ ] `/brief`: what changed in 24 h (transits by chokepoint vs baseline, congestion, laden
-      share, new reroute/STS/gap events), ranked by deviation from baseline.
-- [ ] Email digest via Resend, with threshold alerts on chokepoint transit drops and queue
-      build-ups; replaces RSS-only events as the push channel.
+Daily brief, its email digest and the threshold alerts are built: see CHANGELOG 2026-11-02.
+Remaining from it: install the timer and do the first live send; tune `analytics/brief_alerts.yaml`
+from the first weeks of digests; per-item pos_ts freshness in the coverage measure (below).
+- [ ] Coverage from `pos_ts`: the brief measures coverage from the hourly fleet density (vessel-snapshots).
+      Carried-forward rows before 2026-11-02 count as heard, so a thin hour is detected by the restart's
+      refill, not by the vessels it never heard. Once `pos_ts` history is long enough, have the build
+      write a per-hour fresh-vessel count and gate on that.
 - [ ] Supply nowcast (`research/supply-nowcast`): finish Phases 2-5, then wire it in as a tab
       only once its history is long enough to score, logging each reading to the ledger.
       Current blockers to fix first: latest reading unreliable (panel ends at each vessel's

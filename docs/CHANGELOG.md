@@ -4,6 +4,67 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-11-02 - Phase 9: daily brief (`/brief`), email digest and threshold alerts
+
+**What it is.** "What changed in the last 24 h", ranked by deviation from a robust trailing
+baseline, computed in the hourly batch (`analytics/brief.py`, stage 7a of `analytics.build`, guarded
+like every stage, ~1.5 s on the live DB) into `brief_runs` / `brief_items` in
+`freight_analytics.duckdb`; served read-only by `GET /api/brief` (`app/routers/brief.py`, models in
+`schemas.py`); page `frontend/src/routes/brief.tsx` (+ `brief/-Sections.tsx`, pure logic and tests in
+`lib/brief.ts`). Items: transits per chokepoint (continuous spans, merged in DuckDB, not raw
+fragments), mean vessels at anchor per anchorage zone, laden share per region (fleet density), and
+reroute / sts / gap / loiter / spoof / dark_voyage counts.
+
+**Baseline.** The same 24 h window shifted back 1..28 whole days, so each baseline value shares the
+time of day (and the ~02:30 collector restart) with the current one. Median and scaled MAD
+(1.4826 x MAD): an outage day or one event storm cannot drag either, where mean and standard
+deviation would be wrecked. Sigma is floored (Poisson `sqrt(median)` for counts, 3 points for a
+share) because a MAD of zero is normal for small counts. Deviation is the robust z and the raw
+delta. A **signal** needs `|z| >= 3` and a per-metric minimum raw delta, and at least 14 usable
+baseline days; otherwise the item is `normal`, `no_baseline` or `coverage`.
+
+**Coverage gating (the point of the design).** Fleet density has one row per vessel per snapshot, so
+its hourly total is snapshots heard x vessels in them. Per window: cadence (hourly buckets heard of
+24) and total vessel-snapshots against the usable baseline median. Thin (cadence < 22/24, or < 0.8x
+usual) -> every item is published as `coverage` with the reason, never as a move. Baseline windows
+that are themselves thin are dropped (the 2026-08-05 to 2026-09-08 outage never enters a baseline),
+via a two-pass reference so an outage does not drag the median it is judged against. Region items are
+also gated on their own region: a baseline window counts only if the region was heard in it, and a
+region heard at < 0.25x (cannot tell a dead receiver from a stop) or > 3x (a receiver came online:
+baseline not comparable) its usual level is `coverage`. Event counts apply the `/events` serve-time
+noise filters, now shared in `app/event_noise.py` (extracted from `routers/events.py`, behaviour
+unchanged, openapi untouched), plus two comparability rules found on the live table: gaps count only
+current-definition rows (`others_heard`), and `sts` is judged only from 2026-10-31 (its stored
+level fell from ~290-660/day to 36-60/day between 10-30 and 10-31 with no change to
+`sts_candidates` since June; cause not established, `COMPARABLE_SINCE` in `brief.py`).
+
+**Real data, first run (watermark 2026-11-02 06:54).** Coverage ok (cadence 24/24, 1.39x usual,
+23 of 28 baseline days usable). No signal. Rank 1 is Brazil (Tubarao) laden share, 18.7% vs 39.2%,
+z -2.97 (just under the line). Seven items are held back as coverage: Hormuz transits and laden
+share, Arab Gulf, East Kalimantan, Laconian Gulf and West Australia laden share are heard at 0.00x
+their usual level (no receiver), Taiwan Strait at 0.20x. An earlier version of the gating showed three
+false signals on the same data (Panama transits 7 vs 0, gaps 34 vs 5, sts 36 vs 518), all
+artifacts of coverage growth or a definition change; the region-pool, surge and comparability rules
+above are what removed them. Global vessel-snapshots are 1.39x the baseline: coverage has grown over
+the baseline, which biases baselines low and reads as mild upward drift until it ages out.
+
+**Email** (`analytics/brief_email.py`, thresholds `analytics/brief_alerts.yaml`, units
+`freight-brief.service` / `.timer`, 06:30 UTC, not installed). Reads the DB read-only. Daily digest
+plus one alert email for new alerts: a chokepoint's transits fell to <= 0.5x usual (usual >= 12/day,
+|z| >= 4), an anchorage queue is >= 1.75x usual (>= 10 vessels, |z| >= 4), or the brief is older than
+6 h. Items held back as coverage never alert. Each alert is mailed once per episode (state in
+`data/brief_email_state.json`, written only by this job and only after a successful send), again after
+72 h if it persists, and re-armed when a fresh, well-covered run no longer shows it; a thin run leaves
+the state alone. Dry run is the default (`--send` mails; `--out` sets the path); sending follows
+`~/ops/alert-email.sh` (Resend, `alerts@lbzgiu.xyz` to `irishrugbyman@gmail.com`, key from
+`~/ops/.env`, caller env wins, retry on 429/5xx/no response, IPv4).
+
+**Tests.** `test_brief.py`, `test_brief_api.py`, `test_brief_email.py` (+ `brief_world.py` seeding a
+deterministic world with a non-zero baseline MAD). Ten mutations (gate off, outage days kept, region
+test off, noise filters off, min-delta off, first_seen ignored, dedupe off, thin run clears alerts,
+held items alert, dry run writes state) each fail at least one test. Not done: the brief's coverage
+does not use `ais_snapshots.pos_ts` (see ROADMAP Phase 9).
+
 ## 2026-11-02 - Phase 8: out-of-time validation and the /eta page
 
 **Out-of-time validation** (`analytics/eta_oot.py`, result `backend/app/static/eta_oot.json`). The
