@@ -1317,6 +1317,20 @@ export function useEtaLedger() {
   })
 }
 
+export type BriefResponse = Schemas['BriefResponse']
+
+export type BriefItem = Schemas['BriefItem']
+
+/** The daily brief. Rewritten by the hourly analytics pass, so the ANALYTICS_STALE tier. */
+export function useBrief() {
+  return useQuery({
+    queryKey: ['brief'],
+    queryFn: () => getJSON<BriefResponse>('/api/brief'),
+    staleTime: ANALYTICS_STALE,
+    refetchInterval: ANALYTICS_STALE,
+  })
+}
+
 export type EtaOotResponse = Schemas['EtaOotResponse']
 
 export type EtaOotRow = Schemas['EtaOotRow']

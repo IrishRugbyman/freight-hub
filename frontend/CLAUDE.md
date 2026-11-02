@@ -126,6 +126,10 @@ initial chunk.
   `useGoToTracker`) in `-analyticsShared.tsx`. Card-local helpers stay co-located. A tab file
   that outgrows ~700 lines becomes a composer over per-area modules, as `-PortsCargoCards.tsx`
   does over `-PortsCards` / `-CargoCards` / `-EuropeanSupplyCards`.
+- `/brief` (`routes/brief.tsx` composing `routes/brief/-Sections.tsx`) is the daily brief: moves, within-range
+  table, unjudged and coverage-held items. `lib/brief.ts` (tested) decides wording; a coverage item is never
+  worded as a move and a withheld value (null) is never printed as a number. `useBrief` is on the
+  `ANALYTICS_STALE` tier (the hourly job rewrites it).
 - ETA has one home, `/eta` (`routes/eta.tsx` composing `routes/eta/-LiveEtas`, `-LedgerScore`, `-OutOfTime`,
   `-InSampleCards`); `/analytics` only links to it. Presentation logic is `lib/etaPage.ts` (tested). The
   out-of-time and ledger sections never show a number the backend withheld (`published: false`).

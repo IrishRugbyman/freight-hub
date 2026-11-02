@@ -869,6 +869,345 @@
         "title": "ArrivalsResponse",
         "type": "object"
       },
+      "BriefCoverage": {
+        "description": "How well the AIS feed was heard in the window; gates every item.",
+        "properties": {
+          "cadence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cadence"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "usable_days": {
+            "title": "Usable Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "cadence",
+          "ratio",
+          "reason",
+          "usable_days"
+        ],
+        "title": "BriefCoverage",
+        "type": "object"
+      },
+      "BriefItem": {
+        "properties": {
+          "baseline_median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Median"
+          },
+          "baseline_sigma": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Sigma"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "n_baseline": {
+            "title": "N Baseline",
+            "type": "integer"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "region_coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Coverage"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "z": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Z"
+          }
+        },
+        "required": [
+          "rank",
+          "kind",
+          "key",
+          "label",
+          "unit",
+          "value",
+          "baseline_median",
+          "baseline_sigma",
+          "n_baseline",
+          "delta",
+          "z",
+          "status",
+          "direction",
+          "reason",
+          "region_coverage",
+          "details"
+        ],
+        "title": "BriefItem",
+        "type": "object"
+      },
+      "BriefParams": {
+        "description": "The rules the brief was computed under, so the page can state them.",
+        "properties": {
+          "baseline_days": {
+            "title": "Baseline Days",
+            "type": "integer"
+          },
+          "cadence_min": {
+            "title": "Cadence Min",
+            "type": "number"
+          },
+          "min_baseline_days": {
+            "title": "Min Baseline Days",
+            "type": "integer"
+          },
+          "region_collapse_ratio": {
+            "title": "Region Collapse Ratio",
+            "type": "number"
+          },
+          "signal_z": {
+            "title": "Signal Z",
+            "type": "number"
+          },
+          "vessels_min_ratio": {
+            "title": "Vessels Min Ratio",
+            "type": "number"
+          },
+          "window_hours": {
+            "title": "Window Hours",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "window_hours",
+          "baseline_days",
+          "min_baseline_days",
+          "signal_z",
+          "cadence_min",
+          "vessels_min_ratio",
+          "region_collapse_ratio"
+        ],
+        "title": "BriefParams",
+        "type": "object"
+      },
+      "BriefResponse": {
+        "description": "The latest daily brief. ``available`` is false before the first brief is computed.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "n_signal": {
+            "title": "N Signal",
+            "type": "integer"
+          },
+          "n_suppressed": {
+            "title": "N Suppressed",
+            "type": "integer"
+          },
+          "params": {
+            "$ref": "#/components/schemas/BriefParams"
+          },
+          "window_end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
+          },
+          "window_start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Start"
+          }
+        },
+        "required": [
+          "available",
+          "as_of",
+          "generated_at",
+          "window_start",
+          "window_end",
+          "coverage",
+          "n_signal",
+          "n_suppressed",
+          "params",
+          "items"
+        ],
+        "title": "BriefResponse",
+        "type": "object"
+      },
       "CargoStateChangeRow": {
         "properties": {
           "cargo_state": {
@@ -14188,6 +14527,25 @@
           }
         },
         "summary": "Analytics Zones"
+      }
+    },
+    "/api/brief": {
+      "get": {
+        "description": "The latest daily brief, items ranked: signals by |z|, then normal, unjudged, suppressed.\n\nItems whose window was thinly heard are published as ``coverage`` with the reason, never\nas a move. Empty-but-valid (``available: false``) before the first brief exists.",
+        "operationId": "daily_brief_api_brief_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Daily Brief"
       }
     },
     "/api/chokepoints": {

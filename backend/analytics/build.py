@@ -28,6 +28,8 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from .brief import BRIEF_SCHEMA
+from .brief import run_stage as run_brief_stage
 from .detect import (
     _EPISODE_GAP_H,
     _GAP_MERGE_H,
@@ -87,7 +89,8 @@ def _tune(conn: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
 # Analytics DB schema
 # ---------------------------------------------------------------------------
 
-_SCHEMA = """
+_SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS meta_watermark (
     key     VARCHAR PRIMARY KEY,
     ts      TIMESTAMP
@@ -149,6 +152,8 @@ CREATE TABLE IF NOT EXISTS ais_events (
     details     VARCHAR
 );
 """
+    + BRIEF_SCHEMA
+)
 
 # ---------------------------------------------------------------------------
 # AIS DB helpers (read-only with lock-retry)
@@ -814,6 +819,16 @@ def _run_inner(
         log.warning("dark voyage detection failed, skipping: %s", exc, exc_info=True)
         dark_voyages = []
     _insert_events(conn, dark_voyages)
+
+    # ------------------------------------------------------------------
+    # 7a. Daily brief: what changed in 24 h vs a robust 28-day baseline. Reads only the
+    # analytics tables above (no snapshots), costs seconds. Guarded like every stage; the
+    # digest job (brief_email) alerts when the newest brief goes stale.
+    # ------------------------------------------------------------------
+    try:
+        run_brief_stage(conn, max_ts_dt)
+    except Exception as exc:
+        log.warning("brief stage failed, skipping: %s", exc, exc_info=True)
 
     if skip_derived:
         log.info("--skip-derived: skipping stages 7b-7e (ETA + destination)")

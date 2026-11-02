@@ -1902,3 +1902,62 @@ class CycleSeriesResponse(ApiModel):
     label: str
     source_label: str
     points: list[CycleSeriesPoint]
+
+
+# ---- Daily brief (/brief) ----
+
+
+class BriefParams(ApiModel):
+    """The rules the brief was computed under, so the page can state them."""
+
+    window_hours: int
+    baseline_days: int
+    min_baseline_days: int
+    signal_z: float
+    cadence_min: float
+    vessels_min_ratio: float
+    region_collapse_ratio: float
+
+
+class BriefCoverage(ApiModel):
+    """How well the AIS feed was heard in the window; gates every item."""
+
+    ok: bool
+    cadence: float | None  # share of the window's hourly buckets heard
+    ratio: float | None  # window vessel-snapshots vs the usable baseline median
+    reason: str | None  # why the window is thin, when it is
+    usable_days: int  # baseline windows that were themselves well heard
+
+
+class BriefItem(ApiModel):
+    rank: int
+    kind: str  # transits | queue | laden_share | events
+    key: str
+    label: str
+    unit: str
+    value: float | None
+    baseline_median: float | None
+    baseline_sigma: float | None
+    n_baseline: int
+    delta: float | None
+    z: float | None  # robust z-score against the trailing baseline
+    status: str  # signal | normal | no_baseline | coverage
+    direction: str | None  # up | down, for a signal
+    reason: str | None  # why an item is suppressed or unjudged
+    region_coverage: float | None  # the item's region heard now / usually
+    details: dict
+
+
+class BriefResponse(ApiModel):
+    """The latest daily brief. ``available`` is false before the first brief is computed."""
+
+    available: bool
+    as_of: str | None
+    generated_at: str | None
+    window_start: str | None
+    window_end: str | None
+    coverage: BriefCoverage | None
+    n_signal: int
+    n_suppressed: int
+    params: BriefParams
+    items: list[BriefItem]

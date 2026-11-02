@@ -1423,6 +1423,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily Brief
+         * @description The latest daily brief, items ranked: signals by |z|, then normal, unjudged, suppressed.
+         *
+         *     Items whose window was thinly heard are published as ``coverage`` with the reason, never
+         *     as a move. Empty-but-valid (``available: false``) before the first brief exists.
+         */
+        get: operations["daily_brief_api_brief_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chokepoints": {
         parameters: {
             query?: never;
@@ -2319,6 +2342,103 @@ export interface components {
             total_vessels: number;
             /** Window Days */
             window_days: number;
+        };
+        /**
+         * BriefCoverage
+         * @description How well the AIS feed was heard in the window; gates every item.
+         */
+        BriefCoverage: {
+            /** Cadence */
+            cadence: number | null;
+            /** Ok */
+            ok: boolean;
+            /** Ratio */
+            ratio: number | null;
+            /** Reason */
+            reason: string | null;
+            /** Usable Days */
+            usable_days: number;
+        };
+        /** BriefItem */
+        BriefItem: {
+            /** Baseline Median */
+            baseline_median: number | null;
+            /** Baseline Sigma */
+            baseline_sigma: number | null;
+            /** Delta */
+            delta: number | null;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Direction */
+            direction: string | null;
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** N Baseline */
+            n_baseline: number;
+            /** Rank */
+            rank: number;
+            /** Reason */
+            reason: string | null;
+            /** Region Coverage */
+            region_coverage: number | null;
+            /** Status */
+            status: string;
+            /** Unit */
+            unit: string;
+            /** Value */
+            value: number | null;
+            /** Z */
+            z: number | null;
+        };
+        /**
+         * BriefParams
+         * @description The rules the brief was computed under, so the page can state them.
+         */
+        BriefParams: {
+            /** Baseline Days */
+            baseline_days: number;
+            /** Cadence Min */
+            cadence_min: number;
+            /** Min Baseline Days */
+            min_baseline_days: number;
+            /** Region Collapse Ratio */
+            region_collapse_ratio: number;
+            /** Signal Z */
+            signal_z: number;
+            /** Vessels Min Ratio */
+            vessels_min_ratio: number;
+            /** Window Hours */
+            window_hours: number;
+        };
+        /**
+         * BriefResponse
+         * @description The latest daily brief. ``available`` is false before the first brief is computed.
+         */
+        BriefResponse: {
+            /** As Of */
+            as_of: string | null;
+            /** Available */
+            available: boolean;
+            coverage: components["schemas"]["BriefCoverage"] | null;
+            /** Generated At */
+            generated_at: string | null;
+            /** Items */
+            items: components["schemas"]["BriefItem"][];
+            /** N Signal */
+            n_signal: number;
+            /** N Suppressed */
+            n_suppressed: number;
+            params: components["schemas"]["BriefParams"];
+            /** Window End */
+            window_end: string | null;
+            /** Window Start */
+            window_start: string | null;
         };
         /** CargoStateChangeRow */
         CargoStateChangeRow: {
@@ -7054,6 +7174,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalyticsZone"][];
+                };
+            };
+        };
+    };
+    daily_brief_api_brief_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefResponse"];
                 };
             };
         };
