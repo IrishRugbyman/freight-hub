@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta
+from math import cos, radians
 
 import pandas as pd
 from analytics.detect import (
@@ -302,12 +303,13 @@ def _gap_df(
     region: str = "hormuz",
     sog: float = 9.0,
 ) -> pd.DataFrame:
+    """A vessel heard at each time, its position changing from fix to fix (so each is fresh)."""
     rows = [
         {
             "mmsi": mmsi,
             "snapshot_ts": t,
             "lat": lat,
-            "lon": lon,
+            "lon": lon + 0.01 * i,
             "sog": sog,
             "nav_status": 0,
             "draught": 12.0,
@@ -316,62 +318,73 @@ def _gap_df(
             "region": region,
             "destination": None,
         }
-        for t in fix_times
+        for i, t in enumerate(fix_times)
     ]
     df = pd.DataFrame(rows)
     df["snapshot_ts"] = pd.to_datetime(df["snapshot_ts"])
     return df
 
 
-def test_gap_detected():
-    """Vessel with 8 fixes, last fix 10h ago, deep inside region: should fire."""
+def _with_crowd(fleet, df: pd.DataFrame) -> pd.DataFrame:
+    """Add bystanders heard around the vessel's last fix and where it was heading.
+
+    Without them a silence is not a gap (nothing shows the receivers work there), so every
+    test of one of the other gap rules needs the crowd to isolate that rule.
+    """
+    last = df.sort_values("snapshot_ts").iloc[-1]
+    start = last["snapshot_ts"].to_pydatetime()
+    hours = (_NOW - start).total_seconds() / 3600 + 0.2
+    ahead_lon = last["lon"] + 12.0 * 6.0 / 60.0 / cos(radians(last["lat"]))
+    return fleet.frame(
+        df,
+        fleet.crowd(6, start, hours, last["lat"], last["lon"], last["region"]),
+        fleet.crowd(
+            6, start, hours, last["lat"], ahead_lon, last["region"], first_mmsi=810_000_000
+        ),
+    )
+
+
+def test_gap_detected(fleet):
+    """Vessel with 8 fixes, last fix 10h ago, deep inside region, neighbours still heard."""
     fix_times = [_NOW - timedelta(hours=h) for h in reversed(range(8, 56, 6))]
-    df = _gap_df(9001, fix_times)
-    max_ts = pd.Timestamp(_NOW)
-    result = ais_gap_events(df, max_ts)
+    df = _with_crowd(fleet, _gap_df(9001, fix_times))
+    result = ais_gap_events(df, pd.Timestamp(_NOW))
     assert len(result) == 1
     assert result[0]["type"] == "gap"
     assert result[0]["mmsi"] == 9001
+    assert result[0]["start_ts"] == fix_times[-1]
     details = json.loads(result[0]["details"])
     assert details["silence_hours"] >= 8
 
 
-def test_gap_not_fired_vessel_recently_active():
+def test_gap_not_fired_vessel_recently_active(fleet):
     """Vessel with fix within 6h of max_ts: no gap."""
     fix_times = [_NOW - timedelta(hours=h) for h in [10, 8, 6, 4, 2, 1]]
-    df = _gap_df(9002, fix_times)
-    max_ts = pd.Timestamp(_NOW)
-    result = ais_gap_events(df, max_ts)
-    assert len(result) == 0
+    df = _with_crowd(fleet, _gap_df(9002, fix_times))
+    assert ais_gap_events(df, pd.Timestamp(_NOW)) == []
 
 
-def test_gap_not_fired_too_few_fixes():
+def test_gap_not_fired_too_few_fixes(fleet):
     """Vessel with only 4 fixes (below _GAP_MIN_FIXES=6) before going silent."""
     fix_times = [_NOW - timedelta(hours=h) for h in [40, 35, 30, 25]]
-    df = _gap_df(9003, fix_times)
-    max_ts = pd.Timestamp(_NOW)
-    result = ais_gap_events(df, max_ts)
-    assert len(result) == 0
+    df = _with_crowd(fleet, _gap_df(9003, fix_times))
+    assert ais_gap_events(df, pd.Timestamp(_NOW)) == []
 
 
-def test_gap_not_fired_low_sog():
+def test_gap_not_fired_low_sog(fleet):
     """Vessel that was anchored (sog=0.5) when it went silent: no gap."""
     fix_times = [_NOW - timedelta(hours=h) for h in reversed(range(8, 56, 6))]
-    df = _gap_df(9004, fix_times, sog=0.5)
-    max_ts = pd.Timestamp(_NOW)
-    result = ais_gap_events(df, max_ts)
-    assert len(result) == 0
+    df = _with_crowd(fleet, _gap_df(9004, fix_times, sog=0.5))
+    assert ais_gap_events(df, pd.Timestamp(_NOW)) == []
 
 
-def test_gap_not_fired_at_region_edge():
+def test_gap_not_fired_at_region_edge(fleet):
     """Vessel last seen within 0.4 deg of hormuz bbox edge: coverage exit, not a gap."""
     # hormuz bbox: lat [24.5,27.5], lon [54,58.5]
     # Place vessel near lat edge (lat=24.7 = 24.5 + 0.2, inside 0.4 margin)
     fix_times = [_NOW - timedelta(hours=h) for h in reversed(range(8, 56, 6))]
-    df = _gap_df(9005, fix_times, lat=24.7, lon=56.0, region="hormuz")
-    max_ts = pd.Timestamp(_NOW)
-    result = ais_gap_events(df, max_ts)
-    assert len(result) == 0
+    df = _with_crowd(fleet, _gap_df(9005, fix_times, lat=24.7, lon=56.0, region="hormuz"))
+    assert ais_gap_events(df, pd.Timestamp(_NOW)) == []
 
 
 # ---------------------------------------------------------------------------
@@ -386,22 +399,24 @@ def _loiter_df(
     lon: float = 56.5,
     region: str = "hormuz",
     sog: float = 0.3,
+    nav_status: int = 0,
 ) -> pd.DataFrame:
+    """A drifting vessel: slow, but heard, so its position wanders a little between fixes."""
     rows = [
         {
             "mmsi": mmsi,
             "snapshot_ts": t,
-            "lat": lat,
+            "lat": lat + 0.001 * i,
             "lon": lon,
             "sog": sog,
-            "nav_status": 0,
+            "nav_status": nav_status,
             "draught": 12.0,
             "kind": "tanker",
             "segment": "Aframax",
             "region": region,
             "destination": None,
         }
-        for t in fix_times
+        for i, t in enumerate(fix_times)
     ]
     df = pd.DataFrame(rows)
     df["snapshot_ts"] = pd.to_datetime(df["snapshot_ts"])

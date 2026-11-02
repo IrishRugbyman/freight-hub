@@ -4,6 +4,40 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-11-02 - /events: gap and loiter were collector artifacts
+
+With reroute and position-jump noise gone, `loiter` (36k in 7 days) and `gap` (8k) swamped the
+page against `sts` (2.8k). Both were artifacts of how `ais_snapshots` is written, not vessel
+behaviour. The collector's vessel dict is never pruned: a vessel it stops hearing is carried
+forward bit-identical (position, speed) in every snapshot until the collector restarts and
+empties the dict.
+
+**Gap.** 99.5% of stored gaps (38,344 of 38,519 in 30 days) shared a `start_ts` with 20+ others,
+and those instants are collector restarts (daily ~02:30 plus each deploy; 2026-10-24 02:33:55 had
+1,124 gaps, the restart is 02:34:59 in the journal). The last snapshot row is not the last time a
+vessel was heard: median 4.9 h earlier, up to 24 h. Judged on the last heard fix, with an
+empirical coverage map from our own fresh fixes: of the 7,842 stored gaps of the last 7 days,
+4,070 had under 6 truly heard fixes, 2,371 went quiet with the neighbourhood alive but nobody
+heard where the vessel was heading (steamed out of range), 641 were already marginally heard,
+53 had no coverage at all, 707 (9%) stand.
+
+**Loiter.** The batch re-detects from a sliding 48 h window, so each pass gave an ongoing episode
+a new clipped start and a new id: 36,972 rows in 7 days were 2,627 episodes (14x). Of those,
+1,835 were within a known port or anchorage's waiting area, 476 declared themselves moored or at
+anchor, 11 were a single frozen carried-forward position, 248 stand (67 off the Small segment).
+
+Detectors, build storage path, `cleanup_noise` (now re-judges stored gap and loiter rows) and
+the events endpoint (hides stored noise until cleanup) all share the rules; see backend/CLAUDE.md
+"Gap and loiter noise". A 6-hourly replay of the new detectors over the last 30 days through the
+real storage path: gap 7 d 7,842 -> 1,225, 30 d 38,519 -> 6,087; loiter 7 d 37,223 -> 236, 30 d
+223,591 -> 980. The replay is a lower bound for gaps (hourly passes see silences that end within
+6 h of passing 6 h).
+
+Separately, `test_eta_ml` + `test_eta_serving` took 712 s on a loaded box because LightGBM's
+`num_threads: -1` workers wait on each other: with 8 busy loops on the cores the production
+setting did not finish in 300 s, one thread takes 20 s (15.3 s -> 13.5 s idle). Tests now train on
+one thread (autouse fixture, production params untouched).
+
 ## 2026-11-02 - Audit fixes: nightly OOM, event noise, slow endpoints, mobile
 
 Audit of 2026-11-01 (live walkthrough of every page plus a code-health pass). Fixes below,

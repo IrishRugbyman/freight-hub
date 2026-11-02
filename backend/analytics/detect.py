@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from math import atan2, cos, radians, sin, sqrt
 
 import numpy as np
@@ -71,14 +71,8 @@ def _split_by_gap(group: pd.DataFrame, gap_hours: float) -> list[pd.DataFrame]:
     if group.empty:
         return []
     threshold = timedelta(hours=gap_hours)
-    diffs = group["snapshot_ts"].diff()
-    split_idx = [0] + list(group.index[diffs > threshold]) + [None]
-    # convert positional boundaries
-    pos = group.index.tolist()
-    boundaries: list[int] = []
-    for si in split_idx[1:-1]:
-        boundaries.append(pos.index(si))
-    boundaries = [0] + boundaries + [len(pos)]
+    breaks = np.flatnonzero((group["snapshot_ts"].diff() > threshold).to_numpy())
+    boundaries = [0, *breaks.tolist(), len(group)]
     return [group.iloc[boundaries[i] : boundaries[i + 1]] for i in range(len(boundaries) - 1)]
 
 
@@ -527,84 +521,501 @@ def _in_region_interior(lat: float, lon: float, region: str, margin: float) -> b
     )
 
 
+# --- What the snapshot table can and cannot say -------------------------------
+#
+# ``ais_snapshots`` is the collector's in-memory vessel dict written out every 10 minutes.
+# The dict is never pruned: a vessel that stops being heard keeps its last position, speed
+# and everything else in every later snapshot (carried forward, bit-identical) until the
+# collector restarts, which empties the dict. Two consequences drive the gap and loiter
+# rules below:
+#
+# * A silent vessel does not disappear from the table, it freezes. "Last row" is therefore
+#   not "last heard"; the last heard time is the start of the trailing run of identical
+#   positions (a "fresh" fix is a row whose position differs from the vessel's previous row).
+# * At a restart every vessel that had not been re-heard vanishes in the same snapshot.
+#   Judged by last row, ~99.5% of stored gap events were that cohort (thousands of vessels
+#   sharing one ``start_ts`` equal to a collector restart), not vessel behaviour.
+
+_COVERAGE_CELL_DEG = 0.25  # grid for "who else was heard here" (~15 nm)
+_NS_PER_H = 3_600_000_000_000
+
+
+def _ns(values) -> np.ndarray:
+    """Datetimes as int64 nanoseconds, whatever resolution pandas/numpy picked."""
+    return np.asarray(values, dtype="datetime64[ns]").astype(np.int64)
+
+
+def mark_fresh(df: pd.DataFrame) -> pd.DataFrame:
+    """Sort by (mmsi, time) and flag fresh fixes.
+
+    A fix is *fresh* when the vessel's position differs from its previous snapshot row (the
+    first row of a vessel counts as fresh). Rows that repeat the previous position
+    bit-for-bit are the collector carrying the last heard position forward; a moving vessel
+    never produces two identical positions, so they mean "not heard since".
+    """
+    d = df.sort_values(["mmsi", "snapshot_ts"], kind="stable").reset_index(drop=True)
+    same = (
+        d["mmsi"].eq(d["mmsi"].shift())
+        & d["lat"].eq(d["lat"].shift())
+        & d["lon"].eq(d["lon"].shift())
+    )
+    d["fresh"] = ~same
+    return d
+
+
+class CoverageIndex:
+    """Fresh fixes bucketed on a lat/lon grid: who else was heard near a point, and when.
+
+    This is the empirical coverage map. Whether a receiver can hear a given spot is not
+    known a priori, but it shows in our own data: if other vessels were being heard around
+    a position while one vessel went quiet, the silence is the vessel's. If nobody was,
+    the position is outside what the receivers cover (or the feed was down), and the
+    silence says nothing about the vessel.
+    """
+
+    def __init__(self, marked: pd.DataFrame, cell_deg: float = _COVERAGE_CELL_DEG) -> None:
+        """Index the fresh rows of a ``mark_fresh`` frame."""
+        self._cell = cell_deg
+        f = marked[marked["fresh"] & marked["lat"].notna() & marked["lon"].notna()]
+        la = np.floor(f["lat"].to_numpy(float) / cell_deg).astype(np.int64)
+        lo = np.floor(f["lon"].to_numpy(float) / cell_deg).astype(np.int64)
+        key = self._pack(la, lo)
+        order = np.argsort(key, kind="stable")
+        keys = key[order]
+        self._ts = _ns(f["snapshot_ts"].to_numpy())[order]
+        self._mmsi = f["mmsi"].to_numpy(np.int64)[order]
+        uniq, first = np.unique(keys, return_index=True)
+        last = np.append(first[1:], len(keys))
+        self._slices = {int(k): (int(s), int(e)) for k, s, e in zip(uniq, first, last, strict=True)}
+
+    @staticmethod
+    def _pack(la, lo):
+        return (la + 100_000) * 1_000_000 + (lo + 100_000)
+
+    def others_heard(
+        self, lat: float, lon: float, since_ns: int, until_ns: int, exclude_mmsi: int
+    ) -> int:
+        """Distinct vessels other than ``exclude_mmsi`` freshly heard within one cell of
+        (lat, lon) in the half-open window (since, until]."""
+        la = int(np.floor(lat / self._cell))
+        lo = int(np.floor(lon / self._cell))
+        parts = []
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                sl = self._slices.get(self._pack(la + di, lo + dj))
+                if sl is None:
+                    continue
+                ts = self._ts[sl[0] : sl[1]]
+                mm = self._mmsi[sl[0] : sl[1]]
+                hit = (ts > since_ns) & (ts <= until_ns) & (mm != exclude_mmsi)
+                if hit.any():
+                    parts.append(mm[hit])
+        if not parts:
+            return 0
+        return int(np.unique(np.concatenate(parts)).size)
+
+
+class _Traces:
+    """Per-vessel numpy views over a ``mark_fresh`` frame (rows contiguous per vessel)."""
+
+    def __init__(self, marked: pd.DataFrame) -> None:
+        self.mmsi, self.start = np.unique(marked["mmsi"].to_numpy(np.int64), return_index=True)
+        self.end = np.append(self.start[1:], len(marked))
+        self.ts = _ns(marked["snapshot_ts"].to_numpy())
+        self.lat = marked["lat"].to_numpy(float)
+        self.lon = marked["lon"].to_numpy(float)
+        self.sog = (
+            marked["sog"].to_numpy(float) if "sog" in marked else np.full(len(marked), np.nan)
+        )
+        self.fresh = marked["fresh"].to_numpy(bool)
+        self.region = marked["region"].to_numpy(object) if "region" in marked else None
+        self.kind = marked["kind"].to_numpy(object) if "kind" in marked else None
+        self.segment = marked["segment"].to_numpy(object) if "segment" in marked else None
+
+
 # --- AIS gap detection -------------------------------------------------------
+
+_GAP_LOOKBACK_H = 48.0  # a vessel's recent history, as handed to the detector by build.py
+_GAP_RATE_WINDOW_H = 6.0  # how far before it went quiet we judge how well it was being heard
+_GAP_MIN_HEARD_RATE = 0.5  # fresh share of its rows then; lower = it was already marginal
+_GAP_MIN_OTHERS_HEARD = 5  # other vessels heard nearby while it was quiet, else no coverage
+_GAP_RECKON_H = 6.0  # how far ahead along its last leg the vessel should be heard
+_GAP_MERGE_H = 24.0  # a new silence this soon after the last reappearance is the same event
+_GAP_MERGE_DEG = 0.5  # ... if it starts this close (deg) to where the earlier one did
+
+
+def _dead_reckon(
+    prev_lat: float, prev_lon: float, lat: float, lon: float, sog_kn: float
+) -> tuple[float, float]:
+    """Position after ``_GAP_RECKON_H`` at ``sog_kn`` on the bearing prev -> (lat, lon).
+
+    Flat-earth step (1 deg of latitude = 60 nm), clamped to the globe: it only has to land in
+    the right ~15 nm grid cell, not navigate.
+    """
+    d_lat = lat - prev_lat
+    d_lon = (lon - prev_lon) * cos(radians(lat))
+    norm = sqrt(d_lat * d_lat + d_lon * d_lon)
+    if norm == 0:
+        return lat, lon
+    dist_deg = sog_kn * _GAP_RECKON_H / 60.0
+    new_lat = max(-89.0, min(89.0, lat + dist_deg * d_lat / norm))
+    new_lon = lon + dist_deg * (d_lon / norm) / max(cos(radians(lat)), 0.05)
+    return new_lat, ((new_lon + 180.0) % 360.0) - 180.0
+
+
+def _loads(raw) -> dict:
+    """Parse a stored ``details`` JSON string; anything else (NULL/NaN) is an empty dict."""
+    return json.loads(raw) if isinstance(raw, str) and raw else {}
+
+
+def _nan_str(value) -> str | None:
+    return None if value is None or (isinstance(value, float) and np.isnan(value)) else value
+
+
+def _assess_gap(
+    tr: _Traces, v: int, as_of_ns: int, index: CoverageIndex | None
+) -> tuple[dict | None, str]:
+    """Judge whether vessel ``v`` (row ``v`` of ``tr``) is in a real AIS gap at ``as_of``.
+
+    Returns ``(fields, "gap")`` or ``(None, reason)``. Rules, in order:
+
+    * it needs >= 6 fresh fixes in the preceding 48 h (it was genuinely tracked);
+    * last *heard* time is the start of the trailing carried-forward run; silent >= 6 h;
+    * it was underway (>= 2 kn) when last heard, and > 0.4 deg inside its region box;
+    * it was being heard well before it went quiet (>= 50% of its rows were fresh in the
+      6 h before): otherwise it was at the edge of coverage, intermittently audible;
+    * the neighbourhood was alive during the silence: >= 5 other vessels heard within one
+      grid cell of the last position (when ``index`` is given).
+    """
+    a, b = int(tr.start[v]), int(tr.end[v])
+    ts = tr.ts[a:b]
+    hi = int(np.searchsorted(ts, as_of_ns, side="right"))
+    lo = int(np.searchsorted(ts, as_of_ns - int(_GAP_LOOKBACK_H * _NS_PER_H), side="left"))
+    if hi <= lo:
+        return None, "no_rows"
+    fresh = tr.fresh[a:b]
+    fresh_idx = np.flatnonzero(fresh[lo:hi]) + lo
+    if fresh_idx.size < _GAP_MIN_FIXES:
+        return None, "few_fixes"
+    j = int(fresh_idx[-1])
+    last_heard = int(ts[j])
+    if as_of_ns - last_heard < _GAP_MIN_SILENCE_H * _NS_PER_H:
+        return None, "recent"
+    sog = tr.sog[a + j]
+    if np.isnan(sog) or sog < _GAP_MIN_SOG_KN:
+        return None, "slow"
+    region = tr.region[a + j] if tr.region is not None else None
+    lat, lon = float(tr.lat[a + j]), float(tr.lon[a + j])
+    if not region or not _in_region_interior(lat, lon, region, _GAP_EDGE_MARGIN_DEG):
+        return None, "region_edge"
+    r0 = int(np.searchsorted(ts, last_heard - int(_GAP_RATE_WINDOW_H * _NS_PER_H), side="left"))
+    rate = float(fresh[r0 : j + 1].sum()) / (j + 1 - r0)
+    if rate < _GAP_MIN_HEARD_RATE:
+        return None, "intermittent"
+    others = ahead = -1
+    if index is not None:
+        me = int(tr.mmsi[v])
+        others = index.others_heard(lat, lon, last_heard, as_of_ns, me)
+        if others < _GAP_MIN_OTHERS_HEARD:
+            return None, "sparse_coverage"
+        # A vessel steaming out of range goes quiet with its old neighbourhood still alive.
+        # Dead-reckon where it would be after _GAP_RECKON_H on its last leg: if nobody is
+        # heard there either, it sailed out of coverage rather than switching off.
+        p_lat, p_lon = _dead_reckon(
+            tr.lat[a + fresh_idx[-2]], tr.lon[a + fresh_idx[-2]], lat, lon, float(sog)
+        )
+        ahead = index.others_heard(p_lat, p_lon, last_heard, as_of_ns, me)
+        if ahead < _GAP_MIN_OTHERS_HEARD:
+            return None, "left_coverage"
+    start_ts = pd.Timestamp(last_heard).to_pydatetime()
+    return {
+        "mmsi": int(tr.mmsi[v]),
+        "start_ts": start_ts,
+        "lat": lat,
+        "lon": lon,
+        "region": region,
+        "kind": _nan_str(tr.kind[a + j]) if tr.kind is not None else None,
+        "segment": _nan_str(tr.segment[a + j]) if tr.segment is not None else None,
+        "details": {
+            "silence_hours": round((as_of_ns - last_heard) / _NS_PER_H, 1),
+            "last_sog": round(float(sog), 1),
+            "fix_count_48h": int(fresh_idx.size),
+            "heard_rate": round(rate, 2),
+            "others_heard": others,
+            "others_ahead": ahead,
+            "carried_hours": round((int(ts[hi - 1]) - last_heard) / _NS_PER_H, 1),
+        },
+    }, "gap"
+
+
+def _gap_event(fields: dict) -> dict:
+    start_ts = fields["start_ts"]
+    return {
+        "event_id": _event_id("gap", fields["mmsi"], start_ts),
+        "type": "gap",
+        "mmsi": fields["mmsi"],
+        "mmsi2": None,
+        "start_ts": start_ts,
+        "end_ts": start_ts,
+        "lat": fields["lat"],
+        "lon": fields["lon"],
+        "region": fields["region"],
+        "kind": fields["kind"],
+        "segment": fields["segment"],
+        "details": json.dumps(fields["details"]),
+    }
 
 
 def ais_gap_events(df: pd.DataFrame, max_ts: pd.Timestamp) -> list[dict]:
-    """Detect vessels that were active (>= 6 fixes in last 48h) but went silent > 6h.
+    """Detect vessels that were tracked, then went silent where we would expect to hear them.
 
-    Only fires for vessels whose last fix is > 0.4 deg inside their region bbox
-    (to avoid false positives from vessels sailing out of terrestrial coverage).
-    Last SOG must be > 2 kn (vessel was underway, not anchored).
+    "Silent" is measured from the last time the vessel was actually heard, not from its last
+    snapshot row: the collector carries a silent vessel's position forward, so the trailing run
+    of bit-identical positions is stripped (``mark_fresh``). The event starts at that time and
+    keeps its id for as long as the silence lasts.
 
-    Returns a list of dicts compatible with the ais_events table schema.
+    A silence only counts when it started where the receivers demonstrably work, judged from
+    our own fixes (``CoverageIndex``) and the vessel's own audibility just before; see
+    ``_assess_gap``. Everything else (collector restarts that empty the vessel dict, sparse
+    open-ocean cells, coverage edges) is not a gap.
+
+    Returns a list of dicts compatible with the ais_events table schema. Open gaps have
+    ``end_ts == start_ts``; ``build.py`` closes them when the vessel reappears.
     """
     if df.empty:
         return []
+    marked = mark_fresh(df)
+    tr = _Traces(marked)
+    index = CoverageIndex(marked)
+    as_of = int(pd.Timestamp(max_ts).as_unit("ns").value)
+    out = []
+    for v in range(len(tr.mmsi)):
+        fields, _ = _assess_gap(tr, v, as_of, index)
+        if fields is not None:
+            out.append(_gap_event(fields))
+    return out
 
-    results: list[dict] = []
-    gap_cutoff = max_ts - timedelta(hours=_GAP_MIN_SILENCE_H)
 
-    for mmsi, grp in df.groupby("mmsi", sort=False):
-        grp = grp.sort_values("snapshot_ts")
-        last = grp.iloc[-1]
-        last_ts = last["snapshot_ts"]
+def merge_refired_gaps(
+    new: list[dict],
+    prior: pd.DataFrame,
+    max_gap_h: float = _GAP_MERGE_H,
+    max_dist_deg: float = _GAP_MERGE_DEG,
+    covert: pd.DataFrame | None = None,
+) -> tuple[list[dict], list[dict]]:
+    """Fold a vessel's repeated silence in one place into the event already on file.
 
-        if last_ts >= gap_cutoff:
+    A vessel hovering at the edge of coverage is heard, goes quiet, is heard, goes quiet:
+    each silence has its own start and so its own id. When a newly detected gap starts
+    within ``max_gap_h`` of an earlier gap of the same vessel ending (or while it is still
+    open) and within ``max_dist_deg`` of it, it is the same ongoing story: the earlier event
+    is reopened and counts one more interruption instead of a new row appearing.
+
+    Args:
+        new: Gap events from ``ais_gap_events``.
+        prior: Stored gap rows (event_id, mmsi, start_ts, end_ts, lat, lon, details).
+        max_gap_h: Longest reappearance-to-silence interval still treated as one event.
+        max_dist_deg: Largest lat/lon offset (deg, per axis) between the two silences.
+        covert: STS and loiter rows (mmsi, mmsi2, start_ts). A silence that follows one of
+            the vessel's own covert events after the earlier gap began is not folded in:
+            gap, then STS or loiter, then gap again is the dark-voyage pattern and needs
+            both gaps.
+
+    Returns:
+        ``(to_insert, reopened)``. ``reopened`` holds ``{event_id, end_ts, lat, lon,
+        details}`` updates for the stored rows that absorbed a new silence.
+    """
+    if not new:
+        return [], []
+    known = set(prior["event_id"].astype(str)) if len(prior) else set()
+    by_mmsi: dict[int, list[dict]] = {}
+    for row in prior.to_dict("records") if len(prior) else []:
+        by_mmsi.setdefault(int(row["mmsi"]), []).append(row)
+    covert_at: dict[int, list[datetime]] = {}
+    if covert is not None and len(covert):
+        for row in covert.to_dict("records"):
+            when = pd.Timestamp(row["start_ts"]).to_pydatetime()
+            for key in ("mmsi", "mmsi2"):
+                if row.get(key) is not None and not pd.isna(row[key]):
+                    covert_at.setdefault(int(row[key]), []).append(when)
+    to_insert: list[dict] = []
+    reopened: dict[str, dict] = {}
+    for ev in sorted(new, key=lambda e: e["start_ts"]):
+        if ev["event_id"] in known:
+            to_insert.append(ev)  # the same silence seen again: plain refresh
             continue
-
-        if len(grp) < _GAP_MIN_FIXES:
+        host = None
+        folded = False  # this very silence was already folded into `host` on an earlier pass
+        for p in by_mmsi.get(ev["mmsi"], []):
+            p_start = pd.Timestamp(p["start_ts"]).to_pydatetime()
+            p_end = pd.Timestamp(p["end_ts"]).to_pydatetime()
+            if p_start >= ev["start_ts"]:
+                continue
+            if _loads(p["details"]).get("silent_since") == ev["start_ts"].isoformat():
+                host, folded = (p_start, p), True
+                break
+            # an open gap (end == start) is still silent, so there is no idle time to bound
+            idle_h = (
+                max(0.0, (ev["start_ts"] - p_end).total_seconds() / 3600)
+                if p_end > p_start
+                else 0.0
+            )
+            near = (
+                abs(p["lat"] - ev["lat"]) <= max_dist_deg
+                and abs(p["lon"] - ev["lon"]) <= max_dist_deg
+            )
+            between = any(p_start <= c <= ev["start_ts"] for c in covert_at.get(ev["mmsi"], []))
+            if idle_h <= max_gap_h and near and not between and (host is None or p_start > host[0]):
+                host = (p_start, p)
+        if host is None:
+            to_insert.append(ev)
             continue
+        p = host[1]
+        eid = str(p["event_id"])
+        old = reopened.get(eid, {}).get("_details") or _loads(p["details"])
+        new_details = json.loads(ev["details"])
+        details = {**old, **new_details}
+        details["interruptions"] = int(old.get("interruptions", 0)) + (0 if folded else 1)
+        details["silent_since"] = ev["start_ts"].isoformat()
+        for stale in ("reappeared_lat", "reappeared_lon"):
+            details.pop(stale, None)
+        reopened[eid] = {
+            "event_id": eid,
+            "end_ts": pd.Timestamp(p["start_ts"]).to_pydatetime(),
+            "lat": ev["lat"],
+            "lon": ev["lon"],
+            "details": json.dumps(details),
+            "_details": details,
+        }
+    out = [{k: v for k, v in r.items() if k != "_details"} for r in reopened.values()]
+    return to_insert, out
 
-        last_sog = last.get("sog")
-        if last_sog is None or pd.isna(last_sog) or float(last_sog) < _GAP_MIN_SOG_KN:
+
+def reappeared_gap_updates(open_gaps: pd.DataFrame, df: pd.DataFrame) -> list[dict]:
+    """Close open gap rows whose vessel has been heard again.
+
+    "Heard again" means a fresh fix: a row after the silence began whose position differs
+    from the one the vessel froze at. A carried-forward row is the collector repeating the
+    last position, not the vessel coming back (using it would close every gap at once).
+
+    Args:
+        open_gaps: Stored open gaps (event_id, mmsi, start_ts, lat, lon, details).
+        df: Recent snapshots (mmsi, snapshot_ts, lat, lon).
+
+    Returns:
+        ``{event_id, end_ts, details}`` updates, with the reappearance position in details.
+    """
+    if open_gaps.empty or df.empty:
+        return []
+    snaps = df[df["mmsi"].isin(open_gaps["mmsi"])]
+    by_mmsi = {int(m): g.sort_values("snapshot_ts") for m, g in snaps.groupby("mmsi")}
+    updates = []
+    for row in open_gaps.to_dict("records"):
+        g = by_mmsi.get(int(row["mmsi"]))
+        if g is None:
             continue
-
-        region = last.get("region")
-        if not region:
+        details = _loads(row["details"])
+        since = pd.Timestamp(details.get("silent_since") or row["start_ts"])
+        moved = (g["lat"] - row["lat"]).abs().gt(1e-9) | (g["lon"] - row["lon"]).abs().gt(1e-9)
+        after = g[(g["snapshot_ts"] > since) & moved]
+        if after.empty:
             continue
-
-        lat, lon = float(last["lat"]), float(last["lon"])
-        if not _in_region_interior(lat, lon, region, _GAP_EDGE_MARGIN_DEG):
-            continue
-
-        start_ts = last_ts.to_pydatetime() if hasattr(last_ts, "to_pydatetime") else last_ts
-        silence_h = (max_ts.to_pydatetime() - start_ts).total_seconds() / 3600
-
-        results.append(
+        first = after.iloc[0]
+        details["reappeared_lat"] = round(float(first["lat"]), 5)
+        details["reappeared_lon"] = round(float(first["lon"]), 5)
+        updates.append(
             {
-                "event_id": _event_id("gap", int(mmsi), start_ts),
-                "type": "gap",
-                "mmsi": int(mmsi),
-                "mmsi2": None,
-                "start_ts": start_ts,
-                "end_ts": start_ts,
-                "lat": lat,
-                "lon": lon,
-                "region": region,
-                "kind": last.get("kind"),
-                "segment": last.get("segment"),
-                "details": json.dumps(
-                    {
-                        "silence_hours": round(silence_h, 1),
-                        "last_sog": round(float(last_sog), 1),
-                        "fix_count_48h": len(grp),
-                    }
-                ),
+                "event_id": str(row["event_id"]),
+                "end_ts": pd.Timestamp(first["snapshot_ts"]).to_pydatetime(),
+                "details": json.dumps(details),
             }
         )
-
-    return results
+    return updates
 
 
 # --- Loitering detection -----------------------------------------------------
 
+_LOITER_MOORED_SHARE = 0.5  # share of fixes declaring "at anchor"/"moored" that means waiting
+_LOITER_NAV_WAITING = (1, 5)  # AIS navigational status: 1 at anchor, 5 moored
+_LOITER_MIN_POSITIONS = 3  # distinct positions; fewer = a frozen carried-forward vessel
+_LOITER_MERGE_DEG = 0.1  # consecutive detections this close (deg) are the same episode
+
+
+def _interior_mask(lats, lons, regions, margin: float) -> np.ndarray:
+    """Vectorised ``_in_region_interior``: True where a fix is inside its region box."""
+    lats = np.asarray(lats, dtype=float)
+    lons = np.asarray(lons, dtype=float)
+    regions = np.asarray(regions, dtype=object)
+    ok = np.zeros(len(lats), dtype=bool)
+    for reg in pd.unique(regions):
+        if not isinstance(reg, str) or reg not in REGIONS:
+            continue
+        (lat_min, lon_min), (lat_max, lon_max) = REGIONS[reg]
+        m = regions == reg
+        ok[m] = (
+            (lats[m] >= lat_min + margin)
+            & (lats[m] <= lat_max - margin)
+            & (lons[m] >= lon_min + margin)
+            & (lons[m] <= lon_max - margin)
+        )
+    return ok
+
+
+def judge_loiter(ep: pd.DataFrame) -> tuple[dict | None, str]:
+    """Judge one contiguous, time-sorted episode of one vessel as a loiter.
+
+    Returns ``(details, "loiter")`` or ``(None, reason)``. A loiter is a vessel adrift at sea
+    for >= 12 h at < 1 kn mean, so it is not one when it is:
+
+    * inside an anchorage zone, or centred within a known port or anchorage's waiting area
+      (``waiting_zones``): queueing for a berth, already reported as anchorage occupancy;
+    * declaring itself moored or at anchor for at least half its fixes (waiting, by its own
+      account, in a port we have no zone for);
+    * at the edge of a coverage region (``_LOITER_EDGE_MARGIN_DEG``);
+    * a single frozen position (fewer than 3 distinct positions): the collector carrying a
+      vessel it stopped hearing, not evidence of anything.
+    """
+    from .waiting_zones import at_known_waiting_area
+
+    if len(ep) < 2:
+        return None, "short"
+    sog = ep["sog"].fillna(999) if "sog" in ep.columns else pd.Series(999.0, index=ep.index)
+    if sog.mean() >= _LOITER_MAX_SOG_KN:
+        return None, "fast"
+    duration_h = (ep["snapshot_ts"].iloc[-1] - ep["snapshot_ts"].iloc[0]).total_seconds() / 3600
+    if duration_h < _LOITER_MIN_HOURS:
+        return None, "short"
+    lats = ep["lat"].to_numpy(float)
+    lons = ep["lon"].to_numpy(float)
+    if _in_any_zone_vec(ep["lat"], ep["lon"]).any():
+        return None, "anchorage"
+    if at_known_waiting_area(float(np.mean(lats)), float(np.mean(lons)))[0]:
+        return None, "port"
+    moored = 0.0
+    if "nav_status" in ep.columns:
+        moored = float(ep["nav_status"].isin(_LOITER_NAV_WAITING).mean())
+        if moored >= _LOITER_MOORED_SHARE:
+            return None, "moored"
+    regions = ep["region"] if "region" in ep.columns else pd.Series([None] * len(ep))
+    if not _interior_mask(lats, lons, regions, _LOITER_EDGE_MARGIN_DEG).all():
+        return None, "region_edge"
+    positions = int(len(set(zip(lats.tolist(), lons.tolist(), strict=True))))
+    if positions < _LOITER_MIN_POSITIONS:
+        return None, "frozen"
+    return {
+        "duration_hours": round(duration_h, 1),
+        "mean_sog": round(float(sog.mean()), 2),
+        "fix_count": len(ep),
+        "positions": positions,
+    }, "loiter"
+
 
 def loitering_events(df: pd.DataFrame) -> list[dict]:
-    """Detect vessels drifting for >= 12h with mean SOG < 1 kn, outside anchorages.
+    """Detect vessels drifting for >= 12 h at < 1 kn mean, away from anywhere they wait.
 
-    Excludes vessels inside anchorage zones or within 0.2 deg of the region bbox edge
-    (to avoid attributing coverage-edge behaviour as loitering).
+    See ``judge_loiter`` for the exclusions. Episodes are split on silences over 2 h. The
+    window the batch job hands in slides, so an ongoing episode is detected again on every
+    run with a clipped start; ``merge_ongoing_events`` folds those into one row.
 
     Returns a list of dicts compatible with the ais_events table schema.
     """
@@ -615,50 +1026,13 @@ def loitering_events(df: pd.DataFrame) -> list[dict]:
 
     for mmsi, grp in df.groupby("mmsi", sort=False):
         grp = grp.sort_values("snapshot_ts").reset_index(drop=True)
-        episodes = _split_by_gap(grp, _EPISODE_GAP_H)
-
-        for ep in episodes:
-            if len(ep) < 2:
+        for ep in _split_by_gap(grp, _EPISODE_GAP_H):
+            details, _ = judge_loiter(ep)
+            if details is None:
                 continue
-
-            ep_sog = ep["sog"].fillna(999) if "sog" in ep.columns else pd.Series([999] * len(ep))
-            if ep_sog.mean() >= _LOITER_MAX_SOG_KN:
-                continue
-
-            duration_h = (
-                ep["snapshot_ts"].iloc[-1] - ep["snapshot_ts"].iloc[0]
-            ).total_seconds() / 3600
-            if duration_h < _LOITER_MIN_HOURS:
-                continue
-
-            # All fixes must be outside anchorage zones AND in region interior
-            if _in_any_zone_vec(ep["lat"], ep["lon"]).any():
-                continue
-            skip = False
-            for i in range(len(ep)):
-                fix = ep.iloc[i]
-                lat, lon = float(fix["lat"]), float(fix["lon"])
-                region = fix.get("region")
-                if not region or not _in_region_interior(lat, lon, region, _LOITER_EDGE_MARGIN_DEG):
-                    skip = True
-                    break
-            if skip:
-                continue
-
-            start_ts_raw = ep["snapshot_ts"].iloc[0]
-            start_ts = (
-                start_ts_raw.to_pydatetime()
-                if hasattr(start_ts_raw, "to_pydatetime")
-                else start_ts_raw
-            )
-            end_ts_raw = ep["snapshot_ts"].iloc[-1]
-            end_ts = (
-                end_ts_raw.to_pydatetime() if hasattr(end_ts_raw, "to_pydatetime") else end_ts_raw
-            )
-
+            start_ts = ep["snapshot_ts"].iloc[0].to_pydatetime()
+            end_ts = ep["snapshot_ts"].iloc[-1].to_pydatetime()
             mid = ep.iloc[len(ep) // 2]
-            region = str(mid.get("region") or "")
-
             results.append(
                 {
                     "event_id": _event_id("loiter", int(mmsi), start_ts),
@@ -669,20 +1043,112 @@ def loitering_events(df: pd.DataFrame) -> list[dict]:
                     "end_ts": end_ts,
                     "lat": float(ep["lat"].mean()),
                     "lon": float(ep["lon"].mean()),
-                    "region": region,
+                    "region": str(mid.get("region") or ""),
                     "kind": ep["kind"].iloc[0] if "kind" in ep.columns else None,
                     "segment": ep["segment"].iloc[0] if "segment" in ep.columns else None,
-                    "details": json.dumps(
-                        {
-                            "duration_hours": round(duration_h, 1),
-                            "mean_sog": round(float(ep_sog.mean()), 2),
-                            "fix_count": len(ep),
-                        }
-                    ),
+                    "details": json.dumps(details),
                 }
             )
 
     return results
+
+
+def chain_events(
+    events: list[dict],
+    max_gap_h: float = _EPISODE_GAP_H,
+    max_dist_deg: float = _LOITER_MERGE_DEG,
+    new_ids: set[str] | None = None,
+) -> list[list[dict]]:
+    """Group event rows into chains: rows of one vessel that are one ongoing episode.
+
+    Rows of the same vessel that overlap or follow each other within ``max_gap_h`` and stay
+    within ``max_dist_deg`` (lat and lon, compared with the previous row so a slow drift
+    chains) belong together. Each chain is ordered by start; stored rows sort before new
+    ones that start at the same time so the stored id is the one kept.
+    """
+    new_ids = new_ids or set()
+    by_mmsi: dict[int, list[dict]] = {}
+    for e in events:
+        by_mmsi.setdefault(int(e["mmsi"]), []).append(e)
+    chains: list[list[dict]] = []
+    for rows in by_mmsi.values():
+        rows = sorted(rows, key=lambda e: (e["start_ts"], e["event_id"] in new_ids))
+        vessel_chains: list[list[dict]] = []
+        for e in rows:
+            if vessel_chains:
+                last = vessel_chains[-1][-1]
+                chain_end = max(m["end_ts"] for m in vessel_chains[-1])
+                if (
+                    e["start_ts"] <= chain_end + timedelta(hours=max_gap_h)
+                    and abs(e["lat"] - last["lat"]) <= max_dist_deg
+                    and abs(e["lon"] - last["lon"]) <= max_dist_deg
+                ):
+                    vessel_chains[-1].append(e)
+                    continue
+            vessel_chains.append([e])
+        chains.extend(vessel_chains)
+    return chains
+
+
+def merge_chain(chain: list[dict]) -> dict:
+    """One row for a chain: the earliest row (and id) stretched to the union of the span.
+
+    Position and the speed/fix details come from the latest-ending row; the duration is
+    recomputed from the union and ``merged`` counts the detections folded in so far (summed
+    over the chain, so it survives being merged again on later passes).
+    """
+    keeper = chain[0]
+    latest = max(chain, key=lambda m: m["end_ts"])
+    start_ts, end_ts = keeper["start_ts"], latest["end_ts"]
+    details = _loads(latest["details"])
+    details["duration_hours"] = round((end_ts - start_ts).total_seconds() / 3600, 1)
+    details["merged"] = sum(int(_loads(m["details"]).get("merged", 1)) for m in chain)
+    return {
+        **keeper,
+        "start_ts": start_ts,
+        "end_ts": end_ts,
+        "lat": latest["lat"],
+        "lon": latest["lon"],
+        "details": json.dumps(details),
+    }
+
+
+def merge_ongoing_events(
+    events: list[dict],
+    max_gap_h: float = _EPISODE_GAP_H,
+    max_dist_deg: float = _LOITER_MERGE_DEG,
+    new_ids: set[str] | None = None,
+) -> tuple[list[dict], set[str]]:
+    """Collapse repeated detections of one ongoing episode into a single event.
+
+    The batch job re-detects loiters from a sliding 48 h window, so a vessel idling for days
+    was stored once an hour, each row with the window's clipped start. ``chain_events``
+    groups those; the earliest row is kept with its id (so storing is an in-place replace),
+    stretched to the union of the span (``merge_chain``).
+
+    Args:
+        events: Stored and newly detected rows together (ais_events columns).
+        max_gap_h: Longest hole between two detections still the same episode.
+        max_dist_deg: Largest lat/lon offset (deg, per axis) between consecutive detections.
+        new_ids: Ids of rows not stored yet. Rows are returned for upsert only for chains
+            that changed: containing a new row, or (``None``) of more than one row.
+
+    Returns:
+        ``(upserts, delete_ids)``: rows to INSERT OR REPLACE and ids of stored rows now
+        absorbed into another.
+    """
+    upserts: list[dict] = []
+    deletes: set[str] = set()
+    for chain in chain_events(events, max_gap_h, max_dist_deg, new_ids):
+        changed = new_ids is None or any(m["event_id"] in new_ids for m in chain)
+        if len(chain) == 1:
+            if new_ids is not None and changed:
+                upserts.append(chain[0])
+            continue
+        if changed:
+            upserts.append(merge_chain(chain))
+            deletes |= {m["event_id"] for m in chain[1:]} - {chain[0]["event_id"]}
+    return upserts, deletes
 
 
 # --- Destination change detection -------------------------------------------

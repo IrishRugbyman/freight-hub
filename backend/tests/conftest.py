@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -493,8 +494,8 @@ _EVENTS_SEED = [
         None,
         _NOW - timedelta(hours=15),
         _NOW - timedelta(hours=3),
-        1.2,
-        103.8,
+        3.0,
+        103.0,  # open water off Singapore, outside every port waiting area
         "singapore_malacca",
         "bulk",
         "Capesize",
@@ -620,3 +621,138 @@ def static_dispersion_json():
         path.write_bytes(original)
     else:
         path.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------
+# AIS snapshot frames shaped the way the collector writes them
+# ---------------------------------------------------------------------------
+
+
+class FleetBuilder:
+    """Builds ``ais_snapshots``-shaped frames for the gap / loiter detector tests.
+
+    The collector writes its whole in-memory vessel dict every 10 minutes and never prunes
+    it, so a vessel it stops hearing keeps its last position in every later snapshot
+    (``carried_to``). A heard vessel's position differs between snapshots (``moving``).
+    ``crowd`` places bystanders that are heard throughout, i.e. proof that the receivers work
+    around a spot.
+    """
+
+    STEP = timedelta(minutes=10)
+
+    def _frame(self, mmsi, times, lats, lons, sog, region, nav_status):
+        import pandas as pd
+
+        return pd.DataFrame(
+            {
+                "mmsi": mmsi,
+                "snapshot_ts": pd.to_datetime(list(times)),
+                "lat": lats,
+                "lon": lons,
+                "sog": sog,
+                "nav_status": nav_status,
+                "draught": 12.0,
+                "kind": "tanker",
+                "segment": "Aframax",
+                "region": region,
+                "destination": None,
+            }
+        )
+
+    def moving(
+        self,
+        mmsi,
+        start,
+        hours,
+        lat,
+        lon,
+        dlat=0.0,
+        dlon=0.01,
+        sog=12.0,
+        region="hormuz",
+        nav_status=0,
+        heard_every=1,
+    ):
+        """A vessel heard every ``heard_every``-th snapshot; rows in between repeat the position."""
+        n = int(hours * 6)
+        k = [i // heard_every for i in range(n)]
+        return self._frame(
+            mmsi,
+            [start + i * self.STEP for i in range(n)],
+            [lat + dlat * j for j in k],
+            [lon + dlon * j for j in k],
+            sog,
+            region,
+            nav_status,
+        )
+
+    def carried_to(self, frame, until):
+        """Extend a vessel's last row, bit-identical, every 10 min up to ``until``."""
+        import pandas as pd
+
+        last = frame.iloc[-1]
+        times = []
+        t = last["snapshot_ts"].to_pydatetime() + self.STEP
+        while t <= until:
+            times.append(t)
+            t += self.STEP
+        if not times:
+            return frame
+        tail = pd.DataFrame([last.to_dict()] * len(times))
+        tail["snapshot_ts"] = pd.to_datetime(times)
+        return pd.concat([frame, tail], ignore_index=True)
+
+    def crowd(self, n, start, hours, lat, lon, region="hormuz", first_mmsi=800_000_000):
+        """``n`` bystanders drifting around (lat, lon), heard in every snapshot."""
+        import pandas as pd
+
+        return pd.concat(
+            [
+                self.moving(
+                    first_mmsi + i,
+                    start,
+                    hours,
+                    lat + 0.01 * (i % 3),
+                    lon + 0.01 * (i % 4),
+                    dlon=0.002,
+                    sog=0.0,
+                    region=region,
+                )
+                for i in range(n)
+            ],
+            ignore_index=True,
+        )
+
+    @staticmethod
+    def frame(*parts):
+        import pandas as pd
+
+        return pd.concat(parts, ignore_index=True)
+
+
+@pytest.fixture(autouse=True)
+def single_threaded_lightgbm(request, monkeypatch):
+    """Train LightGBM on one thread in the ETA and destination tests.
+
+    The production params ask for every core (``num_threads: -1``). The fixtures here are a
+    few hundred rows, so threads buy nothing, and on a box that is also running the
+    collector, the API and a batch job, OpenMP workers waiting on each other turned a
+    15 s module into 712 s. The thread count does not change the fit for this objective
+    (see ``eta_ml.train_quantiles``), so the assertions are unaffected. Production
+    ``LGB_PARAMS`` are patched in place per test and restored; nothing else reads them.
+    ``FREIGHT_TEST_LGBM_THREADS=-1`` brings the production setting back.
+    """
+    threads = int(os.environ.get("FREIGHT_TEST_LGBM_THREADS", "1"))
+    name = request.module.__name__
+    if not name.startswith(("test_eta", "test_destination")):
+        return
+    from analytics import destination_predict, eta_ml
+
+    monkeypatch.setitem(eta_ml.LGB_PARAMS, "num_threads", threads)
+    monkeypatch.setitem(destination_predict.LGB_PARAMS, "num_threads", threads)
+
+
+@pytest.fixture
+def fleet() -> FleetBuilder:
+    """Factory for collector-shaped snapshot frames (see ``FleetBuilder``)."""
+    return FleetBuilder()

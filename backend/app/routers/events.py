@@ -21,18 +21,58 @@ from ..schemas import (
 router = APIRouter()
 
 
-_MAX_FILTER_PAGES = 10
+_MAX_FILTER_PAGES = 30
+
+# Stored gap rows that share one start_ts with at least this many others are the collector
+# restart emptying its vessel dict, not vessels going quiet (see analytics.detect). Rows
+# written by the current detector carry ``others_heard`` in details and are never cohorts.
+_GAP_COHORT_MIN = 20
+
+
+def _gap_cohort_starts(cutoff: datetime, db_path: str) -> set:
+    """start_ts values shared by >= ``_GAP_COHORT_MIN`` stored gap rows since ``cutoff``."""
+    df = db.query(
+        "SELECT start_ts FROM ais_events WHERE type = 'gap' AND start_ts >= ? "
+        "GROUP BY start_ts HAVING count(*) >= ?",
+        [cutoff, _GAP_COHORT_MIN],
+        db=db_path,
+    )
+    return set() if df.empty else set(pd.to_datetime(df["start_ts"]))
+
+
+def _tidy_loiters(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop loiters at known ports and fold re-detections of one episode into one row.
+
+    Mirrors ``analytics.detect.judge_loiter`` (position part) and ``merge_ongoing_events``
+    for rows stored before ``analytics.cleanup_noise`` has run, within the fetched page.
+    """
+    from analytics.detect import chain_events, merge_chain
+    from analytics.waiting_zones import at_known_waiting_area
+
+    loi = df[df["type"] == "loiter"]
+    if loi.empty:
+        return df
+    waiting = at_known_waiting_area(loi["lat"].to_numpy(float), loi["lon"].to_numpy(float))
+    loi = loi[~waiting]
+    rows = loi.astype(object).where(loi.notna(), None).to_dict("records")
+    merged = [merge_chain(c) if len(c) > 1 else c[0] for c in chain_events(rows)]
+    out = pd.DataFrame(merged, columns=df.columns)
+    rest = df[df["type"] != "loiter"]
+    both = out if rest.empty else (rest if out.empty else pd.concat([rest, out]))
+    return both.sort_values(["start_ts", "event_id"], ascending=[False, True], kind="stable")
 
 
 def _fetch_clean_events(sql: str, params: list, limit: int, db_path: str) -> pd.DataFrame:
-    """Run an ``ais_events`` query (``ORDER BY ... LIMIT ?`` last) and drop noisy reroute rows.
+    """Run an ``ais_events`` query (``ORDER BY ... LIMIT ?`` last) and drop stored noise.
 
-    Reroute rows stored before the detector fix include same-port "changes" ("NLRTM" ->
-    "NLRTM BO") and AIS padding. They are filtered here (per-event rule of
-    ``app.reroutes``) until ``analytics.cleanup_noise`` has purged them, and the query is
-    paged so a noisy head of the table still yields ``limit`` real events.
+    Rows stored before the detector fixes are filtered here until
+    ``analytics.cleanup_noise`` has purged them: reroutes that are same-port "changes"
+    ("NLRTM" -> "NLRTM BO") or AIS padding (per-event rule of ``app.reroutes``), gaps that
+    are collector-restart cohorts, loiters at known ports and their hourly re-detections.
+    The query is paged so a noisy head of the table still yields ``limit`` real events.
     """
     batch = max(limit, 200)
+    cohorts: set | None = None
     kept: list[pd.DataFrame] = []
     n_kept = 0
     for page in range(_MAX_FILTER_PAGES):
@@ -43,6 +83,15 @@ def _fetch_clean_events(sql: str, params: list, limit: int, db_path: str) -> pd.
         if is_rr.any():
             ok = df.loc[is_rr, "details"].map(reroute_details_are_real)
             df = df.drop(index=ok.index[~ok])
+        is_gap = df["type"] == "gap"
+        if is_gap.any():
+            if cohorts is None:
+                cohorts = _gap_cohort_starts(params[0], db_path)
+            stale = is_gap & pd.to_datetime(df["start_ts"]).isin(cohorts)
+            current = df["details"].fillna("").str.contains('"others_heard"', regex=False)
+            df = df[~(stale & ~current)]
+        if (df["type"] == "loiter").any():
+            df = _tidy_loiters(df)
         kept.append(df)
         n_kept += len(df)
         if n_kept >= limit:

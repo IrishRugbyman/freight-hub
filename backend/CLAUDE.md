@@ -177,8 +177,37 @@ so size caps against `MemoryPeak` rather than against an RSS measurement.
 **Event noise.** What counts as a real `reroute` lives in `app/reroutes.py` (canonical port key,
 AIS `@` padding cut, A->B->A flap window), shared by the detector, the risk scores and
 `analytics/cleanup_noise.py`. `position_jump` (`spoof`) drops stale carry-forward catch-ups and
-common-vector feed artifacts. Rows stored before the fix are purged by hand (dry run by default):
+common-vector feed artifacts. Rows stored before the fix are purged by hand (dry run by default;
+it also re-judges stored `gap` and `loiter` rows, see the next paragraph):
 `flock -w 3600 data/.analytics.lock .venv/bin/python -m analytics.cleanup_noise [--days N] [--apply]`.
+
+**Gap and loiter noise (2026-11-02).** `ais_snapshots` is the collector's in-memory vessel dict
+written every 10 min and *never pruned*: a vessel that stops being heard is carried forward
+bit-identical (same lat/lon/sog) until the collector restarts and empties the dict. So the last
+snapshot row is not the last time a vessel was heard, and a restart (daily ~02:30 plus every
+deploy) makes every not-yet-re-heard vessel vanish in one snapshot. Judged by last row, 99.5% of
+stored gaps were those restart cohorts (thousands sharing one `start_ts` equal to a restart) and
+`loiter` was stored once an hour per ongoing episode (the sliding 48 h window gives each pass a
+new clipped start, hence a new id). The rules now, all in `analytics/detect.py`:
+
+- **Fresh fix** (`mark_fresh`): a row whose position differs from the vessel's previous row.
+  Last *heard* = the last fresh row; the carried-forward tail is ignored.
+- **Gap** (`_assess_gap`): tracked (>= 6 fresh fixes in 48 h), silent >= 6 h since last heard,
+  underway (>= 2 kn), inside its region box, well heard before (>= 50% fresh rows in the 6 h
+  before), and the empirical coverage map agrees (`CoverageIndex`: >= 5 other vessels freshly
+  heard within one 0.25 deg cell of the last fix **and** of where it would be 6 h on along its
+  last leg, so a ship steaming out of range is not a gap). Same vessel quiet again within 24 h
+  and 0.5 deg of the last silence is folded into the earlier event (`merge_refired_gaps`,
+  `interruptions` in details), unless an STS/loiter of that vessel lies between (dark voyage
+  needs both gaps). Open gaps close on a fresh fix only (`reappeared_gap_updates`), every pass.
+- **Loiter** (`judge_loiter`): as before plus no waiting at a known port/anchorage
+  (`analytics/waiting_zones.py`, the ETA target list + 10 nm), no episode where >= half the fixes
+  declare moored/at anchor, no frozen single position. Ongoing episodes are one row
+  (`merge_ongoing_events`: earliest id kept, span stretched, `merged` counts detections).
+- `app/routers/events.py` applies the cheap parts at serve time to rows stored earlier (gap
+  restart cohorts, loiters at ports, loiter re-detections); `cleanup_noise` removes them for good.
+  Gaps already stored with the old definition have `start_ts` = the restart snapshot, not the
+  last-heard time; new rows are marked by `others_heard` in details.
 
 Per-account quotas on the crawlers are not tuning knobs: raising the Equasis rate locks the
 account for 7 days, and MyShipTracking is anonymous but IP-rate-limited. See the root CLAUDE.md.
@@ -218,6 +247,12 @@ Fixtures all live in `tests/conftest.py`; add to it rather than seeding a DuckDB
 - `analytics_client` - adds a seeded `freight_analytics.duckdb` (transits, anchorages, density,
   vessel_state, events, eta targets/arrivals)
 - `static_routes_json` / `static_dispersion_json` - seed and restore the static JSON
+- `fleet` - builds collector-shaped `ais_snapshots` frames (heard tracks, carried-forward tails,
+  bystander crowds) for the gap / loiter detector tests
+- `single_threaded_lightgbm` (autouse for `test_eta*` / `test_destination*`) - patches
+  `LGB_PARAMS["num_threads"]` to 1 per test; production stays `-1`. On a loaded box OpenMP
+  workers waiting on each other made the two ETA modules take 712 s instead of ~15 s.
+  `FREIGHT_TEST_LGBM_THREADS=-1` restores the production setting
 - `setup_pg_vessels(monkeypatch, rows)` - serves registry reads from a PG **temp table** named
   `vessels`, which shadows `public.vessels` via search_path precedence
 

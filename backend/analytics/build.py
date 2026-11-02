@@ -29,6 +29,8 @@ import duckdb
 import pandas as pd
 
 from .detect import (
+    _EPISODE_GAP_H,
+    _GAP_MERGE_H,
     ais_gap_events,
     anchored_episodes,
     dark_voyage_events,
@@ -36,6 +38,9 @@ from .detect import (
     fleet_density_rows,
     gps_spoof_events,
     loitering_events,
+    merge_ongoing_events,
+    merge_refired_gaps,
+    reappeared_gap_updates,
     sts_candidates,
     transit_episodes,
 )
@@ -69,7 +74,7 @@ _LOCK_RETRIES = 200  # 200 * 0.3s = 60s; collector holds write lock between upse
 _DUCKDB_MEMORY_LIMIT = os.environ.get("FREIGHT_DUCKDB_MEMORY_LIMIT", "2GB")
 
 # Window within max_ts where a vessel is considered "recently active" for gap closure
-_GAP_RECHECK_H = 6
+_LOITER_CHAIN_H = _EPISODE_GAP_H + 1  # stored loiters this far before the window can still chain
 
 
 def _tune(conn: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
@@ -350,6 +355,79 @@ def _insert_events(conn: duckdb.DuckDBPyConnection, events: list[dict]) -> None:
         for e in events
     ]
     conn.executemany(_AIS_EVENT_SQL, rows)
+
+
+_EVENT_COLS = (
+    "event_id, type, mmsi, mmsi2, start_ts, end_ts, lat, lon, region, kind, segment, details"
+)
+
+
+def _store_gaps(
+    conn: duckdb.DuckDBPyConnection,
+    df: pd.DataFrame,
+    gaps: list[dict],
+    lookback_since: datetime,
+) -> None:
+    """Close gaps whose vessel is heard again, fold repeated silences in, store the rest.
+
+    Runs every pass, not only when new gaps were detected: a vessel that comes back and is not
+    followed by any new gap must still have its open gap closed.
+    """
+    open_gaps = conn.execute(
+        "SELECT event_id, mmsi, start_ts, lat, lon, details FROM ais_events "
+        "WHERE type = 'gap' AND end_ts = start_ts"
+    ).df()
+    for u in reappeared_gap_updates(open_gaps, df):
+        conn.execute(
+            "UPDATE ais_events SET end_ts = ?, details = ? WHERE event_id = ?",
+            [u["end_ts"], u["details"], u["event_id"]],
+        )
+    if not gaps:
+        return
+    prior = conn.execute(
+        "SELECT event_id, mmsi, start_ts, end_ts, lat, lon, details FROM ais_events "
+        "WHERE type = 'gap' AND end_ts >= ?",
+        [lookback_since - timedelta(hours=_GAP_MERGE_H)],
+    ).df()
+    covert = conn.execute(
+        "SELECT mmsi, mmsi2, start_ts FROM ais_events WHERE type IN ('sts', 'loiter') "
+        "AND end_ts >= ?",
+        [lookback_since - timedelta(hours=_GAP_MERGE_H * 2)],
+    ).df()
+    to_insert, reopened = merge_refired_gaps(gaps, prior, covert=covert)
+    for r in reopened:
+        conn.execute(
+            "UPDATE ais_events SET end_ts = ?, lat = ?, lon = ?, details = ? WHERE event_id = ?",
+            [r["end_ts"], r["lat"], r["lon"], r["details"], r["event_id"]],
+        )
+    _insert_events(conn, to_insert)
+
+
+def _store_loiters(
+    conn: duckdb.DuckDBPyConnection, loiters: list[dict], lookback_since: datetime
+) -> None:
+    """Store loiters, merging each into the stored episode it continues.
+
+    The detector re-reads a sliding 48 h window, so a vessel idling for days is detected on
+    every pass with a clipped start. Stored rows it overlaps are folded into one (earliest id
+    kept, span stretched) instead of leaving one row per pass.
+    """
+    if not loiters:
+        return
+    prior = conn.execute(
+        f"SELECT {_EVENT_COLS} FROM ais_events WHERE type = 'loiter' AND end_ts >= ?",
+        [lookback_since - timedelta(hours=_LOITER_CHAIN_H)],
+    ).df()
+    prior = prior.astype(object).where(prior.notna(), None)
+    upserts, deletes = merge_ongoing_events(
+        prior.to_dict("records") + loiters, new_ids={e["event_id"] for e in loiters}
+    )
+    for i in range(0, len(deletes), 500):
+        batch = sorted(deletes)[i : i + 500]
+        conn.execute(
+            f"DELETE FROM ais_events WHERE event_id IN ({','.join('?' * len(batch))})", batch
+        )
+    _insert_events(conn, upserts)
 
 
 def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
@@ -648,11 +726,12 @@ def _run_inner(
     lookback_since = max_ts_dt - timedelta(hours=48)
 
     # Clear re-detected types covering the lookback window before reinserting.
-    # STS, loitering, and spoof are re-detected from scratch on every run; their
-    # event_id is derived from start_ts which shifts as the sliding window advances,
-    # so without this clear step each build creates new duplicates for ongoing events.
-    # Gaps use a different mechanism (stable on last-seen-fix) and are NOT cleared.
-    for _t in ("sts", "loiter", "spoof"):
+    # STS and spoof are re-detected from scratch on every run; their event_id is derived
+    # from start_ts which shifts as the sliding window advances, so without this clear step
+    # each build creates new duplicates for ongoing events.
+    # Gaps (stable on the last heard fix) and loiters (merged into the stored episode, see
+    # _store_loiters) are NOT cleared.
+    for _t in ("sts", "spoof"):
         conn.execute(
             "DELETE FROM ais_events WHERE type = ? AND start_ts >= ?",
             [_t, lookback_since],
@@ -678,41 +757,7 @@ def _run_inner(
         except Exception as exc:
             log.warning("gap detection failed, skipping: %s", exc, exc_info=True)
             gaps = []
-        if gaps:
-            # Close any gap events for vessels that have reappeared
-            active_recent = set(
-                df_48h[df_48h["snapshot_ts"] >= max_ts - timedelta(hours=_GAP_RECHECK_H)]["mmsi"]
-                .astype(int)
-                .unique()
-                .tolist()
-            )
-            for mmsi_int in active_recent:
-                row = conn.execute(
-                    "SELECT event_id, details FROM ais_events "
-                    "WHERE type = 'gap' AND mmsi = ? AND end_ts = start_ts",
-                    [mmsi_int],
-                ).fetchone()
-                if row:
-                    import json as _json
-
-                    event_id_existing, details_str = row
-                    details = _json.loads(details_str) if details_str else {}
-                    grp_m = df_48h[df_48h["mmsi"] == mmsi_int].sort_values("snapshot_ts")
-                    # Find first fix after gap start
-                    gap_start = conn.execute(
-                        "SELECT start_ts FROM ais_events WHERE event_id = ?", [event_id_existing]
-                    ).fetchone()
-                    if gap_start:
-                        after = grp_m[grp_m["snapshot_ts"] > gap_start[0]]
-                        if not after.empty:
-                            refix = after.iloc[0]
-                            details["reappeared_lat"] = round(float(refix["lat"]), 5)
-                            details["reappeared_lon"] = round(float(refix["lon"]), 5)
-                            conn.execute(
-                                "UPDATE ais_events SET end_ts = ?, details = ? WHERE event_id = ?",
-                                [refix["snapshot_ts"], _json.dumps(details), event_id_existing],
-                            )
-            _insert_events(conn, gaps)
+        _store_gaps(conn, df_48h, gaps, lookback_since)
 
         # 5b. Loitering
         try:
@@ -721,7 +766,7 @@ def _run_inner(
         except Exception as exc:
             log.warning("loitering detection failed, skipping: %s", exc, exc_info=True)
             loiters = []
-        _insert_events(conn, loiters)
+        _store_loiters(conn, loiters, lookback_since)
 
         # 5c. STS candidates
         try:
