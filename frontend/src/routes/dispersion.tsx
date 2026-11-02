@@ -8,13 +8,13 @@ import { dataAge } from '@/lib/dataAge'
 export const Route = createFileRoute('/dispersion')({ component: DispersionPage })
 
 const LiveDispersionChart = lazy(() =>
-  import('./DispersionCharts').then((m) => ({ default: m.LiveDispersionChart }))
+  import('./-DispersionCharts').then((m) => ({ default: m.LiveDispersionChart }))
 )
 const EquityChart = lazy(() =>
-  import('./DispersionCharts').then((m) => ({ default: m.EquityChart }))
+  import('./-DispersionCharts').then((m) => ({ default: m.EquityChart }))
 )
 const DispersionOverlayChart = lazy(() =>
-  import('./DispersionCharts').then((m) => ({ default: m.DispersionOverlayChart }))
+  import('./-DispersionCharts').then((m) => ({ default: m.DispersionOverlayChart }))
 )
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {

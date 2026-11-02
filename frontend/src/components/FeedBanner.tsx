@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { AlertTriangle, RadioTower } from 'lucide-react'
 import { useMeta } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { formatUtc } from '@/lib/time'
 
 /**
  * States the upstream AIS feed's condition when it is not healthy.
@@ -31,17 +32,7 @@ export function FeedBanner() {
   const content = useMemo(() => {
     if (!feed || feed.state === 'live') return null
 
-    // timeZone is pinned to UTC because the label says UTC. Formatting in the
-    // viewer's zone and calling it UTC would be wrong for everyone outside it,
-    // and quietly so - it only looks right when you happen to test from UTC.
-    // AIS timestamps are UTC throughout the rest of the hub, so this matches.
-    const since = feed.last_seen
-      ? new Date(feed.last_seen + 'Z').toLocaleString(undefined, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-          timeZone: 'UTC',
-        })
-      : null
+    const since = feed.last_seen ? formatUtc(feed.last_seen) : null
     const age = feed.age_minutes != null ? humanAge(feed.age_minutes) : null
 
     if (feed.state === 'unknown') {

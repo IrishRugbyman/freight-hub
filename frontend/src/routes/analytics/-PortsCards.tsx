@@ -13,6 +13,7 @@ import {
   EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker,
 } from './-analyticsShared'
 import { regionLabel } from '@/lib/regions'
+import { formatUtc } from '@/lib/time'
 
 function congestionBadge(factor: number): string {
   if (factor >= 2.0) return 'CRITICAL'
@@ -500,7 +501,7 @@ export function AnchorageOccupancyCard() {
     const sortedHours = [...hourSet].sort((a, b) => a.localeCompare(b))
     return sortedHours.map(h => {
       const row: Record<string, string | number> = {
-        hour: new Date(h).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' }),
+        hour: formatUtc(h, { suffix: false }),
       }
       for (const zone of selectedZones) {
         const pt = data.points.find(p => p.hour === h && p.zone === zone)

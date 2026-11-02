@@ -6,6 +6,7 @@ import { FilterControls } from './FilterControls'
 import { LayerToggles } from './LayerToggles'
 import { VesselSearch } from './VesselSearch'
 import { Panel } from '@/components/ui/panel'
+import { isDesktopViewport } from '@/lib/viewport'
 
 /** Collapsible left panel combining search, filters, and layer toggles. */
 export function ControlsPanel({
@@ -25,7 +26,8 @@ export function ControlsPanel({
   onLayersChange: (l: LayerState) => void
   onVesselSelect: (v: Vessel) => void
 }) {
-  const [open, setOpen] = useState(true)
+  // Open by default on desktop; on a phone the panel would cover the whole map.
+  const [open, setOpen] = useState(isDesktopViewport)
   const { data: fleetFlags } = useFleetFlags(100)
   const flagOptions = (fleetFlags?.rows ?? [])
     .filter((r) => r.flag_code)
@@ -37,6 +39,8 @@ export function ControlsPanel({
         onClick={() => setOpen(true)}
         className="flex h-9 w-9 items-center justify-center rounded-md border border-border bg-card/90 shadow-lg backdrop-blur-sm hover:bg-card"
         title="Open controls"
+        aria-label="Open controls"
+        aria-expanded={false}
       >
         <SlidersHorizontal size={16} />
       </button>
@@ -44,7 +48,7 @@ export function ControlsPanel({
   }
 
   return (
-    <Panel className="flex w-56 max-h-[calc(100vh-5rem)] flex-col overflow-hidden">
+    <Panel className="flex w-56 max-w-[calc(100vw-1.5rem)] max-h-[calc(100svh-8rem)] md:max-h-[calc(100svh-6rem)] flex-col overflow-hidden">
       {/* sticky header */}
       <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
         <span className="text-[11px] font-semibold text-muted-foreground">Controls</span>
@@ -52,6 +56,8 @@ export function ControlsPanel({
           onClick={() => setOpen(false)}
           className="text-muted-foreground hover:text-foreground"
           title="Collapse"
+          aria-label="Collapse controls"
+          aria-expanded
         >
           <X size={14} />
         </button>

@@ -12,6 +12,7 @@ import {
 } from '@/lib/api'
 import { fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from './-analyticsShared'
 import { regionLabel } from '@/lib/regions'
+import { formatUtc, formatUtcTime } from '@/lib/time'
 
 // ---------------------------------------------------------------------------
 // Local constants (Chokepoints tab only)
@@ -154,7 +155,7 @@ export function ChokepointStatusCard() {
         <CardTitle className="text-sm font-medium">Chokepoint Live Status</CardTitle>
         <p className="text-xs text-muted-foreground mt-0.5">
           Live vessel counts per chokepoint: transiting (SOG &gt; 4 kn) vs waiting (SOG {'<='} 0.5 kn).
-          {data && ` Updated ${new Date(data.as_of).toLocaleTimeString()}.`}
+          {data && ` Updated ${formatUtcTime(data.as_of)}.`}
         </p>
       </CardHeader>
       <CardContent className="pt-0">
@@ -373,7 +374,7 @@ export function TransitRateTimelineCard() {
     const sorted_hours = [...hours_set].sort((a, b) => a.localeCompare(b))
     return sorted_hours.map(h => {
       const row: Record<string, string | number> = {
-        hour: new Date(h).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' }),
+        hour: formatUtc(h, { suffix: false }),
       }
       for (const cp of selectedCPs) {
         const pt = pts.find(p => p.hour === h && p.chokepoint === cp)

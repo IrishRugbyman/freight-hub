@@ -9,6 +9,7 @@ import {
   useEtaAccuracy, useEtaByTarget, useEtaTrend, type EtaByTargetRow, type EtaLeadBasis,
 } from '@/lib/api'
 import { EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from './-analyticsShared'
+import { formatUtc } from '@/lib/time'
 
 // ---------------------------------------------------------------------------
 // True ETA accuracy scoreboard (Phase F) - the credibility centerpiece.
@@ -115,7 +116,7 @@ export function EtaAccuracyCard() {
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             {data.run_ts && (
               <span className="text-[10px] text-muted-foreground/50">
-                scored {new Date(data.run_ts).toLocaleDateString()}
+                scored {formatUtc(data.run_ts, { withTime: false })}
               </span>
             )}
             <div className="flex gap-1">

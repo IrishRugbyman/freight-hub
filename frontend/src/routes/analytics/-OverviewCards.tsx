@@ -10,6 +10,7 @@ import {
 import { EmptyState, TOOLTIP_STYLE } from './-analyticsShared'
 import { Skeleton, SkeletonKpis } from '@/components/ui/skeleton'
 import { regionLabel, regionShort } from '@/lib/regions'
+import { formatUtc } from '@/lib/time'
 
 // ---------------------------------------------------------------------------
 // SEG_ORDER / segSort - used only in FleetAtTimeCard (Overview tab)
@@ -137,11 +138,14 @@ export function RegionMomentumCard() {
           <span>Region Fleet Momentum</span>
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              role="switch"
+              aria-checked={oceanOnly}
               onClick={() => setOceanOnly(!oceanOnly)}
-              className={`rounded px-2 py-0.5 text-xs ${oceanOnly ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-              title="Exclude inland/coastal Small segment vessels"
+              className={`rounded border px-2 py-0.5 text-xs font-normal ${oceanOnly ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}
+              title="On: exclude the Small segment (inland and coastal vessels). Off: count every tracked vessel."
             >
-              Ocean
+              Ocean-going only: {oceanOnly ? 'on' : 'off'}
             </button>
             <select
               className="rounded border border-border bg-background px-2 py-1 text-xs font-normal"
@@ -220,6 +224,8 @@ export function FleetAtTimeCard() {
   const [submittedRegion, setSubmittedRegion] = useState('')
   const { data, isLoading, isFetching } = useFleetAtTime(submittedTs, submittedRegion)
 
+  const unchanged = inputTs === submittedTs && region === submittedRegion
+
   const handleQuery = () => {
     setSubmittedTs(inputTs)
     setSubmittedRegion(region)
@@ -240,10 +246,12 @@ export function FleetAtTimeCard() {
         <div className="flex flex-wrap gap-2 pt-1">
           <input
             type="datetime-local"
+            aria-label="Snapshot time (UTC)"
             className="rounded border border-border bg-background px-2 py-1 text-xs"
             value={inputTs}
             onChange={e => setInputTs(e.target.value)}
           />
+          <span className="self-center text-xs text-muted-foreground">UTC</span>
           <select
             className="rounded border border-border bg-background px-2 py-1 text-xs"
             value={region}
@@ -255,9 +263,10 @@ export function FleetAtTimeCard() {
             ))}
           </select>
           <button
-            className="rounded bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
+            className="rounded bg-primary px-3 py-1 text-xs font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
             onClick={handleQuery}
-            disabled={isFetching}
+            disabled={isFetching || unchanged}
+            title={unchanged ? 'Pick a time or a region first; the results below already match the current inputs' : undefined}
           >
             {isFetching ? 'Loading...' : 'Query'}
           </button>
@@ -278,11 +287,11 @@ export function FleetAtTimeCard() {
             <div className="flex flex-wrap gap-4 text-sm">
               <div>
                 <span className="text-muted-foreground">Queried: </span>
-                <span className="font-medium">{new Date(data.queried_ts).toLocaleString()}</span>
+                <span className="font-medium">{formatUtc(data.queried_ts)}</span>
               </div>
               <div>
                 <span className="text-muted-foreground">Snapshot: </span>
-                <span className="font-medium">{new Date(data.actual_ts).toLocaleString()}</span>
+                <span className="font-medium">{formatUtc(data.actual_ts)}</span>
               </div>
               <div>
                 <span className="text-muted-foreground">Vessels: </span>

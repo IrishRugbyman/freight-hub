@@ -12,6 +12,7 @@ import {
 } from '@/lib/api'
 import { EmptyState, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker } from './-analyticsShared'
 import { regionLabel } from '@/lib/regions'
+import { formatUtc, formatUtcTime } from '@/lib/time'
 
 
 // ---------------------------------------------------------------------------
@@ -78,7 +79,7 @@ export function AnomalyWatchlistCard() {
         {data && (
           <p className="text-xs text-muted-foreground">
             {data.total_flagged} vessels flagged (score {'>='} {data.min_score}) as of{' '}
-            {new Date(data.as_of).toLocaleTimeString()}
+            {formatUtcTime(data.as_of)}
           </p>
         )}
       </CardHeader>
@@ -378,7 +379,7 @@ export function ReroutesCard() {
                     </>
                   )}
                   {riskBadge(row.risk_score ?? null, row.ofac)}
-                  {row.start_ts && <span className="ml-2 text-muted-foreground/60 tabular-nums">{row.start_ts.slice(5, 16).replace('T', ' ')}</span>}
+                  {row.start_ts && <span className="ml-2 text-muted-foreground/60 tabular-nums">{formatUtc(row.start_ts)}</span>}
                 </div>
               </div>
             ))}
@@ -457,7 +458,7 @@ export function RiskEventsCard() {
                   {riskBadge(ev.risk_score, ev.ofac)}
                   {ev.risk_score2 != null && riskBadge(ev.risk_score2, ev.ofac2)}
                   <span className="ml-1 text-muted-foreground/60 tabular-nums text-[10px]">
-                    {new Date(ev.event_ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                    {formatUtcTime(ev.event_ts)}
                   </span>
                 </div>
               </div>
@@ -479,7 +480,7 @@ export function EventRateTimelineCard() {
 
   const chartData = React.useMemo(
     () => points.map(p => ({
-      hour: new Date(p.hour).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit' }),
+      hour: formatUtc(p.hour, { suffix: false }),
       Reroutes: p.reroute_count,
       STS: p.sts_count,
       Total: p.total_count,
@@ -603,7 +604,7 @@ export function ShadowFleetCard() {
                       </span>
                       {row.last_event_ts && (
                         <span className="text-[10px] text-muted-foreground/50">
-                          {row.last_event_ts.slice(5, 16).replace('T', ' ')}
+                          {formatUtc(row.last_event_ts)}
                         </span>
                       )}
                     </div>

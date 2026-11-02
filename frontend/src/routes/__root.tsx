@@ -1,5 +1,6 @@
-import { createRootRoute, Link, Outlet } from '@tanstack/react-router'
-import { Ship } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { createRootRoute, Link, Outlet, useRouterState } from '@tanstack/react-router'
+import { Menu, Ship, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useRecentEventCount } from '@/lib/api'
 import { FeedBanner } from '@/components/FeedBanner'
@@ -26,8 +27,55 @@ function NavItem({ to, children, disabled }: { to?: string; children: React.Reac
   )
 }
 
+function NavLinks({ eventCount }: { eventCount: number | undefined }) {
+  return (
+<>
+      <NavItem to="/tracker">Tracker</NavItem>
+      <NavItem to="/fleet">Fleet</NavItem>
+      <NavItem to="/pipelines">Pipelines</NavItem>
+      <span className="mx-1.5 hidden h-3.5 w-px bg-border md:inline-block" />
+      <NavItem to="/analytics">Analytics</NavItem>
+      <NavItem to="/events">
+        <span className="flex items-center gap-1.5">
+          Events
+          {eventCount != null && eventCount > 0 && (
+            <span className="rounded-full bg-primary/20 px-1.5 py-px text-[10px] font-semibold tabular-nums text-primary">
+              {eventCount > 99 ? '99+' : eventCount}
+            </span>
+          )}
+        </span>
+      </NavItem>
+      <NavItem to="/cycle">Cycle</NavItem>
+      <span className="mx-1.5 hidden h-3.5 w-px bg-border md:inline-block" />
+      <NavItem to="/routes">Routes</NavItem>
+      <NavItem to="/dispersion">Dispersion</NavItem>
+    </>
+  )
+}
+
 function RootLayout() {
   const { data: eventCount } = useRecentEventCount()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+
+  // Close on navigation (covers back/forward and links that bypass the panel click handler).
+  useEffect(() => setMenuOpen(false), [pathname])
+
+  // Focus: first link on open; Escape closes and returns focus to the toggle button.
+  useEffect(() => {
+    if (!menuOpen) return
+    panelRef.current?.querySelector<HTMLElement>('a')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [menuOpen])
 
   return (
     <div className="flex h-full flex-col">
@@ -36,34 +84,46 @@ function RootLayout() {
           <Ship size={16} className="text-primary" strokeWidth={2.5} />
           <span className="text-sm font-semibold tracking-tight">Freight Hub</span>
         </Link>
-        <nav className="flex items-center gap-0.5">
-          <NavItem to="/tracker">Tracker</NavItem>
-          <NavItem to="/fleet">Fleet</NavItem>
-          <NavItem to="/pipelines">Pipelines</NavItem>
-          <span className="mx-1.5 h-3.5 w-px bg-border" />
-          <NavItem to="/analytics">Analytics</NavItem>
-          <NavItem to="/events">
-            <span className="flex items-center gap-1.5">
-              Events
-              {eventCount != null && eventCount > 0 && (
-                <span className="rounded-full bg-primary/20 px-1.5 py-px text-[10px] font-semibold tabular-nums text-primary">
-                  {eventCount > 99 ? '99+' : eventCount}
-                </span>
-              )}
-            </span>
-          </NavItem>
-          <NavItem to="/cycle">Cycle</NavItem>
-          <span className="mx-1.5 h-3.5 w-px bg-border" />
-          <NavItem to="/routes">Routes</NavItem>
-          <NavItem to="/dispersion">Dispersion</NavItem>
+        <nav aria-label="Main" className="hidden items-center gap-0.5 md:flex">
+          <NavLinks eventCount={eventCount} />
         </nav>
         <a
           href="https://quant.lbzgiu.xyz"
-          className="ml-auto text-xs text-muted-foreground/60 transition-colors hover:text-muted-foreground"
+          className="ml-auto hidden text-xs text-muted-foreground/60 transition-colors hover:text-muted-foreground md:inline"
         >
           quant portfolio
         </a>
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-expanded={menuOpen}
+          aria-controls="mobile-nav"
+          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+          onClick={() => setMenuOpen((o) => !o)}
+          className="ml-auto flex h-9 w-9 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-foreground md:hidden"
+        >
+          {menuOpen ? <X size={18} /> : <Menu size={18} />}
+        </button>
       </header>
+      {menuOpen && (
+        <nav
+          id="mobile-nav"
+          ref={panelRef}
+          aria-label="Main"
+          className="flex flex-col gap-0.5 border-b border-border bg-card px-3 py-2 md:hidden [&_a]:py-2.5"
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('a')) setMenuOpen(false)
+          }}
+        >
+          <NavLinks eventCount={eventCount} />
+          <a
+            href="https://quant.lbzgiu.xyz"
+            className="px-3 py-2.5 text-sm text-muted-foreground/60 hover:text-muted-foreground"
+          >
+            quant portfolio
+          </a>
+        </nav>
+      )}
       <FeedBanner />
       <main className="min-h-0 flex-1">
         <Outlet />

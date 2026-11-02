@@ -1,12 +1,14 @@
 import { Suspense, lazy } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useMarketSummary, useCrudeOnWater } from '@/lib/api'
 import { Tabs } from '@/components/ui/tabs'
+import { analyticsCountQualifier } from '@/lib/counts'
+import { formatUtcTime } from '@/lib/time'
 
 // ---------------------------------------------------------------------------
 // Route: typed search param (deep-linkable tab)
 // ---------------------------------------------------------------------------
-const VALID_TABS = ['overview', 'chokepoints', 'ports', 'risk', 'intelligence', 'fleet'] as const
+const VALID_TABS = ['overview', 'chokepoints', 'ports', 'risk', 'intelligence'] as const
 type TabId = (typeof VALID_TABS)[number]
 
 export const Route = createFileRoute('/analytics')({
@@ -17,14 +19,13 @@ export const Route = createFileRoute('/analytics')({
 })
 
 // ---------------------------------------------------------------------------
-// Per-tab lazy chunks (6 distinct specifiers = 6 distinct rollup chunks)
+// Per-tab lazy chunks (5 distinct specifiers = 5 distinct rollup chunks)
 // ---------------------------------------------------------------------------
 const OverviewTab    = lazy(() => import('./analytics/-OverviewCards'))
 const ChokepointsTab = lazy(() => import('./analytics/-ChokepointCards'))
 const PortsCargoTab  = lazy(() => import('./analytics/-PortsCargoCards'))
 const RiskTab        = lazy(() => import('./analytics/-RiskCards'))
 const IntelligenceTab = lazy(() => import('./analytics/-IntelligenceCards'))
-const FleetTab       = lazy(() => import('./analytics/-FleetCards'))
 
 // ---------------------------------------------------------------------------
 // Tab definitions (with card counts as badges)
@@ -35,7 +36,6 @@ const TABS = [
   { id: 'ports'         as const, label: 'Ports & Cargo',  count: 14 },
   { id: 'risk'          as const, label: 'Risk',           count: 8  },
   { id: 'intelligence'  as const, label: 'Intelligence',   count: 8  },
-  { id: 'fleet'         as const, label: 'Fleet',          count: 7  },
 ]
 
 // ---------------------------------------------------------------------------
@@ -47,7 +47,8 @@ function KpiBar() {
 
   const kpis = [
     {
-      label: 'Vessels tracked',
+      label: 'Ocean-going vessels live',
+      title: `Vessels ${analyticsCountQualifier()}`,
       value: summary?.total_fleet != null ? summary.total_fleet.toLocaleString() : '-',
     },
     {
@@ -78,16 +79,23 @@ function KpiBar() {
     <div className="border-b border-border bg-muted/30 px-4 py-2">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-1">
         {kpis.map(kpi => (
-          <div key={kpi.label} className="flex items-baseline gap-1.5">
+          <div key={kpi.label} className="flex items-baseline gap-1.5" title={kpi.title}>
             <span className={`text-sm font-semibold tabular-nums ${kpi.cls ?? 'text-foreground'}`}>
               {kpi.value}
             </span>
             <span className="text-[11px] text-muted-foreground">{kpi.label}</span>
           </div>
         ))}
+        <Link
+          to="/fleet"
+          className="ml-auto text-[11px] text-primary hover:underline"
+          title="Searchable registry of every vessel, with owner, class and risk"
+        >
+          Fleet registry
+        </Link>
         {summary?.as_of && (
-          <span className="ml-auto text-[10px] text-muted-foreground/50">
-            {new Date(summary.as_of).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+          <span className="text-[10px] text-muted-foreground/50">
+            {formatUtcTime(summary.as_of)}
           </span>
         )}
       </div>
@@ -136,7 +144,6 @@ function AnalyticsPage() {
           {tab === 'ports'        && <PortsCargoTab />}
           {tab === 'risk'         && <RiskTab />}
           {tab === 'intelligence' && <IntelligenceTab />}
-          {tab === 'fleet'        && <FleetTab />}
         </Suspense>
       </main>
     </div>

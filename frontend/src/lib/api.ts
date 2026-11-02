@@ -321,6 +321,8 @@ export interface FleetParams {
   tokyo_mou?: string
   kind?: string
   segment?: string
+  /** Coarse registry ship-type groups: 'tanker', 'bulk', 'tanker,bulk' or 'all'. */
+  types?: string
   built_min?: number
   built_max?: number
   dwt_min?: number
@@ -344,6 +346,7 @@ function fleetUrl(p: FleetParams): string {
   if (p.tokyo_mou) q.set('tokyo_mou', p.tokyo_mou)
   if (p.kind) q.set('kind', p.kind)
   if (p.segment) q.set('segment', p.segment)
+  if (p.types) q.set('types', p.types)
   if (p.built_min != null) q.set('built_min', String(p.built_min))
   if (p.built_max != null) q.set('built_max', String(p.built_max))
   if (p.dwt_min != null) q.set('dwt_min', String(p.dwt_min))

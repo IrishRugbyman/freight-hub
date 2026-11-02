@@ -4,6 +4,7 @@ import type { Vessel, VoyageEvent } from '@/lib/api'
 import { EtaChip } from '@/components/EtaChip'
 import { colorFor } from '@/lib/segments'
 import { regionLabel } from '@/lib/regions'
+import { formatAisEta, formatUtc } from '@/lib/time'
 
 const NAV_LABELS: Record<number, string> = {
   0: 'Underway',
@@ -64,9 +65,7 @@ function riskScoreColor(score: number) {
 }
 
 function VoyageEventRow({ ev }: { ev: VoyageEvent }) {
-  const d = new Date(ev.ts + 'Z')
-  const time = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' +
-    d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const time = formatUtc(ev.ts)
 
   if (ev.type === 'port_call') {
     return (
@@ -189,7 +188,7 @@ export function VesselDetail({
   const destCandidates = destData?.candidates ?? []
 
   return (
-    <div className="flex w-64 flex-col" style={{ maxHeight: 'calc(100svh - 7rem)' }}>
+    <div className="flex min-h-0 w-full flex-col md:w-64">
       {/* Header - always visible */}
       <div className="flex items-start gap-2 px-3 pt-3 pb-2 shrink-0">
         <span
@@ -272,7 +271,7 @@ export function VesselDetail({
         <div className="text-[11px] font-semibold text-muted-foreground mb-1">Voyage</div>
         {vessel.origin && <Row label="Origin" value={vessel.origin} />}
         <Row label="Destination" value={vessel.destination} />
-        <Row label="ETA (reported)" value={vessel.eta} />
+        <Row label="ETA (reported)" value={vessel.eta ? formatAisEta(vessel.eta) : null} />
         {etaPreds.length > 0 && (() => {
           // Compute remaining hours from absolute arrival timestamp so the display
           // stays correct even when predictions are several hours old.
@@ -447,7 +446,7 @@ export function VesselDetail({
         )}
         <Row label="Region" value={regionLabel(vessel.region)} />
         <Row label="Position" value={`${vessel.lat.toFixed(3)}, ${vessel.lon.toFixed(3)}`} />
-        <Row label="Last seen" value={new Date(vessel.updated_ts + 'Z').toLocaleTimeString()} />
+        <Row label="Last seen" value={formatUtc(vessel.updated_ts)} />
       </Section>
 
       {/* Equasis registry data (only shown when IMO present) */}

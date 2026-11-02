@@ -11,6 +11,7 @@ import {
 } from '@/lib/api'
 import { fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker } from './-analyticsShared'
 import { regionLabel } from '@/lib/regions'
+import { formatUtc, formatUtcTime } from '@/lib/time'
 
 // ---------------------------------------------------------------------------
 // Local helpers (Risk tab only)
@@ -107,7 +108,7 @@ export function VesselRiskLeaderboardCard() {
         {data && (
           <p className="text-xs text-muted-foreground">
             {data.total_candidates} candidates scored ({data.days}d behavioral window) as of{' '}
-            {new Date(data.as_of).toLocaleTimeString()}
+            {formatUtcTime(data.as_of)}
           </p>
         )}
       </CardHeader>
@@ -470,7 +471,7 @@ export function TransitRiskCard() {
               <tbody>
                 {showing.map((ev, i) => (
                   <tr key={`${ev.mmsi}-${ev.entered_ts}-${i}`} className="cursor-pointer border-t border-border/30 hover:bg-muted/20" onClick={() => goToTracker(ev.mmsi)}>
-                    <td className="py-0.5 pr-2 text-muted-foreground">{ev.entered_ts.slice(5, 16).replace('T', ' ')}</td>
+                    <td className="py-0.5 pr-2 text-muted-foreground">{formatUtc(ev.entered_ts)}</td>
                     <td className="max-w-[8rem] truncate py-0.5 pr-2">{ev.name ?? ev.mmsi}</td>
                     <td className="py-0.5 pr-2 text-muted-foreground">{ev.segment ?? ev.kind ?? '-'}</td>
                     <td className="py-0.5 pr-2">{ev.direction ? fmt(ev.direction) : '-'}</td>
@@ -590,7 +591,7 @@ export function StsRiskCard() {
               <tbody>
                 {showing.map((ev) => (
                   <tr key={ev.event_id} className="cursor-pointer border-t border-border/30 hover:bg-muted/20" onClick={() => goToTracker(ev.mmsi)}>
-                    <td className="py-0.5 pr-2 text-muted-foreground">{ev.start_ts.slice(5, 16).replace('T', ' ')}</td>
+                    <td className="py-0.5 pr-2 text-muted-foreground">{formatUtc(ev.start_ts)}</td>
                     <td className="py-0.5 pr-2">{ev.region ? regionLabel(ev.region) : '-'}</td>
                     <td className="max-w-[8rem] truncate py-0.5 pr-2">{ev.name ?? ev.mmsi}</td>
                     <td className="max-w-[8rem] truncate py-0.5 pr-2">{ev.name2 ?? (ev.mmsi2 ?? '-')}</td>

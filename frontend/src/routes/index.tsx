@@ -10,6 +10,7 @@ import {
   ArrowRight,
 } from 'lucide-react'
 import { useMeta } from '@/lib/api'
+import { homeCountQualifier } from '@/lib/counts'
 
 export const Route = createFileRoute('/')({
   component: LandingPage,
@@ -98,9 +99,12 @@ function LandingPage() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
               <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
             </span>
-            <span className="text-[11px] font-medium tracking-wide text-primary/90 tabular-nums">
+            <span
+              className="text-[11px] font-medium tracking-wide text-primary/90 tabular-nums"
+              title={meta?.feed ? homeCountQualifier(meta.feed.stale_hours) : undefined}
+            >
               {meta?.total_tracked != null
-                ? `${meta.total_tracked.toLocaleString()} vessels tracked live`
+                ? `${meta.total_tracked.toLocaleString()} vessels reporting in the last ${meta.feed?.stale_hours ?? 3} h`
                 : 'Live AIS feed'}
             </span>
           </div>

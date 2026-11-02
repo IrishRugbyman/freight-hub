@@ -6,6 +6,7 @@ import L from 'leaflet'
 import { usePipelines, type PipelineSegment } from '@/lib/api'
 import { SkeletonListRows } from '@/components/ui/skeleton'
 import { PIPELINE_STATE, COMMODITY } from '@/lib/status'
+import { PIPELINE_STATUS_NOTE, pipelineStatusLabel, pipelineStatusTooltip } from '@/lib/pipelineStatus'
 import 'leaflet/dist/leaflet.css'
 
 export const Route = createFileRoute('/pipelines')({
@@ -170,23 +171,25 @@ function PipelineZoomer({ pipeline }: { pipeline: PipelineSegment | null }) {
 // UI helpers
 // ---------------------------------------------------------------------------
 
-function StateBadge({ state }: { state: string }) {
+function StateBadge({ state, source }: { state: string; source: string }) {
+  const label = pipelineStatusLabel(state, source)
+  const tip = pipelineStatusTooltip(state, source)
   if (state === 'offline') {
     return (
-      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${PIPELINE_STATE.offline.badge}`}>
-        Offline
+      <span title={tip} className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${PIPELINE_STATE.offline.badge}`}>
+        {label}
       </span>
     )
   }
   if (state === 'reduced') {
     return (
-      <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${PIPELINE_STATE.reduced.badge}`}>
-        Reduced
+      <span title={tip} className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${PIPELINE_STATE.reduced.badge}`}>
+        {label}
       </span>
     )
   }
   return (
-    <span className="text-[10px] text-muted-foreground/50 uppercase tracking-wide">{state}</span>
+    <span title={tip} className="text-[10px] text-muted-foreground/60 tracking-wide">{label}</span>
   )
 }
 
@@ -237,7 +240,7 @@ function PipelineDetailCard({ p, onClose }: { p: PipelineSegment; onClose: () =>
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <CommodityDot commodity={p.commodity} />
-        <StateBadge state={p.physical_state} />
+        <StateBadge state={p.physical_state} source={p.data_source} />
         {cap && <span className="text-muted-foreground">{cap}</span>}
       </div>
       <div className="mt-1.5 text-xs text-muted-foreground">
@@ -305,7 +308,7 @@ function PipelineRow({
           </div>
         </div>
         <div className="shrink-0 mt-0.5">
-          <StateBadge state={p.physical_state} />
+          <StateBadge state={p.physical_state} source={p.data_source} />
         </div>
       </div>
     </button>
@@ -425,7 +428,7 @@ export default function PipelinesPage() {
                   : 'text-muted-foreground hover:bg-muted/40'
               }`}
             >
-              {s}
+              {s === 'flowing' ? 'listed flowing' : s}
             </button>
           ))}
         </div>
@@ -434,6 +437,10 @@ export default function PipelinesPage() {
           {filtered.length} shown / {mapPipelines.length} on map
         </span>
       </div>
+
+      <p className="shrink-0 border-b border-border/60 bg-muted/20 px-4 py-1.5 text-[11px] leading-snug text-muted-foreground">
+        {PIPELINE_STATUS_NOTE}
+      </p>
 
       {/* Body: map left + list right */}
       <div className="min-h-0 flex-1 flex overflow-hidden">

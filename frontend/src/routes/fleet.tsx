@@ -13,6 +13,7 @@ import {
 import { SkeletonTableRows } from '@/components/ui/skeleton'
 import { RISK_TEXT, riskScoreClass, detentionClass } from '@/lib/status'
 import { regionLabel } from '@/lib/regions'
+import { REGISTRY_COUNT_QUALIFIER } from '@/lib/counts'
 
 export const Route = createFileRoute('/fleet')({
   component: FleetPage,
@@ -26,6 +27,7 @@ export const Route = createFileRoute('/fleet')({
     pi_club: typeof s.pi_club === 'string' ? s.pi_club : undefined,
     kind: typeof s.kind === 'string' ? s.kind : undefined,
     segment: typeof s.segment === 'string' ? s.segment : undefined,
+    types: typeof s.types === 'string' ? s.types : undefined,
     detention_min: typeof s.detention_min === 'number' ? s.detention_min : undefined,
     risk_min: typeof s.risk_min === 'number' ? s.risk_min : undefined,
     live_only: s.live_only === true || s.live_only === 'true',
@@ -42,6 +44,15 @@ const MOU_COLORS: Record<string, string> = {
   Grey: RISK_TEXT.elevated,
   Black: RISK_TEXT.critical,
 }
+
+/** Registry opens on tankers + bulk carriers (the product); the user can widen it. */
+const DEFAULT_TYPES = 'tanker,bulk'
+const TYPE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'tanker,bulk', label: 'Tankers + bulk' },
+  { value: 'tanker', label: 'Tankers only' },
+  { value: 'bulk', label: 'Bulk carriers only' },
+  { value: 'all', label: 'All ship types' },
+]
 
 function mouColor(v?: string | null) {
   return v ? (MOU_COLORS[v] ?? 'text-muted-foreground') : 'text-muted-foreground'
@@ -126,9 +137,9 @@ function FleetKPIBar({ kpis, onHighRisk, onCritical, onOfac }: {
     <div className="shrink-0 border-b border-border/60 bg-background/80 px-4 py-2.5">
       <div className="flex flex-wrap gap-2">
         <KpiTile
-          label="Registry"
+          label="In registry"
           value={kpis.total_registry.toLocaleString()}
-          sub={`${kpis.pct_scored.toFixed(0)}% scored`}
+          sub={`Equasis, ${kpis.pct_scored.toFixed(0)}% scored`}
           icon={<Shield size={10} />}
         />
         <KpiTile
@@ -209,6 +220,7 @@ export default function FleetPage() {
     ...search,
     q: debouncedQ || undefined,
     owner: debouncedOwner || undefined,
+    types: search.types ?? DEFAULT_TYPES,
   }
 
   const { data: kpisData } = useFleetKPIs()
@@ -249,7 +261,8 @@ export default function FleetPage() {
     search.q || search.flag || search.owner || search.paris_mou ||
     search.tokyo_mou || search.class_society || search.pi_club ||
     search.kind || search.segment || search.detention_min != null ||
-    search.risk_min != null || search.live_only
+    search.risk_min != null || search.live_only ||
+    (search.types != null && search.types !== DEFAULT_TYPES)
   )
 
   function SortIcon({ col }: { col: string }) {
@@ -289,6 +302,18 @@ export default function FleetPage() {
             value={ownerInput}
             onChange={(e) => setOwnerInput(e.target.value)}
           />
+
+          {/* Ship type group */}
+          <select
+            aria-label="Ship type"
+            className="h-7 rounded border border-border bg-muted px-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+            value={params.types}
+            onChange={(e) => set({ types: e.target.value === DEFAULT_TYPES ? undefined : e.target.value })}
+          >
+            {TYPE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
 
           {/* Flag dropdown */}
           <select
@@ -398,7 +423,9 @@ export default function FleetPage() {
       {summary && summary.total > 0 && (
         <div className="shrink-0 border-b border-border/60 bg-muted/20 px-4 py-1.5">
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span className="font-mono text-foreground">{summary.total.toLocaleString()} vessels</span>
+            <span className="font-mono text-foreground" title={`Matching vessels ${REGISTRY_COUNT_QUALIFIER}`}>
+              {summary.total.toLocaleString()} registry vessels
+            </span>
             {summary.total_dwt != null && (
               <span>DWT {(summary.total_dwt / 1_000_000).toFixed(1)}M</span>
             )}
@@ -406,6 +433,7 @@ export default function FleetPage() {
               <span>avg age {summary.avg_age_years}y</span>
             )}
             <span className="text-border">|</span>
+            <span className="text-[10px] uppercase tracking-wide text-muted-foreground/60">Flags</span>
             {summary.top_flags.map((f) => (
               <button
                 key={f.value}
@@ -419,6 +447,8 @@ export default function FleetPage() {
                 {f.value} {f.count}
               </button>
             ))}
+            <span className="text-border">|</span>
+            <span className="text-[10px] uppercase tracking-wide text-muted-foreground/60">Owners</span>
             {summary.top_owners.slice(0, 3).map((o) => (
               <button
                 key={o.value}
@@ -426,6 +456,7 @@ export default function FleetPage() {
                   set({ owner: search.owner === o.value ? undefined : o.value })
                   setOwnerInput(search.owner === o.value ? '' : o.value)
                 }}
+                title={o.value}
                 className={`max-w-[16ch] truncate rounded px-1.5 py-0.5 text-[10px] transition-colors ${
                   search.owner === o.value
                     ? 'bg-primary/20 text-primary'
@@ -560,7 +591,7 @@ export default function FleetPage() {
       {totalPages > 1 && (
         <div className="shrink-0 border-t border-border px-4 py-2 flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            Page {page} of {totalPages} ({total.toLocaleString()} vessels)
+            Page {page} of {totalPages} ({total.toLocaleString()} registry vessels)
           </span>
           <div className="flex gap-2">
             <button
