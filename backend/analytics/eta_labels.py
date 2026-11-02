@@ -95,6 +95,10 @@ _TARGET_DEDUPE_NM = 20.0
 _REACH_MARGIN_NM = 10.0  # qualify a fix if within reach_nm + this of the centroid
 _CALL_GAP_H = 24.0  # > this gap between qualifying fixes => a new arrival
 _MIN_APPROACH_FIXES = 2  # need at least this many fixes to call it an approach
+# Mining reads history in slices of this many days per target. A memory knob only:
+# results are identical for any width (tests pin this).
+_MINE_CHUNK_DAYS = float(os.environ.get("FREIGHT_ETA_MINE_CHUNK_DAYS", "30"))
+_RING_SLACK_NM = 0.01  # SQL haversine cut is this much looser than the exact numpy test
 
 _R_NM = 3440.065  # Earth radius in nautical miles
 
@@ -409,55 +413,149 @@ def _laden_bool(draught: float | None, max_seen: float | None, segment: str | No
     return None
 
 
-def _mine_target(
-    df: pd.DataFrame, target: dict, max_draught_by_mmsi: dict[int, float]
-) -> list[dict]:
-    """Mine arrivals for one target from its pre-filtered snapshot frame.
+class _ArrivalMiner:
+    """Streaming episode miner for one target, fed time-ordered chunks of fixes.
 
-    `df` must already be limited to fixes near the target and carry a `dist_nm`
-    column (distance to the gate/centroid). Returns one row per distinct approach.
+    Behaviourally identical to mining the whole history in one frame: per vessel,
+    qualifying fixes (dist <= reach + margin) are split into episodes wherever
+    consecutive ones are more than `_CALL_GAP_H` apart; an episode needs
+    `_MIN_APPROACH_FIXES` fixes and a closest approach within `reach`; the arrival
+    is the first closest fix. Only one open episode per vessel is carried between
+    chunks (first ts, last ts, fix count, closest fix), so memory is bounded by
+    the chunk, not by the length of history.
     """
-    reach = float(target["reach_nm"])
-    qualify = reach + _REACH_MARGIN_NM
-    out: list[dict] = []
 
-    near = df[df["dist_nm"] <= qualify]
-    if near.empty:
-        return out
+    def __init__(self, target: dict, max_draught_by_mmsi: dict[int, float]) -> None:
+        self.target = target
+        self.reach = float(target["reach_nm"])
+        self.qualify = self.reach + _REACH_MARGIN_NM
+        self.max_draught = max_draught_by_mmsi
+        self.gap = pd.Timedelta(hours=_CALL_GAP_H)
+        self.open: dict[int, dict] = {}
+        self.rows: list[dict] = []
 
-    gap = pd.Timedelta(hours=_CALL_GAP_H)
-    for mmsi, grp in near.groupby("mmsi", sort=False):
-        grp = grp.sort_values("snapshot_ts")
-        ts = grp["snapshot_ts"]
-        # Split into distinct calls wherever consecutive qualifying fixes are
-        # more than _CALL_GAP_H apart.
-        breaks = (ts.diff() > gap).to_numpy()
-        ep_id = breaks.cumsum()
-        for _, ep in grp.groupby(ep_id, sort=False):
-            if len(ep) < _MIN_APPROACH_FIXES:
-                continue
-            # Closest approach must actually reach the target radius.
-            i_min = ep["dist_nm"].values.argmin()
-            min_dist = float(ep["dist_nm"].values[i_min])
-            if min_dist > reach:
-                continue
-            arr = ep.iloc[i_min]
-            seg = arr.get("segment")
-            seg = str(seg) if seg is not None and pd.notna(seg) else None
-            draught = arr.get("draught")
-            draught = float(draught) if draught is not None and pd.notna(draught) else None
-            out.append(
-                {
-                    "mmsi": int(mmsi),
-                    "target_id": target["target_id"],
-                    "arrival_ts": arr["snapshot_ts"].to_pydatetime(),
-                    "min_dist_nm": round(min_dist, 3),
-                    "segment": seg,
-                    "laden": _laden_bool(draught, max_draught_by_mmsi.get(int(mmsi)), seg),
-                    "approach_start_ts": ep["snapshot_ts"].iloc[0].to_pydatetime(),
-                }
-            )
-    return out
+    def _close(self, mmsi: int, ep: dict) -> None:
+        if ep["n"] < _MIN_APPROACH_FIXES or ep["best_dist"] > self.reach:
+            return
+        seg = ep["best_seg"]
+        seg = str(seg) if seg is not None and pd.notna(seg) else None
+        draught = ep["best_draught"]
+        draught = float(draught) if draught is not None and pd.notna(draught) else None
+        self.rows.append(
+            {
+                "mmsi": mmsi,
+                "target_id": self.target["target_id"],
+                "arrival_ts": ep["best_ts"].to_pydatetime(),
+                "min_dist_nm": round(ep["best_dist"], 3),
+                "segment": seg,
+                "laden": _laden_bool(draught, self.max_draught.get(mmsi), seg),
+                "approach_start_ts": ep["first_ts"].to_pydatetime(),
+            }
+        )
+
+    def feed(self, df: pd.DataFrame) -> None:
+        """Consume one chunk (mmsi, snapshot_ts, dist_nm, segment, draught).
+
+        Chunks must arrive in time order, each strictly after the previous one.
+        """
+        near = df[df["dist_nm"] <= self.qualify]
+        for mmsi, grp in near.groupby("mmsi", sort=False):
+            mmsi = int(mmsi)
+            grp = grp.sort_values("snapshot_ts")
+            ts = grp["snapshot_ts"].to_numpy()
+            dist = grp["dist_nm"].to_numpy()
+            seg = grp["segment"].to_numpy()
+            dra = grp["draught"].to_numpy()
+            ep = self.open.get(mmsi)
+            for i in range(len(grp)):
+                t = pd.Timestamp(ts[i])
+                if ep is not None and t - ep["last_ts"] > self.gap:
+                    self._close(mmsi, ep)
+                    ep = None
+                if ep is None:
+                    ep = {
+                        "first_ts": t,
+                        "last_ts": t,
+                        "n": 1,
+                        "best_dist": float(dist[i]),
+                        "best_ts": t,
+                        "best_seg": seg[i],
+                        "best_draught": dra[i],
+                    }
+                    continue
+                ep["last_ts"] = t
+                ep["n"] += 1
+                if dist[i] < ep["best_dist"]:  # strict: ties keep the first, as argmin does
+                    ep["best_dist"] = float(dist[i])
+                    ep["best_ts"] = t
+                    ep["best_seg"] = seg[i]
+                    ep["best_draught"] = dra[i]
+            if ep is not None:
+                self.open[mmsi] = ep
+
+    def finish(self) -> list[dict]:
+        """Close every open episode and return rows ordered (mmsi, approach start)."""
+        for mmsi, ep in self.open.items():
+            self._close(mmsi, ep)
+        self.open = {}
+        return sorted(self.rows, key=lambda r: (r["mmsi"], r["approach_start_ts"]))
+
+
+def _ais_time_range(ais_query, since: datetime) -> tuple[datetime, datetime] | None:
+    """(first, last) snapshot_ts at or after `since`, or None when there is none."""
+    r = ais_query(
+        "SELECT min(snapshot_ts) AS lo, max(snapshot_ts) AS hi FROM ais_snapshots "
+        "WHERE snapshot_ts >= ?",
+        [since],
+    )
+    if r is None or r.empty or pd.isna(r["lo"].iloc[0]):
+        return None
+    lo = pd.Timestamp(r["lo"].iloc[0]).to_pydatetime()
+    hi = pd.Timestamp(r["hi"].iloc[0]).to_pydatetime()
+    return lo, hi
+
+
+def _ring_chunk(ais_query, target: dict, lo: datetime, hi: datetime) -> pd.DataFrame | None:
+    """Fixes in [lo, hi) within the target's qualifying ring, with exact `dist_nm`.
+
+    The bbox and a haversine cut (with `_RING_SLACK_NM` of slack, so SQL and numpy
+    rounding can never disagree about a fix on the boundary) run in DuckDB; the
+    exact distance and the exact `<= qualify` test are then redone in numpy by
+    the miner, which keeps the result identical to the unfiltered algorithm.
+    """
+    qualify = float(target["reach_nm"]) + _REACH_MARGIN_NM
+    lat0, lon0 = float(target["lat"]), float(target["lon"])
+    dlat = qualify / 60.0
+    dlon = qualify / (60.0 * max(0.1, np.cos(np.radians(lat0))))
+    df = ais_query(
+        "SELECT mmsi, snapshot_ts, lat, lon, segment, draught FROM ("
+        "  SELECT mmsi, snapshot_ts, lat, lon, segment, draught, "
+        "    2 * ? * asin(least(1.0, sqrt("
+        "      pow(sin(radians(? - lat) / 2), 2) + cos(radians(lat)) * cos(radians(?)) "
+        "      * pow(sin(radians(? - lon) / 2), 2)))) AS d "
+        "  FROM ais_snapshots "
+        "  WHERE snapshot_ts >= ? AND snapshot_ts < ? "
+        "    AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?"
+        ") WHERE d <= ? ORDER BY mmsi, snapshot_ts",
+        [
+            _R_NM,
+            lat0,
+            lat0,
+            lon0,
+            lo,
+            hi,
+            lat0 - dlat,
+            lat0 + dlat,
+            lon0 - dlon,
+            lon0 + dlon,
+            qualify + _RING_SLACK_NM,
+        ],
+    )
+    if df is None or df.empty:
+        return None
+    df["snapshot_ts"] = pd.to_datetime(df["snapshot_ts"])
+    df["dist_nm"] = haversine_nm_vec(df["lat"].to_numpy(), df["lon"].to_numpy(), lat0, lon0)
+    return df.drop(columns=["lat", "lon"])
 
 
 def mine_arrivals(
@@ -470,6 +568,12 @@ def mine_arrivals(
 
     `ais_query(sql, params) -> DataFrame` is injected so the caller controls the
     read path (read-only + lock-retry in production; a temp DB in tests).
+
+    History is read in `_MINE_CHUNK_DAYS` slices per target, with the ring cut
+    pushed into SQL, so peak memory follows the workload per slice rather than
+    the length of history (the ratchet: see backend/CLAUDE.md). This replaced a
+    single whole-history bbox load that was OOM-killed inside the 5 GB cgroup on
+    2026-10-31 and 2026-11-01 right after the Rotterdam target.
     """
     conn.execute(ETA_SCHEMA)
     if targets is None:
@@ -496,27 +600,23 @@ def mine_arrivals(
     placeholders = ", ".join("?" for _ in target_ids)
     conn.execute(f"DELETE FROM eta_arrivals WHERE target_id IN ({placeholders})", target_ids)
 
+    span = _ais_time_range(ais_query, since)
     total = 0
     for t in targets:
-        reach = float(t["reach_nm"])
-        qualify = reach + _REACH_MARGIN_NM
-        # Cheap bbox pre-filter (degrees), then exact haversine in pandas.
-        dlat = qualify / 60.0
-        dlon = qualify / (60.0 * max(0.1, np.cos(np.radians(t["lat"]))))
-        df = ais_query(
-            "SELECT mmsi, snapshot_ts, lat, lon, sog, segment, draught "
-            "FROM ais_snapshots "
-            "WHERE snapshot_ts >= ? "
-            "  AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? "
-            "ORDER BY mmsi, snapshot_ts",
-            [since, t["lat"] - dlat, t["lat"] + dlat, t["lon"] - dlon, t["lon"] + dlon],
-        )
-        if df is None or df.empty:
-            continue
-        df = df.copy()
-        df["snapshot_ts"] = pd.to_datetime(df["snapshot_ts"])
-        df["dist_nm"] = haversine_nm_vec(df["lat"].values, df["lon"].values, t["lat"], t["lon"])
-        rows = _mine_target(df, t, max_draught_by_mmsi)
+        if span is None:
+            break
+        miner = _ArrivalMiner(t, max_draught_by_mmsi)
+        step = pd.Timedelta(days=_MINE_CHUNK_DAYS)
+        lo = pd.Timestamp(span[0])
+        end = pd.Timestamp(span[1])
+        while lo <= end:
+            hi = lo + step
+            chunk = _ring_chunk(ais_query, t, lo.to_pydatetime(), hi.to_pydatetime())
+            if chunk is not None:
+                miner.feed(chunk)
+            del chunk
+            lo = hi
+        rows = miner.finish()
         for r in rows:
             conn.execute(
                 "INSERT OR REPLACE INTO eta_arrivals "

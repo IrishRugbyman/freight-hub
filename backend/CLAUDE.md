@@ -151,7 +151,10 @@ runs, even when the work per item is bounded. It killed the watermark loop in Au
 was independently sitting in `eta_backtest.build_samples`, which took `min(arrival_ts) - 72h`
 over every arrival as its scan bound and so loaded all 25.2M snapshot rows to use 72-hour
 slices of them. That one is fixed by chunking (`_TRACK_CHUNK_DAYS`), with a test asserting the
-chunked output is frame-identical to the unchunked. If a stage's memory grows with calendar
+chunked output is frame-identical to the unchunked. A third instance was `eta_labels.mine_arrivals`
+(whole-history bbox load per target, OOM-killed the daily job on 2026-10-31 and 2026-11-01 after
+`zone:rotterdam`); it now reads `_MINE_CHUNK_DAYS` slices with the ring cut in SQL and carries
+open episodes across slice edges (`tests/test_eta_mine_chunking.py`). If a stage's memory grows with calendar
 time rather than with workload, look for this shape first.
 
 `MemoryMax` keeps an overrun a contained cgroup OOM rather than a global one that could pick
