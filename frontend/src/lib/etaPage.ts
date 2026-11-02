@@ -1,0 +1,123 @@
+// Presentation logic for the /eta page (pure, no React, unit-tested): how an ETA target is
+// named, which state the live ledger is in, and how the out-of-time table is read.
+
+import { regionLabel } from './regions'
+import type { EtaLedgerResponse, EtaOotComparison, EtaOotResponse, EtaOotRow } from './api'
+
+/**
+ * Display name for an ETA target. The target table stores curated names for real ports
+ * ("Rotterdam") but the raw id tail for zones and chokepoints ("hormuz", "arab_gulf_north"),
+ * so a name that is just the lowercase id tail goes through the region map, which knows
+ * "Strait of Hormuz" and title-cases the rest.
+ */
+export function etaTargetLabel(targetId: string, targetName: string | null | undefined): string {
+  const tail = targetId.includes(':') ? targetId.slice(targetId.indexOf(':') + 1) : targetId
+  const name = (targetName ?? '').trim()
+  if (name && !/^[a-z0-9_]+$/.test(name)) return name
+  return regionLabel(name || tail) || targetId
+}
+
+/** The serving model as the reader sees it. */
+export function etaMethodLabel(method: string): string {
+  if (method === 'ml') return 'ML'
+  if (method === 'physics') return 'Physics'
+  if (method === 'naive') return 'Naive'
+  return method
+}
+
+export type LedgerState = 'unavailable' | 'empty' | 'pending' | 'scoring'
+
+/**
+ * Where the live ledger is in its life. `empty`: nothing logged yet. `pending`: calls are
+ * logged but no vessel has arrived to score them. `scoring`: at least one arrived call.
+ */
+export function ledgerState(l: EtaLedgerResponse | undefined | null): LedgerState {
+  if (!l || !l.available) return 'unavailable'
+  if (l.n_issued === 0) return 'empty'
+  if (l.n_arrived === 0) return 'pending'
+  return 'scoring'
+}
+
+/** Models in the order the out-of-time table reads them: baseline first, the served blend last. */
+export const OOT_MODEL_ORDER = ['naive', 'naive+route', 'physics_v1', 'ml_routed', 'served'] as const
+
+export const OOT_MODEL_META: Record<string, { label: string; hex: string; hint: string }> = {
+  naive: { label: 'Naive', hex: '#a1a1aa', hint: 'Great-circle distance over current speed' },
+  'naive+route': { label: '+ Sea route', hex: '#fbbf24', hint: 'Sea-route distance over current speed' },
+  physics_v1: { label: 'Physics', hex: '#38bdf8', hint: 'Route, speed, canal staging; the fallback model' },
+  ml_routed: {
+    label: 'ML, scoreboard',
+    hex: '#c4b5fd',
+    hint: 'The scoreboard’s ML row: ML in every cell, the default target where none was promoted',
+  },
+  served: {
+    label: 'ML, as served',
+    hex: '#a78bfa',
+    hint: 'What a user is served: ML only in the cells it won, physics everywhere else',
+  },
+}
+
+/** The published row for a model in a slice, or undefined when withheld or absent. */
+export function ootRow(
+  oot: EtaOotResponse | undefined,
+  model: string,
+  leadBucket: string,
+  targetType: string,
+  basis: 'actual' | 'predicted' = 'actual',
+): EtaOotRow | undefined {
+  const lead = leadBucket === 'all' ? 'all' : leadBucket
+  return oot?.rows.find(
+    (r) =>
+      r.model === model &&
+      r.lead_bucket === lead &&
+      r.target_type === targetType &&
+      r.lead_basis === (lead === 'all' ? 'all' : basis),
+  )
+}
+
+export function ootComparison(
+  oot: EtaOotResponse | undefined,
+  model: string,
+  baseline: string,
+  leadBucket: string,
+  targetType: string,
+): EtaOotComparison | undefined {
+  return oot?.comparisons.find(
+    (c) =>
+      c.model === model &&
+      c.baseline === baseline &&
+      c.lead_bucket === leadBucket &&
+      c.target_type === targetType,
+  )
+}
+
+/** "12.1h" for a median with its 95% interval, "12.1h (11.8-12.4)". Null when withheld. */
+export function formatMedianCi(r: EtaOotRow | undefined): string {
+  if (!r || !r.published || r.med_abs_err_h == null) return '-'
+  const v = `${r.med_abs_err_h.toFixed(1)}h`
+  if (r.med_ci_lo == null || r.med_ci_hi == null) return v
+  return `${v} (${r.med_ci_lo.toFixed(1)}-${r.med_ci_hi.toFixed(1)})`
+}
+
+/**
+ * Whether a paired difference in median |err| is distinguishable from zero. The interval is
+ * a voyage-clustered bootstrap, so excluding zero is evidence about voyages, not about rows.
+ */
+export function differenceVerdict(c: EtaOotComparison | undefined): 'better' | 'worse' | 'tie' | null {
+  if (!c || c.ci_lo == null || c.ci_hi == null) return null
+  if (c.ci_hi < 0) return 'better'
+  if (c.ci_lo > 0) return 'worse'
+  return 'tie'
+}
+
+/** "-17.1h" / "+0.4h" with the sign always shown. */
+export function formatSigned(h: number | null | undefined): string {
+  if (h == null || !Number.isFinite(h)) return '-'
+  return `${h > 0 ? '+' : ''}${h.toFixed(1)}h`
+}
+
+/** Look up an in-sample scoreboard figure (target_type all, actual-lead basis). */
+export function inSampleMedian(oot: EtaOotResponse | undefined, model: string, leadBucket: string) {
+  return oot?.in_sample?.rows.find((r) => r.model === model && r.lead_bucket === leadBucket)
+    ?.med_abs_err_h
+}

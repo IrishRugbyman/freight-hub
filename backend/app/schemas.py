@@ -1574,6 +1574,177 @@ class UpcomingArrivalsResponse(ApiModel):
     rows: list[UpcomingVessel]
 
 
+class EtaLiveRow(ApiModel):
+    """One live ETA from `eta_predictions`: a vessel, a target, the served P50 and its band."""
+
+    mmsi: int
+    name: str | None
+    segment: str | None
+    target_id: str
+    target_name: str
+    target_type: str  # 'chokepoint' | 'port' | 'destination'
+    method: str  # the model serving this row: 'ml' | 'physics' | 'naive'
+    lead_bucket: str  # scoreboard bucket of the remaining P50 lead: '0-6h' ... '48h+'
+    remaining_p50_h: float  # hours from now to the P50 arrival
+    remaining_p10_h: float | None
+    remaining_p90_h: float | None
+    eta_arrival_ts: str | None  # ISO naive UTC
+    eta_naive_h: float | None  # the great-circle / SOG baseline, hours remaining from issue
+    issued_at: str  # ISO naive UTC: when the prediction was computed
+
+
+class EtaLiveResponse(ApiModel):
+    """The currently served ETAs, soonest first."""
+
+    as_of: str
+    horizon_h: int
+    total: int  # rows matching the filters, before `limit`
+    by_method: dict[str, int]  # row count per serving model, over the same matches
+    rows: list[EtaLiveRow]
+
+
+class EtaLedgerCell(ApiModel):
+    """Live-scored accuracy of the ledger for one slice (lead bucket, target type or model)."""
+
+    key: str  # the slice: a lead bucket, a target type, a model name, or 'all'
+    n_issued: int | None  # calls logged (None where the ledger does not count that slice)
+    n_arrived: int  # calls scored against a real arrival
+    n_expired: int  # calls that expired with no arrival (kept, never dropped)
+    published: bool  # False below `min_n` arrivals: the error figures are withheld
+    med_abs_err_h: float | None
+    bias_h: float | None  # median signed error, predicted minus actual (negative = too early)
+    naive_med_abs_err_h: float | None  # the naive baseline on the same arrived calls
+    interval_coverage: float | None  # share of arrived calls whose actual lead fell in [P10, P90]
+
+
+class EtaLedgerResponse(ApiModel):
+    """The forecast ledger's live score: out-of-sample by construction, no backfill."""
+
+    available: bool  # False when the ledger could not be read (database down)
+    as_of: str
+    started_at: str | None  # first issued_at in the ledger; None while it is empty
+    n_issued: int
+    n_pending: int  # issued, not yet arrived or expired
+    n_arrived: int
+    n_expired: int
+    nominal_coverage: float  # the interval's design coverage
+    min_n: int  # arrivals a slice needs before its error figures are published
+    overall: EtaLedgerCell | None
+    by_lead: list[EtaLedgerCell]  # by the lead bucket the call was issued in
+    by_target_type: list[EtaLedgerCell]
+    by_model: list[EtaLedgerCell]
+
+
+class EtaOotSpan(ApiModel):
+    first_arrival: str | None
+    last_arrival: str | None
+    n_samples: int
+    n_voyages: int
+
+
+class EtaOotTrain(EtaOotSpan):
+    history_first_arrival: str | None  # first arrival in all the data, before exclusions
+    model_fit: dict[str, EtaOotSpan]  # fit / calibration / gate_holdout inside the train period
+
+
+class EtaOotTest(EtaOotSpan):
+    n_scored: int  # rows every model could score (the common set)
+    n_dropped: int  # test rows one model had no estimate for
+
+
+class EtaOotOutage(ApiModel):
+    start: str
+    end: str
+    detected_from: str
+    lookback_h: float
+    lookahead_h: float
+    excluded_samples: int
+    excluded_voyages: int
+    excluded_before_outage: int
+    excluded_after_outage: int
+    test_after_outage: bool
+    samples_before_exclusion: int
+
+
+class EtaOotRow(ApiModel):
+    model: str  # naive | naive+route | physics_v1 | ml_routed | served
+    lead_basis: str  # 'actual' | 'predicted' | 'all' (the unconditional rows)
+    lead_bucket: str
+    target_type: str
+    n: int
+    n_voyages: int
+    published: bool  # False below the publish floor: the figures are withheld
+    med_abs_err_h: float | None
+    bias_h: float | None
+    p90_abs_err_h: float | None
+    interval_coverage: float | None
+    med_ci_lo: float | None  # 95% voyage-clustered bootstrap on the median (actual basis only)
+    med_ci_hi: float | None
+
+
+class EtaOotComparison(ApiModel):
+    """Paired difference in median |err|, `model` minus `baseline` (negative = model better)."""
+
+    lead_bucket: str
+    target_type: str
+    model: str
+    baseline: str
+    n: int
+    n_voyages: int
+    delta_med_abs_err_h: float | None
+    ci_lo: float | None
+    ci_hi: float | None
+
+
+class EtaOotPublishFloor(ApiModel):
+    min_samples: int
+    min_voyages: int
+
+
+class EtaOotBootstrap(ApiModel):
+    resamples: int
+    unit: str
+    level: float
+
+
+class EtaOotInSampleRow(ApiModel):
+    model: str
+    lead_bucket: str
+    n: int
+    med_abs_err_h: float | None
+    bias_h: float | None
+    interval_coverage: float | None
+
+
+class EtaOotInSample(ApiModel):
+    run_ts: str | None
+    rows: list[EtaOotInSampleRow]
+
+
+class EtaOotResponse(ApiModel):
+    """The dated out-of-time validation (`analytics.eta_oot`), served from a committed JSON."""
+
+    available: bool  # False when no result file is present
+    label: str
+    run_date: str | None
+    run_ts: str | None
+    cutoff: str | None
+    pipeline: str
+    train: EtaOotTrain | None
+    test: EtaOotTest | None
+    outage: EtaOotOutage | None
+    canal_staging_h: dict[str, float]
+    champion_map: dict[str, str]
+    demoted: dict[str, float]
+    publish_floor: EtaOotPublishFloor | None
+    bootstrap: EtaOotBootstrap | None
+    models: list[str]
+    rows: list[EtaOotRow]
+    comparisons: list[EtaOotComparison]
+    in_sample: EtaOotInSample | None
+    notes: list[str]
+
+
 class ArrivalTarget(ApiModel):
     """Ground-truth arrival activity at one resolved target over the window."""
 

@@ -1,10 +1,11 @@
+import { Link } from '@tanstack/react-router'
 import { X, Anchor, Navigation, ArrowLeftRight, TrendingUp, TrendingDown, Ship, AlertTriangle } from 'lucide-react'
 import { useEquasis, useVesselState, useVoyages, useVesselBehavioralRisk, useVesselEta, useVesselDestination } from '@/lib/api'
 import type { Vessel, VoyageEvent } from '@/lib/api'
 import { EtaChip } from '@/components/EtaChip'
 import { colorFor } from '@/lib/segments'
 import { regionLabel } from '@/lib/regions'
-import { formatAisEta, formatUtc } from '@/lib/time'
+import { formatAisEta, formatUtc, parseUtc } from '@/lib/time'
 
 const NAV_LABELS: Record<number, string> = {
   0: 'Underway',
@@ -278,7 +279,8 @@ export function VesselDetail({
           const nowMs = Date.now()
           const live = etaPreds
             .map(pred => {
-              const arrivalMs = pred.eta_arrival_ts ? new Date(pred.eta_arrival_ts).getTime() : null
+              // parseUtc: the stamp is naive UTC; `new Date()` would read it in the viewer's zone
+              const arrivalMs = parseUtc(pred.eta_arrival_ts)?.getTime() ?? null
               const remainingH = arrivalMs != null ? (arrivalMs - nowMs) / 3_600_000 : pred.eta_p50_h
               // Offset band endpoints by same staleness delta
               const deltaH = pred.eta_p50_h != null && remainingH != null
@@ -286,7 +288,7 @@ export function VesselDetail({
                 : 0
               return { pred, remainingH, deltaH }
             })
-            .filter(({ remainingH }) => remainingH == null || remainingH > -1)
+            .filter(({ remainingH }) => remainingH == null || remainingH > 0) // past its P50 on the clock: nothing useful to show
           if (!live.length) return null
           // The resolved AIS destination (if any) is shown first and prominently -
           // it answers "when does it reach where it says it's going"; the geometric
@@ -304,7 +306,7 @@ export function VesselDetail({
               <EtaChip
                 vessel={{
                   eta_true_h: remainingH,
-                  eta_low_h: pred.eta_low_h != null ? pred.eta_low_h + deltaH : null,
+                  eta_low_h: pred.eta_low_h != null ? Math.max(0, pred.eta_low_h + deltaH) : null,
                   eta_high_h: pred.eta_high_h != null ? pred.eta_high_h + deltaH : null,
                   eta_naive_h: pred.eta_naive_h,
                   eta_method: pred.method,
@@ -320,6 +322,9 @@ export function VesselDetail({
               {waypoints.map((l, i) =>
                 renderRow(l, i === 0 ? (dest.length ? 'Waypoints' : 'True ETA') : '', dest.length === 0 && i === 0),
               )}
+              <Link to="/eta" className="inline-block pt-0.5 text-[10px] text-muted-foreground/70 hover:text-primary hover:underline">
+                How these ETAs score
+              </Link>
             </div>
           )
         })()}

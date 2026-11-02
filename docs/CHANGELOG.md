@@ -4,6 +4,50 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-11-02 - Phase 8: out-of-time validation and the /eta page
+
+**Out-of-time validation** (`analytics/eta_oot.py`, result `backend/app/static/eta_oot.json`). The
+hourly scoreboard was never out of time: naive, route and physics are scored on a random 50% of
+voyages (interleaved in time with the voyages the interval was fitted on), and the `ml` row on the
+newest quarter of voyages, a window that moves every build. The new module runs the weekly-retrain
+pipeline (`eta_ml.train_and_evaluate`, now accepting `samples=`; persists nothing, `analytics/models/`
+untouched) on arrivals before 2026-10-12 and scores arrivals from then to 2026-11-02 once (455,358
+samples, 41,954 voyages; trained on 181,113 voyages, 2026-06-10 to 2026-10-11). Models: naive,
+naive+route, physics (interval fitted pre-cutoff), `ml_routed` (the scoreboard's ML row) and `served`
+(ML only in promoted cells, as users get it). 95% intervals resample whole voyages; a bucket under 1000
+samples or 200 voyages is withheld (none was). 2810 s, 2.4 GB peak RSS.
+
+- **Outage.** Detected, not hard-coded: the largest observation gap in `eta_samples`, 2026-08-05 13:00
+  to 2026-09-08 22:00. A sample is dropped when `[obs - 6 h, arrival + 24 h]` touches it (6 h of
+  trailing speed, 24 h for the arrival episode to close): 39,400 of 2,243,914 samples, 4,610
+  voyages (32,072 just before the gap, 4,745 just after). The test period starts after the gap closed.
+  The canal staging prior (Suez 9 h, Panama 7 h) is re-measured from pre-cutoff transits; the stored
+  `dest_queue_h` carries a whole-history figure.
+- **Result, median |err| by TRUE lead** (the scoreboard's framing): 24-48 h served 12.7 h, ML row 11.5 h,
+  physics 25.3 h, naive 28.6 h (in-sample scoreboard: ML 12.5 h, naive 29.1 h). The in-sample
+  headline holds out of time. Overall served 10.7 h vs naive 15.2 h, paired difference -4.5 h
+  (CI -4.8 to -4.3). Interval coverage overall 0.82 against 0.80 nominal.
+- **But not at short lead.** By true lead, naive beats the model at 0-6 h (0.63 h vs served 2.18 h) and
+  6-12 h (2.8 vs 4.8 h), CIs excluding zero; the in-sample ML row shows the same (8.6 h vs 0.6 h).
+  Conditioning on the outcome flatters naive there. By the lead each model itself reports, which is
+  all a user can condition on, naive's "under 6 h" misses by a median 14.7 h against served 1.3 h,
+  but at 24-48 h served and naive are level (14.9 vs 14.7 h). Both bases are on the page.
+- Champion gate on the pre-cutoff hold-out: ML in `port|0-6h`, `6-12h`, `12-24h`, `24-48h` and
+  `chokepoint|12-24h` (all logratio); `chokepoint|24-48h` and `port|48h+` demoted on served coverage
+  0.851 and 0.877. By true lead the 48 h+ cells are still 31.5 h off (naive 51.6 h).
+
+**`/eta`** (`routes/eta.tsx`, nav after Tracker). Live predictions (`GET /api/analytics/eta-live`:
+vessel, target, P50, interval, lead bucket, serving model), the live ledger score
+(`/api/analytics/eta-ledger`: issued, arrived, expired, median error vs naive on the same calls, bias,
+coverage vs 80%, by lead / target type / model; slices under 30 arrivals show counts only; empty
+ledger and unreadable PG are stated states, never numbers), the out-of-time result
+(`/api/analytics/eta-oot`) and the hourly scoreboard, now labelled in-sample. The scoreboard and
+per-target cards moved from `/analytics` (which links here); the "ML unlock progress" bar was dropped
+(ML has been live since 2026-07). Vessel panel: it already showed ETAs through `EtaChip`; it parsed the
+naive-UTC arrival stamp in the viewer's zone (now `parseUtc`), showed negative bands for predictions
+already past their P50 (now hidden), and links to `/eta`.
+Tests: `test_eta_page.py` (16), `test_eta_oot.py` (12), one in `test_eta_ml.py`, `etaPage.test.ts`.
+
 ## 2026-11-02 - Phase 8: every issued ETA goes to the forecast ledger and is scored on arrival
 
 `eta_predictions` is rewritten each run, so past ETAs were lost and nothing could be scored

@@ -1288,9 +1288,53 @@ export function useUpcomingArrivals(horizonH = 96, targetId?: string, targetType
   })
 }
 
+// ---- /eta page: live ETAs, the live ledger score, the out-of-time result ----
+
+export type EtaLiveRow = Schemas['EtaLiveRow']
+
+export type EtaLiveResponse = Schemas['EtaLiveResponse']
+
+export function useEtaLive(targetType = 'all', method = 'all', limit = 200) {
+  const params = new URLSearchParams({ target_type: targetType, method, limit: String(limit) })
+  return useQuery({
+    queryKey: ['eta-live', targetType, method, limit],
+    queryFn: () => getJSON<EtaLiveResponse>(`/api/analytics/eta-live?${params}`),
+    staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
+  })
+}
+
+export type EtaLedgerCell = Schemas['EtaLedgerCell']
+
+export type EtaLedgerResponse = Schemas['EtaLedgerResponse']
+
+export function useEtaLedger() {
+  return useQuery({
+    queryKey: ['eta-ledger'],
+    queryFn: () => getJSON<EtaLedgerResponse>('/api/analytics/eta-ledger'),
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
+  })
+}
+
+export type EtaOotResponse = Schemas['EtaOotResponse']
+
+export type EtaOotRow = Schemas['EtaOotRow']
+
+export type EtaOotComparison = Schemas['EtaOotComparison']
+
+/** A committed, dated research result: it only changes with a deploy. */
+export function useEtaOot() {
+  return useQuery({
+    queryKey: ['eta-oot'],
+    queryFn: () => getJSON<EtaOotResponse>('/api/analytics/eta-oot'),
+    staleTime: Infinity,
+  })
+}
+
 // ---- Freight cycle board ----
 
-export type CycleSignal = Schemas['CycleSignal']
+export type CycleSignal =Schemas['CycleSignal']
 
 export type CycleSignalsResponse = Schemas['CycleSignalsResponse']
 

@@ -24,13 +24,13 @@ Same arc as energy ROADMAP Phases 90-93, sharing its forecast ledger.
 
 ## Phase 8 - ETA as the headline, scored live
 
-- [ ] Out-of-time validation: train on the period before a cutoff, score after it, and report
-      that beside the current scoreboard (which shows no out-of-time split). Account for the
-      2026-08-06 to 2026-09-08 AIS gap explicitly.
-- [ ] Forecast ledger and live ETA scoring: built 2026-11-02, see CHANGELOG (starts logging at
-      the first derived pass after the market-data branch is merged).
-- [ ] Promote ETA to a top-level page: live predictions with intervals, the live score since
-      the ledger started, interval coverage, error by lead-time bucket and by target.
+- [ ] Check the first ledger rows after the 2026-11-03 03:20 derived pass (`/eta` Live score should show
+      "issued" and no error figures until slices reach 30 arrivals); if the API's ledger read gets slow at
+      volume, add a SQL aggregate loader in market-data instead of pulling every scored row.
+- [ ] Short-lead ETA: by true lead naive beats the model below 12 h (see CHANGELOG 2026-11-02), and the
+      served P90 at 0-6 h is days wide. Look at a physics/naive blend or a tighter short-lead band.
+
+Out-of-time validation, the forecast ledger and the `/eta` page are done: see CHANGELOG 2026-11-02.
 
 ## Phase 9 - Daily brief and live signals
 

@@ -7,7 +7,7 @@ import {
   TradeLaneMatrixCard, DestinationFlowCard, CargoTransitionsCard, CargoStateChangesCard, LadenCard,
 } from './-CargoCards'
 import { EuropeanInboundCard, LngIntelligenceCard } from './-EuropeanSupplyCards'
-import { EtaAccuracyCard, EtaByTargetCard } from './-EtaCards'
+import { Link } from '@tanstack/react-router'
 
 // ---------------------------------------------------------------------------
 // Default export: Ports & Cargo tab component
@@ -17,8 +17,13 @@ export default function PortsCargoTab() {
     <div className="space-y-6">
       <LngIntelligenceCard />
       <EuropeanInboundCard />
-      <EtaAccuracyCard />
-      <EtaByTargetCard />
+      <p className="rounded-md border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
+        ETA accuracy, the live ledger score and the out-of-time validation moved to{' '}
+        <Link to="/eta" className="font-medium text-primary hover:underline">
+          the ETA page
+        </Link>
+        .
+      </p>
       <PortArrivalForecastCard />
       <PortFlowCard />
       <ActualArrivalsCard />

@@ -2999,6 +2999,1071 @@
         "title": "EtaDriftAlert",
         "type": "object"
       },
+      "EtaLedgerCell": {
+        "description": "Live-scored accuracy of the ledger for one slice (lead bucket, target type or model).",
+        "properties": {
+          "bias_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bias H"
+          },
+          "interval_coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Coverage"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "med_abs_err_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Med Abs Err H"
+          },
+          "n_arrived": {
+            "title": "N Arrived",
+            "type": "integer"
+          },
+          "n_expired": {
+            "title": "N Expired",
+            "type": "integer"
+          },
+          "n_issued": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Issued"
+          },
+          "naive_med_abs_err_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Naive Med Abs Err H"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "n_issued",
+          "n_arrived",
+          "n_expired",
+          "published",
+          "med_abs_err_h",
+          "bias_h",
+          "naive_med_abs_err_h",
+          "interval_coverage"
+        ],
+        "title": "EtaLedgerCell",
+        "type": "object"
+      },
+      "EtaLedgerResponse": {
+        "description": "The forecast ledger's live score: out-of-sample by construction, no backfill.",
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "by_lead": {
+            "items": {
+              "$ref": "#/components/schemas/EtaLedgerCell"
+            },
+            "title": "By Lead",
+            "type": "array"
+          },
+          "by_model": {
+            "items": {
+              "$ref": "#/components/schemas/EtaLedgerCell"
+            },
+            "title": "By Model",
+            "type": "array"
+          },
+          "by_target_type": {
+            "items": {
+              "$ref": "#/components/schemas/EtaLedgerCell"
+            },
+            "title": "By Target Type",
+            "type": "array"
+          },
+          "min_n": {
+            "title": "Min N",
+            "type": "integer"
+          },
+          "n_arrived": {
+            "title": "N Arrived",
+            "type": "integer"
+          },
+          "n_expired": {
+            "title": "N Expired",
+            "type": "integer"
+          },
+          "n_issued": {
+            "title": "N Issued",
+            "type": "integer"
+          },
+          "n_pending": {
+            "title": "N Pending",
+            "type": "integer"
+          },
+          "nominal_coverage": {
+            "title": "Nominal Coverage",
+            "type": "number"
+          },
+          "overall": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EtaLedgerCell"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "available",
+          "as_of",
+          "started_at",
+          "n_issued",
+          "n_pending",
+          "n_arrived",
+          "n_expired",
+          "nominal_coverage",
+          "min_n",
+          "overall",
+          "by_lead",
+          "by_target_type",
+          "by_model"
+        ],
+        "title": "EtaLedgerResponse",
+        "type": "object"
+      },
+      "EtaLiveResponse": {
+        "description": "The currently served ETAs, soonest first.",
+        "properties": {
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "by_method": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Method",
+            "type": "object"
+          },
+          "horizon_h": {
+            "title": "Horizon H",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/EtaLiveRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "horizon_h",
+          "total",
+          "by_method",
+          "rows"
+        ],
+        "title": "EtaLiveResponse",
+        "type": "object"
+      },
+      "EtaLiveRow": {
+        "description": "One live ETA from `eta_predictions`: a vessel, a target, the served P50 and its band.",
+        "properties": {
+          "eta_arrival_ts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Arrival Ts"
+          },
+          "eta_naive_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Naive H"
+          },
+          "issued_at": {
+            "title": "Issued At",
+            "type": "string"
+          },
+          "lead_bucket": {
+            "title": "Lead Bucket",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "mmsi": {
+            "title": "Mmsi",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "remaining_p10_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining P10 H"
+          },
+          "remaining_p50_h": {
+            "title": "Remaining P50 H",
+            "type": "number"
+          },
+          "remaining_p90_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining P90 H"
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_name": {
+            "title": "Target Name",
+            "type": "string"
+          },
+          "target_type": {
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mmsi",
+          "name",
+          "segment",
+          "target_id",
+          "target_name",
+          "target_type",
+          "method",
+          "lead_bucket",
+          "remaining_p50_h",
+          "remaining_p10_h",
+          "remaining_p90_h",
+          "eta_arrival_ts",
+          "eta_naive_h",
+          "issued_at"
+        ],
+        "title": "EtaLiveRow",
+        "type": "object"
+      },
+      "EtaOotBootstrap": {
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "number"
+          },
+          "resamples": {
+            "title": "Resamples",
+            "type": "integer"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resamples",
+          "unit",
+          "level"
+        ],
+        "title": "EtaOotBootstrap",
+        "type": "object"
+      },
+      "EtaOotComparison": {
+        "description": "Paired difference in median |err|, `model` minus `baseline` (negative = model better).",
+        "properties": {
+          "baseline": {
+            "title": "Baseline",
+            "type": "string"
+          },
+          "ci_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Hi"
+          },
+          "ci_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Lo"
+          },
+          "delta_med_abs_err_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Med Abs Err H"
+          },
+          "lead_bucket": {
+            "title": "Lead Bucket",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "n_voyages": {
+            "title": "N Voyages",
+            "type": "integer"
+          },
+          "target_type": {
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lead_bucket",
+          "target_type",
+          "model",
+          "baseline",
+          "n",
+          "n_voyages",
+          "delta_med_abs_err_h",
+          "ci_lo",
+          "ci_hi"
+        ],
+        "title": "EtaOotComparison",
+        "type": "object"
+      },
+      "EtaOotInSample": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/EtaOotInSampleRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "run_ts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Ts"
+          }
+        },
+        "required": [
+          "run_ts",
+          "rows"
+        ],
+        "title": "EtaOotInSample",
+        "type": "object"
+      },
+      "EtaOotInSampleRow": {
+        "properties": {
+          "bias_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bias H"
+          },
+          "interval_coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Coverage"
+          },
+          "lead_bucket": {
+            "title": "Lead Bucket",
+            "type": "string"
+          },
+          "med_abs_err_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Med Abs Err H"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "lead_bucket",
+          "n",
+          "med_abs_err_h",
+          "bias_h",
+          "interval_coverage"
+        ],
+        "title": "EtaOotInSampleRow",
+        "type": "object"
+      },
+      "EtaOotOutage": {
+        "properties": {
+          "detected_from": {
+            "title": "Detected From",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "excluded_after_outage": {
+            "title": "Excluded After Outage",
+            "type": "integer"
+          },
+          "excluded_before_outage": {
+            "title": "Excluded Before Outage",
+            "type": "integer"
+          },
+          "excluded_samples": {
+            "title": "Excluded Samples",
+            "type": "integer"
+          },
+          "excluded_voyages": {
+            "title": "Excluded Voyages",
+            "type": "integer"
+          },
+          "lookahead_h": {
+            "title": "Lookahead H",
+            "type": "number"
+          },
+          "lookback_h": {
+            "title": "Lookback H",
+            "type": "number"
+          },
+          "samples_before_exclusion": {
+            "title": "Samples Before Exclusion",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "test_after_outage": {
+            "title": "Test After Outage",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "detected_from",
+          "lookback_h",
+          "lookahead_h",
+          "excluded_samples",
+          "excluded_voyages",
+          "excluded_before_outage",
+          "excluded_after_outage",
+          "test_after_outage",
+          "samples_before_exclusion"
+        ],
+        "title": "EtaOotOutage",
+        "type": "object"
+      },
+      "EtaOotPublishFloor": {
+        "properties": {
+          "min_samples": {
+            "title": "Min Samples",
+            "type": "integer"
+          },
+          "min_voyages": {
+            "title": "Min Voyages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min_samples",
+          "min_voyages"
+        ],
+        "title": "EtaOotPublishFloor",
+        "type": "object"
+      },
+      "EtaOotResponse": {
+        "description": "The dated out-of-time validation (`analytics.eta_oot`), served from a committed JSON.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "bootstrap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EtaOotBootstrap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canal_staging_h": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Canal Staging H",
+            "type": "object"
+          },
+          "champion_map": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Champion Map",
+            "type": "object"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/EtaOotComparison"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "cutoff": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff"
+          },
+          "demoted": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Demoted",
+            "type": "object"
+          },
+          "in_sample": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EtaOotInSample"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "outage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EtaOotOutage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pipeline": {
+            "title": "Pipeline",
+            "type": "string"
+          },
+          "publish_floor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EtaOotPublishFloor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/EtaOotRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "run_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Date"
+          },
+          "run_ts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Ts"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EtaOotTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "train": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EtaOotTrain"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "available",
+          "label",
+          "run_date",
+          "run_ts",
+          "cutoff",
+          "pipeline",
+          "train",
+          "test",
+          "outage",
+          "canal_staging_h",
+          "champion_map",
+          "demoted",
+          "publish_floor",
+          "bootstrap",
+          "models",
+          "rows",
+          "comparisons",
+          "in_sample",
+          "notes"
+        ],
+        "title": "EtaOotResponse",
+        "type": "object"
+      },
+      "EtaOotRow": {
+        "properties": {
+          "bias_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bias H"
+          },
+          "interval_coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Coverage"
+          },
+          "lead_basis": {
+            "title": "Lead Basis",
+            "type": "string"
+          },
+          "lead_bucket": {
+            "title": "Lead Bucket",
+            "type": "string"
+          },
+          "med_abs_err_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Med Abs Err H"
+          },
+          "med_ci_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Med Ci Hi"
+          },
+          "med_ci_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Med Ci Lo"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "n_voyages": {
+            "title": "N Voyages",
+            "type": "integer"
+          },
+          "p90_abs_err_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Abs Err H"
+          },
+          "published": {
+            "title": "Published",
+            "type": "boolean"
+          },
+          "target_type": {
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "lead_basis",
+          "lead_bucket",
+          "target_type",
+          "n",
+          "n_voyages",
+          "published",
+          "med_abs_err_h",
+          "bias_h",
+          "p90_abs_err_h",
+          "interval_coverage",
+          "med_ci_lo",
+          "med_ci_hi"
+        ],
+        "title": "EtaOotRow",
+        "type": "object"
+      },
+      "EtaOotSpan": {
+        "properties": {
+          "first_arrival": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Arrival"
+          },
+          "last_arrival": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Arrival"
+          },
+          "n_samples": {
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "n_voyages": {
+            "title": "N Voyages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_arrival",
+          "last_arrival",
+          "n_samples",
+          "n_voyages"
+        ],
+        "title": "EtaOotSpan",
+        "type": "object"
+      },
+      "EtaOotTest": {
+        "properties": {
+          "first_arrival": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Arrival"
+          },
+          "last_arrival": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Arrival"
+          },
+          "n_dropped": {
+            "title": "N Dropped",
+            "type": "integer"
+          },
+          "n_samples": {
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "n_scored": {
+            "title": "N Scored",
+            "type": "integer"
+          },
+          "n_voyages": {
+            "title": "N Voyages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_arrival",
+          "last_arrival",
+          "n_samples",
+          "n_voyages",
+          "n_scored",
+          "n_dropped"
+        ],
+        "title": "EtaOotTest",
+        "type": "object"
+      },
+      "EtaOotTrain": {
+        "properties": {
+          "first_arrival": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Arrival"
+          },
+          "history_first_arrival": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "History First Arrival"
+          },
+          "last_arrival": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Arrival"
+          },
+          "model_fit": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EtaOotSpan"
+            },
+            "title": "Model Fit",
+            "type": "object"
+          },
+          "n_samples": {
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "n_voyages": {
+            "title": "N Voyages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_arrival",
+          "last_arrival",
+          "n_samples",
+          "n_voyages",
+          "history_first_arrival",
+          "model_fit"
+        ],
+        "title": "EtaOotTrain",
+        "type": "object"
+      },
       "EtaPrediction": {
         "description": "A true-ETA estimate to one resolved target (chokepoint or port).",
         "properties": {
@@ -11239,6 +12304,124 @@
           }
         },
         "summary": "Analytics Eta By Target",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/eta-ledger": {
+      "get": {
+        "description": "Live accuracy of every ETA the hub has issued, from the forecast ledger.\n\nThe ledger (PG `market_data.forecast_ledger`, read through the market-data loader)\nlogs each ETA before it can have arrived and scores it once the vessel gets there, so\nthis is out-of-sample by construction and cannot be backfilled. Median error, bias\nand interval coverage are published per slice only from `min_n` arrivals on; a slice\nbelow that shows its counts and nothing else. An unreadable ledger returns\n`available: false`, never an error. Cached for ten minutes: the ledger moves hourly.",
+        "operationId": "analytics_eta_ledger_api_analytics_eta_ledger_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EtaLedgerResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Analytics Eta Ledger",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/eta-live": {
+      "get": {
+        "description": "The ETAs being served right now, soonest first, with the model that serves each.\n\nReads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for\nthe vessel name. `method` is the champion for the row's (target type, lead) cell: 'ml'\nwhere the learned model has earned the cell, 'physics' elsewhere, 'naive' only as a\ndegraded fallback. Remaining hours are recomputed against the clock, so a prediction a\nfew hours old still reads correctly. `limit` caps the rows (max 1000); `total` and\n`by_method` count every match.",
+        "operationId": "analytics_eta_live_api_analytics_eta_live_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "horizon_h",
+            "required": false,
+            "schema": {
+              "default": 168,
+              "title": "Horizon H",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_type",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Target Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Method",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EtaLiveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analytics Eta Live",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/eta-oot": {
+      "get": {
+        "description": "The dated out-of-time validation of the ETA model (`analytics.eta_oot`).\n\nA research result, not a live score: the weekly-retrain pipeline trained on arrivals\nbefore a cutoff and scored once on arrivals after it, with the 2026-08/09 AIS outage\nexcluded and counted. Served from the committed `app/static/eta_oot.json`; the file\ncarries its own run date, cutoff and spans. Absent file gives `available: false`.",
+        "operationId": "analytics_eta_oot_api_analytics_eta_oot_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EtaOotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Analytics Eta Oot",
         "tags": [
           "analytics"
         ]

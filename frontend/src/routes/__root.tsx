@@ -31,6 +31,7 @@ function NavLinks({ eventCount }: { eventCount: number | undefined }) {
   return (
 <>
       <NavItem to="/tracker">Tracker</NavItem>
+      <NavItem to="/eta">ETA</NavItem>
       <NavItem to="/fleet">Fleet</NavItem>
       <NavItem to="/pipelines">Pipelines</NavItem>
       <span className="mx-1.5 hidden h-3.5 w-px bg-border md:inline-block" />

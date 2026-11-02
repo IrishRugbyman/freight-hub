@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   useEtaAccuracy, useEtaByTarget, useEtaTrend, type EtaByTargetRow, type EtaLeadBasis,
 } from '@/lib/api'
-import { EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from './-analyticsShared'
+import { EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from '../analytics/-analyticsShared'
 import { formatUtc } from '@/lib/time'
 
 // ---------------------------------------------------------------------------
@@ -20,7 +20,7 @@ const ETA_MODEL_META: Record<string, { label: string; hex: string }> = {
   naive: { label: 'Naive (gc / SOG)', hex: '#a1a1aa' },        // zinc
   'naive+route': { label: '+ Sea route', hex: '#fbbf24' },     // amber
   physics_v1: { label: 'Physics (+ speed, staging)', hex: '#38bdf8' }, // sky
-  ml: { label: 'ML (gated)', hex: '#a78bfa' },                 // violet
+  ml: { label: 'ML (scoreboard row)', hex: '#a78bfa' },               // violet
 }
 
 export function EtaAccuracyCard() {
@@ -84,7 +84,7 @@ export function EtaAccuracyCard() {
   if (isLoading) {
     return (
       <Card>
-        <CardHeader><CardTitle className="text-sm">True ETA Accuracy</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-sm">Hourly scoreboard (in-sample)</CardTitle></CardHeader>
         <CardContent><ChartSkeleton /></CardContent>
       </Card>
     )
@@ -93,7 +93,7 @@ export function EtaAccuracyCard() {
   if (!data || data.rows.length === 0) {
     return (
       <Card>
-        <CardHeader><CardTitle className="text-sm">True ETA Accuracy</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-sm">Hourly scoreboard (in-sample)</CardTitle></CardHeader>
         <CardContent>
           <EmptyState message="No backtest metrics yet - the scoreboard populates once the analytics job has scored arrivals." />
         </CardContent>
@@ -106,11 +106,17 @@ export function EtaAccuracyCard() {
       <CardHeader>
         <div className="flex items-start justify-between gap-2">
           <div>
-            <CardTitle className="text-sm">True ETA Accuracy</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
+              Hourly scoreboard
+              <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-px text-[9px] font-semibold uppercase leading-none text-amber-300">
+                in-sample
+              </span>
+            </CardTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Leakage-free backtest (voyage-grouped split) over reconstructed AIS arrivals: median absolute
-              error per model, bucketed by {leadBasis === 'actual' ? 'actual lead time' : 'the model’s own predicted lead'}.
-              Lower is better; physics is the shipping champion.
+              Median absolute error per model over reconstructed AIS arrivals, bucketed by {leadBasis === 'actual' ? 'actual lead time' : 'the model’s own predicted lead'}.
+              The naive, route and physics rows are scored on a random half of the voyages, interleaved in time with the voyages the
+              interval was fitted on; the ML row on the newest quarter of voyages, a window that moves every build.
+              Neither is a fixed out-of-time test: see the out-of-time section above. Lower is better.
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -288,40 +294,8 @@ export function EtaAccuracyCard() {
             </p>
           </div>
         )}
-        {trendPoints.length >= 2 && (() => {
-          const firstDate = trendPoints[0].date
-          const lastDate = trendPoints[trendPoints.length - 1].date
-          const msPerDay = 86400_000
-          const daysCollected = Math.round(
-            (new Date(lastDate).getTime() - new Date(firstDate).getTime()) / msPerDay
-          ) + 1
-          const ML_GATE_DAYS = 56
-          const pct = Math.min(100, (daysCollected / ML_GATE_DAYS) * 100)
-          return (
-            <div className="mt-3 rounded border border-border/60 bg-muted/20 px-3 py-2">
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="font-medium text-muted-foreground">
-                  Phase D (ML ETA) unlock progress
-                </span>
-                <span className="tabular-nums text-muted-foreground/70">
-                  {daysCollected} / {ML_GATE_DAYS} days
-                </span>
-              </div>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-sky-500 transition-all"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-              <p className="mt-1 text-[10px] text-muted-foreground/50">
-                Physics carries production until ML earns its gate. LightGBM quantile regression
-                trains on eta_samples when 8+ weeks of clean arrivals are accumulated.
-              </p>
-            </div>
-          )
-        })()}
         <p className="mt-2 text-[10px] text-muted-foreground/50">
-          History starts at the collection date and cannot be backfilled; the learned (ML) model is gated until enough clean history accrues, so physics carries production today. A drift watch re-checks the champion every run and flags coverage or median-error regressions here.
+          History starts at the collection date and cannot be backfilled. A drift watch re-checks the served champion every run and flags coverage or median-error regressions here. The ML row is the scoreboard’s: the learned model in every cell, not the physics-and-ML blend a user is served; the out-of-time section scores both.
         </p>
       </CardContent>
     </Card>

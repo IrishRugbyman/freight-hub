@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import math
+import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import duckdb
 import pandas as pd
+from analytics.eta_backtest import lead_bucket
 from fastapi import APIRouter
 
 from .. import db
@@ -23,6 +28,11 @@ from ..schemas import (
     EtaByTargetResponse,
     EtaByTargetRow,
     EtaDriftAlert,
+    EtaLedgerCell,
+    EtaLedgerResponse,
+    EtaLiveResponse,
+    EtaLiveRow,
+    EtaOotResponse,
     EtaPrediction,
     EtaResponse,
     EtaTrendPoint,
@@ -32,6 +42,7 @@ from ..schemas import (
 )
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 
 @router.get("/api/analytics/eta", response_model=EtaResponse, tags=["analytics"])
@@ -637,3 +648,317 @@ def analytics_arrivals(days: int = 14, target_type: str = "all", top_n: int = 20
         total_vessels=total_vessels,
         rows=rows,
     )
+
+
+# ---------------------------------------------------------------------------
+# /eta page: live predictions, the live ledger score, the out-of-time result
+# ---------------------------------------------------------------------------
+
+
+def _fnum(x) -> float | None:
+    """Float or None for a DuckDB value that may be NULL / NaN."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(v) else v
+
+
+def _ts(x) -> str | None:
+    if x is None or pd.isna(x):
+        return None
+    return x.isoformat() if hasattr(x, "isoformat") else str(x)
+
+
+@router.get("/api/analytics/eta-live", response_model=EtaLiveResponse, tags=["analytics"])
+def analytics_eta_live(
+    limit: int = 200, horizon_h: int = 168, target_type: str = "all", method: str = "all"
+):
+    """The ETAs being served right now, soonest first, with the model that serves each.
+
+    Reads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for
+    the vessel name. `method` is the champion for the row's (target type, lead) cell: 'ml'
+    where the learned model has earned the cell, 'physics' elsewhere, 'naive' only as a
+    degraded fallback. Remaining hours are recomputed against the clock, so a prediction a
+    few hours old still reads correctly. `limit` caps the rows (max 1000); `total` and
+    `by_method` count every match.
+    """
+    now_dt = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+    limit = max(1, min(int(limit), 1000))
+    empty = EtaLiveResponse(
+        as_of=now_dt.isoformat(), horizon_h=horizon_h, total=0, by_method={}, rows=[]
+    )
+    try:
+        df = db.query(
+            "SELECT p.mmsi, p.target_id, p.target_name, p.target_type, p.method, p.as_of, "
+            "       p.eta_p50_h, p.eta_low_h, p.eta_high_h, p.eta_naive_h, p.eta_arrival_ts, "
+            "       p.segment, "
+            "       (epoch(p.as_of) + p.eta_p50_h * 3600 - epoch(now()))::DOUBLE / 3600 "
+            "           AS remaining_p50_h "
+            "FROM eta_predictions p "
+            "WHERE p.eta_p50_h IS NOT NULL "
+            "  AND (epoch(p.as_of) + p.eta_p50_h * 3600 - epoch(now())) / 3600.0 >= 0.25 "
+            "  AND (epoch(p.as_of) + p.eta_p50_h * 3600 - epoch(now())) <= ? * 3600",
+            [float(horizon_h)],
+            db=db.analytics_db_path(),
+        )
+    except Exception:
+        return empty
+    if df.empty:
+        return empty
+    if target_type != "all":
+        df = df[df["target_type"] == target_type]
+    if method != "all":
+        df = df[df["method"] == method]
+    if df.empty:
+        return empty
+
+    names: dict[int, str | None] = {}
+    try:
+        live = db.query(
+            "SELECT mmsi, name FROM live_positions WHERE updated_ts >= ?",
+            [now_dt - timedelta(hours=db.VISIBLE_HOURS)],
+            db=db.db_path(),
+        )
+        names = {int(r["mmsi"]): str_or_none(r["name"]) for r in live.to_dict("records")}
+    except Exception:
+        pass
+
+    df = df.sort_values("remaining_p50_h")
+    by_method = {str(k): int(v) for k, v in df["method"].value_counts().items()}
+    rows: list[EtaLiveRow] = []
+    for r in df.head(limit).to_dict("records"):
+        rem = float(r["remaining_p50_h"])
+        p50, lo, hi = _fnum(r["eta_p50_h"]), _fnum(r["eta_low_h"]), _fnum(r["eta_high_h"])
+        rows.append(
+            EtaLiveRow(
+                mmsi=int(r["mmsi"]),
+                name=names.get(int(r["mmsi"])),
+                segment=str_or_none(r["segment"]),
+                target_id=str(r["target_id"]),
+                target_name=str_or_none(r["target_name"]) or str(r["target_id"]),
+                target_type=str(r["target_type"]),
+                method=str(r["method"]),
+                lead_bucket=lead_bucket(rem),
+                remaining_p50_h=round(rem, 2),
+                # The band keeps the width it was issued with, around the clock-corrected P50.
+                remaining_p10_h=round(max(0.0, rem - (p50 - lo)), 2)
+                if p50 is not None and lo is not None
+                else None,
+                remaining_p90_h=round(rem + (hi - p50), 2)
+                if p50 is not None and hi is not None
+                else None,
+                eta_arrival_ts=_ts(r["eta_arrival_ts"]),
+                eta_naive_h=_fnum(r["eta_naive_h"]),
+                issued_at=_ts(r["as_of"]) or now_dt.isoformat(),
+            )
+        )
+    return EtaLiveResponse(
+        as_of=now_dt.isoformat(),
+        horizon_h=horizon_h,
+        total=int(len(df)),
+        by_method=by_method,
+        rows=rows,
+    )
+
+
+# -- the live ledger -------------------------------------------------------
+
+_LEDGER_PROJECT = "freight"
+_NOMINAL_COVERAGE = 0.80
+# Arrivals a slice needs before its error figures are shown. Calls are hourly re-issues of
+# a few thousand approaches, so a handful of arrivals say nothing about a median.
+_LEDGER_MIN_N = 30
+_LEDGER_TTL_S = 600.0
+_ledger_cache: tuple[float, EtaLedgerResponse] | None = None
+_LEAD_ORDER = ["0-6h", "6-12h", "12-24h", "24-48h", "48h+"]
+
+
+def _ledger():
+    """The market-data ledger loader. One seam, so tests never reach the live database."""
+    from loaders import ledger
+
+    return ledger
+
+
+def _ledger_cell(key: str, rows: list[dict], n_issued: int | None, n_expired: int) -> EtaLedgerCell:
+    """Aggregate arrived ledger rows (abs/signed error, coverage, naive error) for one slice."""
+    n = len(rows)
+    ok = n >= _LEDGER_MIN_N
+    naive = [r["naive_abs_err"] for r in rows if r["naive_abs_err"] is not None]
+    cov = [r["covered"] for r in rows if r["covered"] is not None]
+
+    def med(xs: list[float]) -> float | None:
+        return round(float(pd.Series(xs).median()), 3) if xs else None
+
+    return EtaLedgerCell(
+        key=key,
+        n_issued=n_issued,
+        n_arrived=n,
+        n_expired=n_expired,
+        published=ok,
+        med_abs_err_h=med([r["abs_err"] for r in rows]) if ok else None,
+        bias_h=med([r["signed_err"] for r in rows]) if ok else None,
+        naive_med_abs_err_h=med(naive) if len(naive) >= _LEDGER_MIN_N else None,
+        interval_coverage=round(sum(cov) / len(cov), 3) if ok and cov else None,
+    )
+
+
+def summarise_ledger(counts: pd.DataFrame, scored: pd.DataFrame) -> EtaLedgerResponse:
+    """The ledger's live score from `ledger_counts` and `load_scored` frames (pure).
+
+    Arrived calls carry a score; expired ones (`no_arrival`) are counted, never scored.
+    Slices: the lead bucket the call was issued in, the target type, the serving model.
+    """
+    now = datetime.now(UTC).replace(tzinfo=None, microsecond=0).isoformat()
+    has = not counts.empty
+    n_issued = int(counts["n_logged"].sum()) if has else 0
+    n_scored = int(counts["n_scored"].sum()) if has else 0
+    n_expired_all = int(counts["n_expired"].sum()) if has else 0
+    started = counts["first_issued_at"].min() if has else None
+
+    recs: list[dict] = []
+    expired: list[dict] = []
+    for r in scored.to_dict("records") if not scored.empty else []:
+        outcome, score, pred = r.get("outcome") or {}, r.get("score"), r.get("prediction") or {}
+        base = {
+            "lead": str(r["horizon"]),
+            "model": str(r["model"]),
+            "ttype": str(pred.get("target_type") or "unknown"),
+        }
+        if outcome.get("status") == "arrived" and score:
+            naive_h, actual_h = pred.get("naive_h"), outcome.get("actual_h")
+            cov = score.get("covered")
+            recs.append(
+                {
+                    **base,
+                    "abs_err": float(score["abs_err_h"]),
+                    "signed_err": float(score["signed_err_h"]),
+                    "covered": None if cov is None else float(cov),
+                    "naive_abs_err": abs(float(naive_h) - float(actual_h))
+                    if naive_h is not None and actual_h is not None
+                    else None,
+                }
+            )
+        elif outcome.get("status") == "no_arrival":
+            expired.append(base)
+
+    def cells(field: str, order: list[str] | None, issued: dict[str, int] | None):
+        keys = sorted({r[field] for r in recs} | {r[field] for r in expired} | set(issued or {}))
+        if order:
+            keys = [k for k in order if k in keys] + [k for k in keys if k not in order]
+        return [
+            _ledger_cell(
+                k,
+                [r for r in recs if r[field] == k],
+                None if issued is None else issued.get(k, 0),
+                sum(1 for e in expired if e[field] == k),
+            )
+            for k in keys
+        ]
+
+    def issued_by(col: str) -> dict[str, int]:
+        if not has:
+            return {}
+        return {str(k): int(v) for k, v in counts.groupby(col)["n_logged"].sum().items()}
+
+    return EtaLedgerResponse(
+        available=True,
+        as_of=now,
+        started_at=_ts(started) if has else None,
+        n_issued=n_issued,
+        n_pending=max(0, n_issued - n_scored),
+        n_arrived=max(0, n_scored - n_expired_all),
+        n_expired=n_expired_all,
+        nominal_coverage=_NOMINAL_COVERAGE,
+        min_n=_LEDGER_MIN_N,
+        overall=_ledger_cell("all", recs, n_issued, n_expired_all) if n_issued else None,
+        by_lead=cells("lead", _LEAD_ORDER, issued_by("horizon")),
+        by_target_type=cells("ttype", None, None),
+        by_model=cells("model", None, issued_by("model")),
+    )
+
+
+@router.get("/api/analytics/eta-ledger", response_model=EtaLedgerResponse, tags=["analytics"])
+def analytics_eta_ledger():
+    """Live accuracy of every ETA the hub has issued, from the forecast ledger.
+
+    The ledger (PG `market_data.forecast_ledger`, read through the market-data loader)
+    logs each ETA before it can have arrived and scores it once the vessel gets there, so
+    this is out-of-sample by construction and cannot be backfilled. Median error, bias
+    and interval coverage are published per slice only from `min_n` arrivals on; a slice
+    below that shows its counts and nothing else. An unreadable ledger returns
+    `available: false`, never an error. Cached for ten minutes: the ledger moves hourly.
+    """
+    global _ledger_cache
+    now = time.monotonic()
+    if _ledger_cache is not None and now - _ledger_cache[0] < _LEDGER_TTL_S:
+        return _ledger_cache[1]
+    try:
+        ledger = _ledger()
+        counts = ledger.ledger_counts(_LEDGER_PROJECT)
+        scored = ledger.load_scored(_LEDGER_PROJECT) if not counts.empty else pd.DataFrame()
+        out = summarise_ledger(counts, scored)
+    except Exception:
+        log.warning("eta-ledger: ledger unreadable", exc_info=True)
+        return EtaLedgerResponse(
+            available=False,
+            as_of=datetime.now(UTC).replace(tzinfo=None, microsecond=0).isoformat(),
+            started_at=None,
+            n_issued=0,
+            n_pending=0,
+            n_arrived=0,
+            n_expired=0,
+            nominal_coverage=_NOMINAL_COVERAGE,
+            min_n=_LEDGER_MIN_N,
+            overall=None,
+            by_lead=[],
+            by_target_type=[],
+            by_model=[],
+        )
+    _ledger_cache = (now, out)
+    return out
+
+
+# -- the out-of-time result --------------------------------------------------
+
+_STATIC_OOT = Path(__file__).resolve().parents[1] / "static" / "eta_oot.json"
+
+
+@router.get("/api/analytics/eta-oot", response_model=EtaOotResponse, tags=["analytics"])
+def analytics_eta_oot():
+    """The dated out-of-time validation of the ETA model (`analytics.eta_oot`).
+
+    A research result, not a live score: the weekly-retrain pipeline trained on arrivals
+    before a cutoff and scored once on arrivals after it, with the 2026-08/09 AIS outage
+    excluded and counted. Served from the committed `app/static/eta_oot.json`; the file
+    carries its own run date, cutoff and spans. Absent file gives `available: false`.
+    """
+    try:
+        raw = json.loads(_STATIC_OOT.read_text())
+    except (OSError, ValueError):
+        return EtaOotResponse(
+            available=False,
+            label="No out-of-time result has been generated yet.",
+            run_date=None,
+            run_ts=None,
+            cutoff=None,
+            pipeline="analytics.eta_oot",
+            train=None,
+            test=None,
+            outage=None,
+            canal_staging_h={},
+            champion_map={},
+            demoted={},
+            publish_floor=None,
+            bootstrap=None,
+            models=[],
+            rows=[],
+            comparisons=[],
+            in_sample=None,
+            notes=[],
+        )
+    raw.pop("kind", None)
+    raw.pop("peak_rss_mb", None)
+    raw.pop("wall_s", None)
+    return EtaOotResponse(available=True, **raw)

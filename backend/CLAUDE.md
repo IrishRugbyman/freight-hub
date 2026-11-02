@@ -8,7 +8,7 @@ cautions, cycle board rules) has already been read; this file covers only what i
 
 ```
 app/          FastAPI service. main.py builds the app (middleware + router registration only);
-              routers/ holds the 83 GET endpoints, one module per page or analytics area;
+              routers/ holds the 86 GET endpoints, one module per page or analytics area;
               schemas.py (~1.7k lines of pydantic response models); shared helpers in
               common.py / live.py / ports.py; per-domain modules (cycle, fleet, feed, equasis,
               myshiptracking) + runner_*.py bridges into research/ projects.
@@ -233,6 +233,18 @@ once per mmsi/target/approach/lead bucket) and scores it on arrival (stage 7g). 
 PG outage cannot fail the batch. Rows are immutable once scored: fix a scorer bug by changing the
 scorer, not by editing rows. Tests must never reach the live ledger: `conftest._no_live_ledger`
 patches `eta_ledger._loader`.
+
+**Out-of-time validation.** `analytics/eta_oot.py` (`ANALYTICS_DB=... python -m analytics.eta_oot
+[--cutoff DATE] [--dry-run]`, run it with `MemoryMax=4G`, ~50 min) trains the weekly-retrain pipeline
+(`eta_ml.train_and_evaluate(None, persist=False, samples=<pre-cutoff slice>)`, so nothing is saved
+and `analytics/models/` is untouched) on arrivals before a cutoff and scores arrivals after it once:
+naive, naive+route, physics (interval fitted pre-cutoff), `ml_routed` (the scoreboard's `ml` row) and
+`served` (ML only in promoted cells). The AIS outage is detected as the largest observation gap and every
+sample whose `[obs - 6 h, arrival + 24 h]` window touches it is dropped and counted; the canal staging
+prior is re-measured from pre-cutoff transits. Result: `app/static/eta_oot.json` (committed, dated),
+served by `GET /api/analytics/eta-oot`. Buckets under 1000 samples or 200 voyages are published as
+withheld. The hourly scoreboard is not out of time (random half of the voyages for the baselines,
+newest quarter for `ml`); do not quote it as such.
 
 The destination predictor mirrors this: `destination_labels` (transition graph) ->
 `destination_features` (candidates) -> `destination_predict` (heuristic + LightGBM reranker) ->

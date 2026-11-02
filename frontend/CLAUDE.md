@@ -125,7 +125,10 @@ initial chunk.
   helpers (`fmt`, `ChartSkeleton`, `EmptyState`, `TOOLTIP_STYLE`, `REGION_LABELS`,
   `useGoToTracker`) in `-analyticsShared.tsx`. Card-local helpers stay co-located. A tab file
   that outgrows ~700 lines becomes a composer over per-area modules, as `-PortsCargoCards.tsx`
-  does over `-PortsCards` / `-CargoCards` / `-EuropeanSupplyCards` / `-EtaCards`.
+  does over `-PortsCards` / `-CargoCards` / `-EuropeanSupplyCards`.
+- ETA has one home, `/eta` (`routes/eta.tsx` composing `routes/eta/-LiveEtas`, `-LedgerScore`, `-OutOfTime`,
+  `-InSampleCards`); `/analytics` only links to it. Presentation logic is `lib/etaPage.ts` (tested). The
+  out-of-time and ledger sections never show a number the backend withheld (`published: false`).
 - Every panel handles three states: loading (`Skeleton` / `ChartSkeleton`), empty
   (`EmptyState` with a reason), and data. The backend returns empty-but-valid bodies routinely,
   so the empty state is a normal path, not an error path.

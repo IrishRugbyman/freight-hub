@@ -475,6 +475,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/eta-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Eta Ledger
+         * @description Live accuracy of every ETA the hub has issued, from the forecast ledger.
+         *
+         *     The ledger (PG `market_data.forecast_ledger`, read through the market-data loader)
+         *     logs each ETA before it can have arrived and scores it once the vessel gets there, so
+         *     this is out-of-sample by construction and cannot be backfilled. Median error, bias
+         *     and interval coverage are published per slice only from `min_n` arrivals on; a slice
+         *     below that shows its counts and nothing else. An unreadable ledger returns
+         *     `available: false`, never an error. Cached for ten minutes: the ledger moves hourly.
+         */
+        get: operations["analytics_eta_ledger_api_analytics_eta_ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/eta-live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Eta Live
+         * @description The ETAs being served right now, soonest first, with the model that serves each.
+         *
+         *     Reads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for
+         *     the vessel name. `method` is the champion for the row's (target type, lead) cell: 'ml'
+         *     where the learned model has earned the cell, 'physics' elsewhere, 'naive' only as a
+         *     degraded fallback. Remaining hours are recomputed against the clock, so a prediction a
+         *     few hours old still reads correctly. `limit` caps the rows (max 1000); `total` and
+         *     `by_method` count every match.
+         */
+        get: operations["analytics_eta_live_api_analytics_eta_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/eta-oot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Eta Oot
+         * @description The dated out-of-time validation of the ETA model (`analytics.eta_oot`).
+         *
+         *     A research result, not a live score: the weekly-retrain pipeline trained on arrivals
+         *     before a cutoff and scored once on arrivals after it, with the 2026-08/09 AIS outage
+         *     excluded and counted. Served from the committed `app/static/eta_oot.json`; the file
+         *     carries its own run date, cutoff and spans. Absent file gives `available: false`.
+         */
+        get: operations["analytics_eta_oot_api_analytics_eta_oot_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/analytics/eta-trend": {
         parameters: {
             query?: never;
@@ -2924,6 +3003,316 @@ export interface components {
             run_ts: string;
             /** Severity */
             severity: string;
+        };
+        /**
+         * EtaLedgerCell
+         * @description Live-scored accuracy of the ledger for one slice (lead bucket, target type or model).
+         */
+        EtaLedgerCell: {
+            /** Bias H */
+            bias_h: number | null;
+            /** Interval Coverage */
+            interval_coverage: number | null;
+            /** Key */
+            key: string;
+            /** Med Abs Err H */
+            med_abs_err_h: number | null;
+            /** N Arrived */
+            n_arrived: number;
+            /** N Expired */
+            n_expired: number;
+            /** N Issued */
+            n_issued: number | null;
+            /** Naive Med Abs Err H */
+            naive_med_abs_err_h: number | null;
+            /** Published */
+            published: boolean;
+        };
+        /**
+         * EtaLedgerResponse
+         * @description The forecast ledger's live score: out-of-sample by construction, no backfill.
+         */
+        EtaLedgerResponse: {
+            /** As Of */
+            as_of: string;
+            /** Available */
+            available: boolean;
+            /** By Lead */
+            by_lead: components["schemas"]["EtaLedgerCell"][];
+            /** By Model */
+            by_model: components["schemas"]["EtaLedgerCell"][];
+            /** By Target Type */
+            by_target_type: components["schemas"]["EtaLedgerCell"][];
+            /** Min N */
+            min_n: number;
+            /** N Arrived */
+            n_arrived: number;
+            /** N Expired */
+            n_expired: number;
+            /** N Issued */
+            n_issued: number;
+            /** N Pending */
+            n_pending: number;
+            /** Nominal Coverage */
+            nominal_coverage: number;
+            overall: components["schemas"]["EtaLedgerCell"] | null;
+            /** Started At */
+            started_at: string | null;
+        };
+        /**
+         * EtaLiveResponse
+         * @description The currently served ETAs, soonest first.
+         */
+        EtaLiveResponse: {
+            /** As Of */
+            as_of: string;
+            /** By Method */
+            by_method: {
+                [key: string]: number;
+            };
+            /** Horizon H */
+            horizon_h: number;
+            /** Rows */
+            rows: components["schemas"]["EtaLiveRow"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * EtaLiveRow
+         * @description One live ETA from `eta_predictions`: a vessel, a target, the served P50 and its band.
+         */
+        EtaLiveRow: {
+            /** Eta Arrival Ts */
+            eta_arrival_ts: string | null;
+            /** Eta Naive H */
+            eta_naive_h: number | null;
+            /** Issued At */
+            issued_at: string;
+            /** Lead Bucket */
+            lead_bucket: string;
+            /** Method */
+            method: string;
+            /** Mmsi */
+            mmsi: number;
+            /** Name */
+            name: string | null;
+            /** Remaining P10 H */
+            remaining_p10_h: number | null;
+            /** Remaining P50 H */
+            remaining_p50_h: number;
+            /** Remaining P90 H */
+            remaining_p90_h: number | null;
+            /** Segment */
+            segment: string | null;
+            /** Target Id */
+            target_id: string;
+            /** Target Name */
+            target_name: string;
+            /** Target Type */
+            target_type: string;
+        };
+        /** EtaOotBootstrap */
+        EtaOotBootstrap: {
+            /** Level */
+            level: number;
+            /** Resamples */
+            resamples: number;
+            /** Unit */
+            unit: string;
+        };
+        /**
+         * EtaOotComparison
+         * @description Paired difference in median |err|, `model` minus `baseline` (negative = model better).
+         */
+        EtaOotComparison: {
+            /** Baseline */
+            baseline: string;
+            /** Ci Hi */
+            ci_hi: number | null;
+            /** Ci Lo */
+            ci_lo: number | null;
+            /** Delta Med Abs Err H */
+            delta_med_abs_err_h: number | null;
+            /** Lead Bucket */
+            lead_bucket: string;
+            /** Model */
+            model: string;
+            /** N */
+            n: number;
+            /** N Voyages */
+            n_voyages: number;
+            /** Target Type */
+            target_type: string;
+        };
+        /** EtaOotInSample */
+        EtaOotInSample: {
+            /** Rows */
+            rows: components["schemas"]["EtaOotInSampleRow"][];
+            /** Run Ts */
+            run_ts: string | null;
+        };
+        /** EtaOotInSampleRow */
+        EtaOotInSampleRow: {
+            /** Bias H */
+            bias_h: number | null;
+            /** Interval Coverage */
+            interval_coverage: number | null;
+            /** Lead Bucket */
+            lead_bucket: string;
+            /** Med Abs Err H */
+            med_abs_err_h: number | null;
+            /** Model */
+            model: string;
+            /** N */
+            n: number;
+        };
+        /** EtaOotOutage */
+        EtaOotOutage: {
+            /** Detected From */
+            detected_from: string;
+            /** End */
+            end: string;
+            /** Excluded After Outage */
+            excluded_after_outage: number;
+            /** Excluded Before Outage */
+            excluded_before_outage: number;
+            /** Excluded Samples */
+            excluded_samples: number;
+            /** Excluded Voyages */
+            excluded_voyages: number;
+            /** Lookahead H */
+            lookahead_h: number;
+            /** Lookback H */
+            lookback_h: number;
+            /** Samples Before Exclusion */
+            samples_before_exclusion: number;
+            /** Start */
+            start: string;
+            /** Test After Outage */
+            test_after_outage: boolean;
+        };
+        /** EtaOotPublishFloor */
+        EtaOotPublishFloor: {
+            /** Min Samples */
+            min_samples: number;
+            /** Min Voyages */
+            min_voyages: number;
+        };
+        /**
+         * EtaOotResponse
+         * @description The dated out-of-time validation (`analytics.eta_oot`), served from a committed JSON.
+         */
+        EtaOotResponse: {
+            /** Available */
+            available: boolean;
+            bootstrap: components["schemas"]["EtaOotBootstrap"] | null;
+            /** Canal Staging H */
+            canal_staging_h: {
+                [key: string]: number;
+            };
+            /** Champion Map */
+            champion_map: {
+                [key: string]: string;
+            };
+            /** Comparisons */
+            comparisons: components["schemas"]["EtaOotComparison"][];
+            /** Cutoff */
+            cutoff: string | null;
+            /** Demoted */
+            demoted: {
+                [key: string]: number;
+            };
+            in_sample: components["schemas"]["EtaOotInSample"] | null;
+            /** Label */
+            label: string;
+            /** Models */
+            models: string[];
+            /** Notes */
+            notes: string[];
+            outage: components["schemas"]["EtaOotOutage"] | null;
+            /** Pipeline */
+            pipeline: string;
+            publish_floor: components["schemas"]["EtaOotPublishFloor"] | null;
+            /** Rows */
+            rows: components["schemas"]["EtaOotRow"][];
+            /** Run Date */
+            run_date: string | null;
+            /** Run Ts */
+            run_ts: string | null;
+            test: components["schemas"]["EtaOotTest"] | null;
+            train: components["schemas"]["EtaOotTrain"] | null;
+        };
+        /** EtaOotRow */
+        EtaOotRow: {
+            /** Bias H */
+            bias_h: number | null;
+            /** Interval Coverage */
+            interval_coverage: number | null;
+            /** Lead Basis */
+            lead_basis: string;
+            /** Lead Bucket */
+            lead_bucket: string;
+            /** Med Abs Err H */
+            med_abs_err_h: number | null;
+            /** Med Ci Hi */
+            med_ci_hi: number | null;
+            /** Med Ci Lo */
+            med_ci_lo: number | null;
+            /** Model */
+            model: string;
+            /** N */
+            n: number;
+            /** N Voyages */
+            n_voyages: number;
+            /** P90 Abs Err H */
+            p90_abs_err_h: number | null;
+            /** Published */
+            published: boolean;
+            /** Target Type */
+            target_type: string;
+        };
+        /** EtaOotSpan */
+        EtaOotSpan: {
+            /** First Arrival */
+            first_arrival: string | null;
+            /** Last Arrival */
+            last_arrival: string | null;
+            /** N Samples */
+            n_samples: number;
+            /** N Voyages */
+            n_voyages: number;
+        };
+        /** EtaOotTest */
+        EtaOotTest: {
+            /** First Arrival */
+            first_arrival: string | null;
+            /** Last Arrival */
+            last_arrival: string | null;
+            /** N Dropped */
+            n_dropped: number;
+            /** N Samples */
+            n_samples: number;
+            /** N Scored */
+            n_scored: number;
+            /** N Voyages */
+            n_voyages: number;
+        };
+        /** EtaOotTrain */
+        EtaOotTrain: {
+            /** First Arrival */
+            first_arrival: string | null;
+            /** History First Arrival */
+            history_first_arrival: string | null;
+            /** Last Arrival */
+            last_arrival: string | null;
+            /** Model Fit */
+            model_fit: {
+                [key: string]: components["schemas"]["EtaOotSpan"];
+            };
+            /** N Samples */
+            n_samples: number;
+            /** N Voyages */
+            n_voyages: number;
         };
         /**
          * EtaPrediction
@@ -5514,6 +5903,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EtaByTargetResponse"];
+                };
+            };
+        };
+    };
+    analytics_eta_ledger_api_analytics_eta_ledger_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtaLedgerResponse"];
+                };
+            };
+        };
+    };
+    analytics_eta_live_api_analytics_eta_live_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                horizon_h?: number;
+                target_type?: string;
+                method?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtaLiveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analytics_eta_oot_api_analytics_eta_oot_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtaOotResponse"];
                 };
             };
         };
