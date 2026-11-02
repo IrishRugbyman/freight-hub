@@ -93,7 +93,7 @@ def analytics_high_risk_positions(min_risk: int = 60):
 
     merged = live_df.merge(reg_df, on="imo", how="inner")
     rows = []
-    for _, r in merged.iterrows():
+    for r in merged.to_dict("records"):
         rows.append(
             HighRiskPosition(
                 mmsi=int(r["mmsi"]),
@@ -158,7 +158,7 @@ def analytics_sts_risk(days: int = 30, min_risk: int = 0):
             f"SELECT mmsi, name, imo FROM live_positions WHERE mmsi IN ({placeholders})",
             mmsi_list,
         )
-        for _, r in lp_df.iterrows():
+        for r in lp_df.to_dict("records"):
             mmsi_info[int(r["mmsi"])] = {"name": r.get("name"), "imo": r.get("imo")}
         # Fill gaps from vessels table
         missing = [m for m in mmsi_list if m not in mmsi_info]
@@ -168,7 +168,7 @@ def analytics_sts_risk(days: int = 30, min_risk: int = 0):
                 f"SELECT mmsi, name, imo FROM vessels WHERE mmsi IN ({ph2})",
                 missing,
             )
-            for _, r in v_df.iterrows():
+            for r in v_df.to_dict("records"):
                 mmsi_info[int(r["mmsi"])] = {"name": r.get("name"), "imo": r.get("imo")}
 
     # IMO -> risk_score + ofac from registry
@@ -182,7 +182,7 @@ def analytics_sts_risk(days: int = 30, min_risk: int = 0):
             "FROM vessels WHERE imo = ANY(%s) AND fetch_ok = true",
             [imo_list],
         )
-        for _, r in reg_df.iterrows():
+        for r in reg_df.to_dict("records"):
             imo_risk[int(r["imo"])] = {
                 "risk_score": int(r["risk_score"]) if r["risk_score"] is not None else None,
                 "ofac": bool(r["ofac_sanctioned"]),
@@ -197,7 +197,7 @@ def analytics_sts_risk(days: int = 30, min_risk: int = 0):
 
     rows = []
     enriched = 0
-    for _, ev in events_df.iterrows():
+    for ev in events_df.to_dict("records"):
         det = {}
         if ev.get("details"):
             with contextlib.suppress(Exception):
@@ -301,8 +301,8 @@ def analytics_sts_offenders(days: int = 30, limit: int = 50):
     )
     lp_map: dict[int, dict] = {}
     if not lp_df.empty:
-        for _, row in lp_df.iterrows():
-            lp_map[int(row["mmsi"])] = row.to_dict()
+        for row in lp_df.to_dict("records"):
+            lp_map[int(row["mmsi"])] = row
 
     reg_df = db.pg_query(
         "SELECT imo, risk_score, ofac_sanctioned FROM vessels "
@@ -311,8 +311,8 @@ def analytics_sts_offenders(days: int = 30, limit: int = 50):
     )
     reg_map: dict[int, dict] = {}
     if not reg_df.empty:
-        for _, row in reg_df.iterrows():
-            reg_map[int(row["imo"])] = row.to_dict()
+        for row in reg_df.to_dict("records"):
+            reg_map[int(row["imo"])] = row
 
     rows: list[StsOffenderRow] = []
     for mmsi_int, total in all_mmsis.items():
@@ -398,13 +398,13 @@ def analytics_reroutes(
             f"SELECT mmsi, name, imo FROM live_positions WHERE mmsi IN ({ph})",
             all_mmsis,
         )
-        for _, r in lp_df.iterrows():
+        for r in lp_df.to_dict("records"):
             mmsi_info[int(r["mmsi"])] = {"name": r.get("name"), "imo": r.get("imo")}
         missing = [m for m in all_mmsis if m not in mmsi_info]
         if missing:
             ph2 = ",".join("?" * len(missing))
             v_df = db.query(f"SELECT mmsi, name, imo FROM vessels WHERE mmsi IN ({ph2})", missing)
-            for _, r in v_df.iterrows():
+            for r in v_df.to_dict("records"):
                 mmsi_info[int(r["mmsi"])] = {"name": r.get("name"), "imo": r.get("imo")}
 
     imo_risk: dict[int, dict] = {}
@@ -416,14 +416,14 @@ def analytics_reroutes(
             "FROM vessels WHERE imo = ANY(%s) AND fetch_ok = true",
             [known_imos],
         )
-        for _, r in reg_df.iterrows():
+        for r in reg_df.to_dict("records"):
             imo_risk[int(r["imo"])] = {
                 "risk_score": int(r["risk_score"]) if r["risk_score"] is not None else None,
                 "ofac": bool(r["ofac_sanctioned"]),
             }
 
     rows = []
-    for _, ev in events_df.iterrows():
+    for ev in events_df.to_dict("records"):
         det = {}
         if ev.get("details"):
             with contextlib.suppress(Exception):
@@ -553,13 +553,13 @@ def analytics_transit_risk(chokepoint: str = "hormuz", days: int = 30, min_risk:
         lp_df = db.query(
             f"SELECT mmsi, name, imo FROM live_positions WHERE mmsi IN ({ph})", all_mmsis
         )
-        for _, r in lp_df.iterrows():
+        for r in lp_df.to_dict("records"):
             mmsi_info[int(r["mmsi"])] = {"name": str_or_none(r.get("name")), "imo": r.get("imo")}
         missing = [m for m in all_mmsis if m not in mmsi_info]
         if missing:
             ph2 = ",".join("?" * len(missing))
             v_df = db.query(f"SELECT mmsi, name, imo FROM vessels WHERE mmsi IN ({ph2})", missing)
-            for _, r in v_df.iterrows():
+            for r in v_df.to_dict("records"):
                 mmsi_info[int(r["mmsi"])] = {
                     "name": str_or_none(r.get("name")),
                     "imo": r.get("imo"),
@@ -573,7 +573,7 @@ def analytics_transit_risk(chokepoint: str = "hormuz", days: int = 30, min_risk:
             "FROM vessels WHERE imo = ANY(%s) AND fetch_ok = true",
             [known_imos],
         )
-        for _, r in reg_df.iterrows():
+        for r in reg_df.to_dict("records"):
             imo_risk[int(r["imo"])] = {
                 "risk_score": int(r["risk_score"]) if r["risk_score"] is not None else None,
                 "ofac": bool(r["ofac_sanctioned"]),
@@ -581,7 +581,7 @@ def analytics_transit_risk(chokepoint: str = "hormuz", days: int = 30, min_risk:
 
     rows = []
     enriched = 0
-    for _, ev in df.iterrows():
+    for ev in df.to_dict("records"):
         mmsi_val = int(ev["mmsi"])
         info = mmsi_info.get(mmsi_val, {})
         imo_val = valid_imo(info.get("imo"))
@@ -678,7 +678,7 @@ def analytics_shadow_fleet(days: int = 7, limit: int = 50):
     gap_count_map: dict[int, int] = {}
     spoof_count_map: dict[int, int] = {}
     last_event_map: dict[int, str] = {}
-    for _, r in covert_df.iterrows():
+    for r in covert_df.to_dict("records"):
         m = int(r["mmsi"])
         if r["type"] == "gap":
             gap_count_map[m] = gap_count_map.get(m, 0) + 1
@@ -698,7 +698,7 @@ def analytics_shadow_fleet(days: int = 7, limit: int = 50):
         db=_adb,
     )
     event_kind_map: dict[int, tuple[str | None, str | None]] = {}
-    for _, r in events_kind_df.iterrows():
+    for r in events_kind_df.to_dict("records"):
         event_kind_map[int(r["mmsi"])] = (
             str_or_none(r.get("kind")),
             str_or_none(r.get("segment")),
@@ -710,7 +710,7 @@ def analytics_shadow_fleet(days: int = 7, limit: int = 50):
         all_mmsis,
     )
     mmsi_info: dict[int, dict] = {}
-    for _, r in lp_df.iterrows():
+    for r in lp_df.to_dict("records"):
         mmsi_info[int(r["mmsi"])] = {"name": str_or_none(r.get("name")), "imo": r.get("imo")}
 
     # IMO -> risk from registry
@@ -722,7 +722,7 @@ def analytics_shadow_fleet(days: int = 7, limit: int = 50):
             "FROM vessels WHERE imo = ANY(%s) AND fetch_ok = true",
             [known_imos],
         )
-        for _, r in reg_df.iterrows():
+        for r in reg_df.to_dict("records"):
             imo_risk[int(r["imo"])] = {
                 "risk_score": int(r["risk_score"]) if r["risk_score"] is not None else None,
                 "ofac": bool(r["ofac"]),
@@ -735,7 +735,7 @@ def analytics_shadow_fleet(days: int = 7, limit: int = 50):
     mmsi_kind: dict[int, str | None] = {}
     mmsi_segment: dict[int, str | None] = {}
     if not live_df.empty:
-        for _, _row in live_df[live_df["mmsi"].isin(all_mmsis)].iterrows():
+        for _row in live_df[live_df["mmsi"].isin(all_mmsis)].to_dict("records"):
             _m = int(_row["mmsi"])
             mmsi_region[_m] = str_or_none(_row.get("region"))
             mmsi_kind[_m] = str_or_none(_row.get("kind"))
@@ -811,7 +811,7 @@ def analytics_risk_events(min_risk: int = 25, days: int = 2, limit: int = 50):
         )
 
     imo_risk: dict[int, dict] = {}
-    for _, r in reg_df.iterrows():
+    for r in reg_df.to_dict("records"):
         imo_risk[int(r["imo"])] = {"risk_score": int(r["risk_score"]), "ofac": bool(r["ofac"])}
 
     known_imos = [int(i) for i in imo_risk]
@@ -824,7 +824,7 @@ def analytics_risk_events(min_risk: int = 25, days: int = 2, limit: int = 50):
     )
     mmsi_imo: dict[int, int] = {}
     mmsi_name: dict[int, str | None] = {}
-    for _, r in lp_df.iterrows():
+    for r in lp_df.to_dict("records"):
         imo_val = valid_imo(r.get("imo"))
         if imo_val:
             m = int(r["mmsi"])
@@ -865,7 +865,7 @@ def analytics_risk_events(min_risk: int = 25, days: int = 2, limit: int = 50):
 
     # Gather all MMSIs from events to look up names for non-high-risk counterparties
     extra_mmsis = []
-    for _, r in events_df.iterrows():
+    for r in events_df.to_dict("records"):
         m2 = r.get("mmsi2")
         if m2 is not None and not pd.isna(m2) and int(m2) not in mmsi_name:
             extra_mmsis.append(int(m2))
@@ -875,7 +875,7 @@ def analytics_risk_events(min_risk: int = 25, days: int = 2, limit: int = 50):
             f"SELECT mmsi, imo, name FROM live_positions WHERE mmsi IN ({ph_ex})",
             extra_mmsis,
         )
-        for _, r in ex_df.iterrows():
+        for r in ex_df.to_dict("records"):
             m_val = int(r["mmsi"])
             mmsi_name.setdefault(m_val, str_or_none(r.get("name")))
             if m_val not in mmsi_imo:
@@ -884,7 +884,7 @@ def analytics_risk_events(min_risk: int = 25, days: int = 2, limit: int = 50):
                     mmsi_imo[m_val] = imo_val
 
     risk_rows: list[RiskEventItem] = []
-    for _, ev in events_df.iterrows():
+    for ev in events_df.to_dict("records"):
         mmsi_val = int(ev["mmsi"])
         mmsi2_val: int | None = None
         if ev.get("mmsi2") is not None and not pd.isna(ev.get("mmsi2")):
@@ -1131,7 +1131,7 @@ def analytics_anomaly_watchlist(
         sts: dict[int, int] = {}
         rr: dict[int, int] = {}
         if not df.empty:
-            for _, r in df.iterrows():
+            for r in df.to_dict("records"):
                 m = int(r["mmsi"])
                 t = str(r["type"])
                 c = int(r["cnt"])
@@ -1140,7 +1140,7 @@ def analytics_anomaly_watchlist(
                 elif t == "reroute":
                     rr[m] = rr.get(m, 0) + c
         if not mmsi2_df.empty:
-            for _, r in mmsi2_df.iterrows():
+            for r in mmsi2_df.to_dict("records"):
                 m = int(r["mmsi"])
                 c = int(r["cnt"])
                 sts[m] = sts.get(m, 0) + c
@@ -1166,12 +1166,14 @@ def analytics_anomaly_watchlist(
     vs_df = db.query("SELECT mmsi, laden FROM vessel_state", db=adb)
     laden_map: dict[int, str] = {}
     if not vs_df.empty:
-        for _, r in vs_df.iterrows():
+        for r in vs_df.to_dict("records"):
             laden_map[int(r["mmsi"])] = str(r["laden"]) if r.get("laden") else "unknown"
 
     # Step 4: registry risk for all live IMOs
     live_imos = [
-        valid_imo(r.get("imo")) for _, r in lp_df.iterrows() if valid_imo(r.get("imo")) is not None
+        valid_imo(r.get("imo"))
+        for r in lp_df.to_dict("records")
+        if valid_imo(r.get("imo")) is not None
     ]
     reg_map: dict[int, dict] = {}
     if live_imos:
@@ -1181,7 +1183,7 @@ def analytics_anomaly_watchlist(
             [live_imos],
         )
         if not reg_df.empty:
-            for _, r in reg_df.iterrows():
+            for r in reg_df.to_dict("records"):
                 imo_v = valid_imo(r.get("imo"))
                 if imo_v:
                     reg_map[imo_v] = {
@@ -1196,7 +1198,7 @@ def analytics_anomaly_watchlist(
 
     # Step 5: score and filter
     rows_out: list[AnomalyWatchlistItem] = []
-    for _, row in lp_df.iterrows():
+    for row in lp_df.to_dict("records"):
         mmsi = int(row["mmsi"])
         imo = valid_imo(row.get("imo"))
         reg = reg_map.get(imo) if imo else None
@@ -1325,7 +1327,7 @@ def analytics_vessel_risk_scores(
     )
     sts_counts: dict[int, int] = {}
     if not sts_df.empty:
-        for _, r in sts_df.iterrows():
+        for r in sts_df.to_dict("records"):
             m = int(r["mmsi"])
             sts_counts[m] = sts_counts.get(m, 0) + int(r["cnt"])
 
@@ -1358,7 +1360,7 @@ def analytics_vessel_risk_scores(
 
     # mmsi -> live fields map
     lp_map: dict[int, dict] = {}
-    for _, r in lp_df.iterrows():
+    for r in lp_df.to_dict("records"):
         lp_map[int(r["mmsi"])] = {
             "imo": valid_imo(r.get("imo")),
             "name": str_or_none(r.get("name")),
@@ -1379,7 +1381,7 @@ def analytics_vessel_risk_scores(
             [live_imos],
         )
         if not reg_df.empty:
-            for _, r in reg_df.iterrows():
+            for r in reg_df.to_dict("records"):
                 imo_val = valid_imo(r.get("imo"))
                 if imo_val is not None:
                     reg_map[imo_val] = {
@@ -1541,10 +1543,10 @@ def analytics_destination_changes(hours: int = 72, kind: str = "", min_confidenc
     else:
         pos_df = pd.DataFrame(columns=["mmsi", "name", "lat", "lon"])
 
-    pos_map: dict[int, dict] = {int(r["mmsi"]): r.to_dict() for _, r in pos_df.iterrows()}
+    pos_map: dict[int, dict] = {int(r["mmsi"]): r for r in pos_df.to_dict("records")}
 
     rows = []
-    for _, r in df.iterrows():
+    for r in df.to_dict("records"):
         mmsi_int = int(r["mmsi"])
         pos = pos_map.get(mmsi_int)
         changed_ts = r["changed_ts"]
@@ -1599,7 +1601,7 @@ def analytics_owner_intelligence(min_vessels: int = 2, min_risk: int = 0, limit:
     )
     live_map: dict = {}
     if not live_df.empty:
-        for _, r in live_df.iterrows():
+        for r in live_df.to_dict("records"):
             imo_val = r.get("imo")
             if imo_val and not pd.isna(imo_val):
                 live_map[int(imo_val)] = {
@@ -1608,7 +1610,7 @@ def analytics_owner_intelligence(min_vessels: int = 2, min_risk: int = 0, limit:
                 }
 
     owners: dict[str, dict] = {}
-    for _, r in reg_df.iterrows():
+    for r in reg_df.to_dict("records"):
         owner = str(r["owner"]).strip()
         imo_val = r.get("imo")
         live_info = (live_map.get(int(imo_val)) or {}) if imo_val and not pd.isna(imo_val) else {}
@@ -1715,7 +1717,7 @@ def analytics_owner_fleet_status(
     )
     laden_map: dict[int, str] = {}
     if not state_df.empty:
-        for _, r in state_df.iterrows():
+        for r in state_df.to_dict("records"):
             laden_val = r.get("laden")
             if laden_val and not (isinstance(laden_val, float) and pd.isna(laden_val)):
                 laden_map[int(r["mmsi"])] = str(laden_val)
@@ -1733,7 +1735,7 @@ def analytics_owner_fleet_status(
     )
     imo_to_reg: dict[int, dict] = {}
     if not reg_df.empty:
-        for _, r in reg_df.iterrows():
+        for r in reg_df.to_dict("records"):
             imo_val = r.get("imo")
             if imo_val is not None and not (isinstance(imo_val, float) and pd.isna(imo_val)):
                 imo_to_reg[int(imo_val)] = {
@@ -1744,7 +1746,7 @@ def analytics_owner_fleet_status(
 
     # Aggregate by owner
     owners_agg: dict[str, dict] = {}
-    for _, r in live_df.iterrows():
+    for r in live_df.to_dict("records"):
         imo_val = r.get("imo")
         if imo_val is None or (isinstance(imo_val, float) and pd.isna(imo_val)):
             continue
@@ -1883,7 +1885,7 @@ def analytics_speed_anomalies(
     # Build intermediate dicts so we can enrich before constructing Pydantic objects
     # (Pydantic v2 models are immutable - cannot set attributes after construction)
     raw_rows: list[dict] = []
-    for _, r in fleet_df.iterrows():
+    for r in fleet_df.to_dict("records"):
         seg = str_or_none(r.get("segment"))
         if not seg or seg not in seg_stats:
             continue
@@ -1929,7 +1931,7 @@ def analytics_speed_anomalies(
         )
         risk_m: dict[int, int] = {}
         if not reg_df.empty:
-            for _, rr in reg_df.iterrows():
+            for rr in reg_df.to_dict("records"):
                 imo_v = rr.get("imo")
                 risk_v = rr.get("risk_score")
                 if imo_v and not pd.isna(imo_v) and risk_v and not pd.isna(risk_v):

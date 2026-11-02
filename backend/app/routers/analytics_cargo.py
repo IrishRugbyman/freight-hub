@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import numpy as np
 import pandas as pd
 from fastapi import APIRouter
 
 from .. import db
-from ..common import iso, str_or_none, valid_imo
+from ..common import iso, laden_by_mmsi, str_or_none, valid_imo
 from ..live import live_all
 from ..ports import canonical_destination
 from ..reroutes import real_reroute_counts
@@ -29,6 +30,61 @@ from ..schemas import (
 )
 
 router = APIRouter()
+
+
+def _group_mode(df: pd.DataFrame, keys: list[str], col: str) -> pd.Series:
+    """Most common non-null ``col`` per ``keys`` group; ties go to the smallest value.
+
+    Same answer as ``grp[col].mode().iloc[0]`` per group, without a Python loop.
+    """
+    counts = df.dropna(subset=[col]).groupby([*keys, col]).size().rename("n").reset_index()
+    best = counts.sort_values([*keys, "n", col], ascending=[True] * len(keys) + [False, True])
+    return best.drop_duplicates(keys).set_index(keys)[col]
+
+
+def _largest_draught_steps(snap_df: pd.DataFrame, min_change: float) -> pd.DataFrame:
+    """One row per vessel: its largest 6-hour-bucket draught step of at least ``min_change``.
+
+    Buckets with fewer than 2 fixes are dropped before stepping (static-data noise); the step
+    is between a bucket's median draught and the previous retained bucket's. kind / segment
+    are the vessel's most common values over the window; region is the most common one inside
+    the step's bucket, falling back to the whole window. Rows come back in MMSI order.
+    """
+    cols = ["mmsi", "kind", "segment", "region", "bucket", "prev_d", "d_median", "change",
+            "lat", "lon"]  # fmt: skip
+    df = snap_df.copy()
+    df["bucket"] = pd.to_datetime(df["snapshot_ts"]).dt.floor("6h")
+    agg = (
+        df.groupby(["mmsi", "bucket"])
+        .agg(
+            d_median=("draught", "median"),
+            lat=("lat", "median"),
+            lon=("lon", "median"),
+            fix_cnt=("draught", "count"),
+        )
+        .reset_index()
+    )
+    agg = agg[agg["fix_cnt"] >= 2].sort_values(["mmsi", "bucket"]).reset_index(drop=True)
+    agg["prev_d"] = agg.groupby("mmsi")["d_median"].shift(1)
+    agg["change"] = agg["d_median"] - agg["prev_d"]
+    agg = agg.dropna(subset=["change"])
+    if agg.empty:
+        return pd.DataFrame(columns=cols)
+    # idxmax returns the first maximum in bucket order, as the per-vessel loop did
+    best = agg.loc[agg["change"].abs().groupby(agg["mmsi"]).idxmax()]
+    best = best[best["change"].abs() >= min_change].sort_values("mmsi").reset_index(drop=True)
+    if best.empty:
+        return pd.DataFrame(columns=cols)
+
+    kind = _group_mode(df, ["mmsi"], "kind")
+    segment = _group_mode(df, ["mmsi"], "segment")
+    region_all = _group_mode(df, ["mmsi"], "region")
+    in_bucket = df.merge(best[["mmsi", "bucket"]], on=["mmsi", "bucket"])
+    region_bucket = _group_mode(in_bucket, ["mmsi"], "region")
+    best["kind"] = best["mmsi"].map(kind)
+    best["segment"] = best["mmsi"].map(segment)
+    best["region"] = best["mmsi"].map(region_bucket).fillna(best["mmsi"].map(region_all))
+    return best[cols]
 
 
 @router.get("/api/analytics/cargo-transitions", response_model=CargoTransitionsResponse)
@@ -79,78 +135,23 @@ def analytics_cargo_transitions(days: int = 7, min_change: float = 2.0, segment:
             as_of=iso(now) or "", days=days, min_change=min_change, rows=[]
         )
 
-    snap_df["snapshot_ts"] = pd.to_datetime(snap_df["snapshot_ts"])
-
-    # Floor timestamps to 6h buckets (dt.floor handles datetime64[us] and datetime64[ns])
-    snap_df["bucket"] = snap_df["snapshot_ts"].dt.floor("6h")
-
+    steps = _largest_draught_steps(snap_df, min_change)
     transitions: list[dict] = []
-    for mmsi_val, grp in snap_df.groupby("mmsi"):
-        bucket_agg = (
-            grp.groupby("bucket")
-            .agg(
-                d_median=("draught", "median"),
-                lat=("lat", "median"),
-                lon=("lon", "median"),
-                fix_cnt=("draught", "count"),
-            )
-            .reset_index()
-        )
-        bucket_agg = (
-            bucket_agg[bucket_agg["fix_cnt"] >= 2].sort_values("bucket").reset_index(drop=True)
-        )
-        if len(bucket_agg) < 2:
-            continue
-
-        bucket_agg["prev_d"] = bucket_agg["d_median"].shift(1)
-        bucket_agg["change"] = bucket_agg["d_median"] - bucket_agg["prev_d"]
-        bucket_agg = bucket_agg.dropna(subset=["change"])
-        if bucket_agg.empty:
-            continue
-
-        max_idx = bucket_agg["change"].abs().idxmax()
-        best = bucket_agg.loc[max_idx]
-        change_val = float(best["change"])
-        if abs(change_val) < min_change:
-            continue
-
-        # Bucket timestamp directly from pd.Timestamp floor
-        trans_ts = best["bucket"]
-        if hasattr(trans_ts, "to_pydatetime"):
-            trans_ts = trans_ts.to_pydatetime().replace(tzinfo=None)
-
-        # Most-common kind/segment/region for this vessel
-        kind_val = (
-            str_or_none(grp["kind"].mode().iloc[0]) if not grp["kind"].dropna().empty else None
-        )
-        seg_val = (
-            str_or_none(grp["segment"].mode().iloc[0])
-            if not grp["segment"].dropna().empty
-            else None
-        )
-        region_slice = grp[
-            (grp["snapshot_ts"] >= pd.Timestamp(trans_ts))
-            & (grp["snapshot_ts"] < pd.Timestamp(trans_ts) + pd.Timedelta(hours=6))
-        ]
-        region_val = str_or_none(
-            region_slice["region"].mode().iloc[0]
-            if not region_slice.empty and not region_slice["region"].dropna().empty
-            else (grp["region"].mode().iloc[0] if not grp["region"].dropna().empty else None)
-        )
-
+    for r in steps.itertuples(index=False):
+        change_val = float(r.change)
         transitions.append(
             {
-                "mmsi": int(mmsi_val),
-                "kind": kind_val,
-                "segment": seg_val,
-                "region": region_val,
+                "mmsi": int(r.mmsi),
+                "kind": str_or_none(r.kind),
+                "segment": str_or_none(r.segment),
+                "region": str_or_none(r.region),
                 "direction": "loading" if change_val > 0 else "discharging",
-                "draught_before": round(float(best["prev_d"]), 1),
-                "draught_after": round(float(best["d_median"]), 1),
+                "draught_before": round(float(r.prev_d), 1),
+                "draught_after": round(float(r.d_median), 1),
                 "change_m": round(abs(change_val), 1),
-                "transition_ts": iso(trans_ts) or "",
-                "lat": round(float(best["lat"]), 4),
-                "lon": round(float(best["lon"]), 4),
+                "transition_ts": iso(r.bucket.to_pydatetime().replace(tzinfo=None)) or "",
+                "lat": round(float(r.lat), 4),
+                "lon": round(float(r.lon), 4),
             }
         )
 
@@ -167,19 +168,19 @@ def analytics_cargo_transitions(days: int = 7, min_change: float = 2.0, segment:
 
     mmsi_name: dict[int, str | None] = {}
     lp_df = db.query(f"SELECT mmsi, name FROM live_positions WHERE mmsi IN ({ph2})", all_mmsis)
-    for _, r in lp_df.iterrows():
+    for r in lp_df.to_dict("records"):
         mmsi_name[int(r["mmsi"])] = str_or_none(r.get("name"))
     missing = [m for m in all_mmsis if m not in mmsi_name]
     if missing:
         ph3 = ",".join("?" * len(missing))
         v_df = db.query(f"SELECT mmsi, name FROM vessels WHERE mmsi IN ({ph3})", missing)
-        for _, r in v_df.iterrows():
+        for r in v_df.to_dict("records"):
             mmsi_name[int(r["mmsi"])] = str_or_none(r.get("name"))
 
     # MMSI -> IMO -> risk score
     mmsi_imo: dict[int, int | None] = {}
     lp2 = db.query(f"SELECT mmsi, imo FROM live_positions WHERE mmsi IN ({ph2})", all_mmsis)
-    for _, r in lp2.iterrows():
+    for r in lp2.to_dict("records"):
         mmsi_imo[int(r["mmsi"])] = valid_imo(r.get("imo"))
     for m in all_mmsis:
         if m not in mmsi_imo:
@@ -193,7 +194,7 @@ def analytics_cargo_transitions(days: int = 7, min_change: float = 2.0, segment:
             "FROM vessels WHERE imo = ANY(%s) AND fetch_ok = true",
             [known_imos],
         )
-        for _, r in reg_df.iterrows():
+        for r in reg_df.to_dict("records"):
             imo_risk[int(r["imo"])] = {
                 "risk_score": int(r["risk_score"]) if r["risk_score"] is not None else None,
                 "ofac": bool(r["ofac_sanctioned"]),
@@ -248,7 +249,7 @@ def analytics_laden(kind: str = "tanker"):
         return LadenResponse(kind=kind, segments=[])
 
     result: dict[str, dict[str, int]] = {}
-    for _, row in df.iterrows():
+    for row in df.to_dict("records"):
         seg = str(row["segment"])
         entry = result.setdefault(seg, {"laden": 0, "ballast": 0, "unknown": 0})
         entry["laden"] += int(row["laden_count"] or 0)
@@ -330,7 +331,7 @@ def analytics_destination_flows(
         )
 
     flow_agg: dict[tuple, int] = {}
-    for _, r in flow_df.iterrows():
+    for r in flow_df.to_dict("records"):
         canon = canonical_destination(str(r["destination"]))
         if canon is None:
             continue
@@ -527,13 +528,15 @@ def analytics_trade_lane_matrix(
     )
     sts_map: dict[int, int] = {}
     if not sts_df.empty:
-        for _, r in sts_df.iterrows():
+        for r in sts_df.to_dict("records"):
             m = int(r["mmsi"])
             sts_map[m] = sts_map.get(m, 0) + int(r["cnt"])
 
     # Registry risk
     live_imos = [
-        valid_imo(r.get("imo")) for _, r in lp_df.iterrows() if valid_imo(r.get("imo")) is not None
+        valid_imo(r.get("imo"))
+        for r in lp_df.to_dict("records")
+        if valid_imo(r.get("imo")) is not None
     ]
     reg_map: dict[int, dict] = {}  # imo -> {risk_score, ofac}
     if live_imos:
@@ -543,7 +546,7 @@ def analytics_trade_lane_matrix(
             [live_imos],
         )
         if not reg_df.empty:
-            for _, r in reg_df.iterrows():
+            for r in reg_df.to_dict("records"):
                 imo_v = valid_imo(r.get("imo"))
                 if imo_v:
                     reg_map[imo_v] = {
@@ -565,7 +568,7 @@ def analytics_trade_lane_matrix(
     origin_totals: dict[str, int] = defaultdict(int)
     dest_totals: dict[str, int] = defaultdict(int)
 
-    for _, row in lp_df.iterrows():
+    for row in lp_df.to_dict("records"):
         mmsi = int(row["mmsi"])
         origin = str(row["region"]) if row.get("region") else "Unknown"
         dest_region = _dest_to_region(str_or_none(row.get("destination")))
@@ -626,6 +629,25 @@ def analytics_trade_lane_matrix(
         dest_regions=dest_regions,
         cells=cells,
     )
+
+
+_ONE_SEC = np.timedelta64(1, "s")
+
+
+def _nearest_index(ts: np.ndarray, t) -> int:
+    """Index of the element of the sorted ``ts`` nearest to ``t``; ties go to the earliest.
+
+    Matches ``(series - t).abs().idxmin()`` on a ts-sorted frame.
+    """
+    t64 = np.datetime64(t, "ns")
+    i = int(np.searchsorted(ts, t64))
+    if i == 0:
+        return 0
+    if i == len(ts):
+        cand = i - 1
+    else:
+        cand = i - 1 if (t64 - ts[i - 1]) <= (ts[i] - t64) else i
+    return int(np.searchsorted(ts, ts[cand]))  # first of any run of equal timestamps
 
 
 @router.get("/api/analytics/cargo-state-changes", response_model=CargoStateChangesResponse)
@@ -701,7 +723,10 @@ def analytics_cargo_state_changes(
         "WHERE mmsi IN (" + ",".join("?" * len(mmsi_list)) + ")",
         mmsi_list,
     )
-    live_map: dict[int, dict] = {int(r["mmsi"]): r.to_dict() for _, r in live_df.iterrows()}
+    live_map: dict[int, dict] = {
+        int(r["mmsi"]): r
+        for r in live_df.to_dict("records")  # last row per MMSI wins
+    }
 
     # Registry risk scores
     imo_list = [
@@ -714,44 +739,49 @@ def analytics_cargo_state_changes(
             [imo_list],
         )
         if not reg_df.empty:
-            for _, r in reg_df.iterrows():
+            for r in reg_df.to_dict("records"):
                 imo_v = r.get("imo")
                 risk_v = r.get("risk_score")
                 if imo_v and not pd.isna(imo_v) and risk_v and not pd.isna(risk_v):
                     risk_map[int(imo_v)] = int(risk_v)
 
-    rows = []
-    for _, ep in eps_df.iterrows():
-        mmsi_int = int(ep["mmsi"])
-        start_ts = ep["start_ts"].replace(tzinfo=None)
-        end_ts = ep["end_ts"].replace(tzinfo=None)
+    # Per-vessel snapshot arrays, ts-sorted once: the nearest fix to an episode edge is then a
+    # binary search instead of a full-frame scan per episode (2000 episodes x 76k rows).
+    snaps_by_mmsi: dict[int, dict] = {}
+    for mmsi_key, g in snaps_df.sort_values(["mmsi", "snapshot_ts"], kind="stable").groupby(
+        "mmsi", sort=False
+    ):
+        snaps_by_mmsi[int(mmsi_key)] = {
+            "ts": g["snapshot_ts"].to_numpy(dtype="datetime64[ns]"),
+            "draught": g["draught"].to_numpy(dtype=float),
+            "lat": g["lat"].to_numpy(dtype=float),
+            "lon": g["lon"].to_numpy(dtype=float),
+        }
 
-        # Get snapshots for this vessel
-        v_snaps = snaps_df[snaps_df["mmsi"] == mmsi_int].sort_values("snapshot_ts")
-        if v_snaps.empty:
+    rows = []
+    for ep in eps_df.itertuples(index=False):
+        mmsi_int = int(ep.mmsi)
+        start_ts = ep.start_ts.replace(tzinfo=None)
+        end_ts = ep.end_ts.replace(tzinfo=None)
+
+        v_snaps = snaps_by_mmsi.get(mmsi_int)
+        if v_snaps is None:
             continue
 
         # Find nearest snapshot to start and end (within 2 hours)
-        start_ts_ns = pd.Timestamp(start_ts)
-        end_ts_ns = pd.Timestamp(end_ts)
-
-        start_idx = (v_snaps["snapshot_ts"] - start_ts_ns).abs().idxmin()
-        end_idx = (v_snaps["snapshot_ts"] - end_ts_ns).abs().idxmin()
-
-        start_snap = v_snaps.loc[start_idx]
-        end_snap = v_snaps.loc[end_idx]
-
-        start_dt_diff = abs(
-            (start_snap["snapshot_ts"].replace(tzinfo=None) - start_ts).total_seconds()
-        )
-        end_dt_diff = abs((end_snap["snapshot_ts"].replace(tzinfo=None) - end_ts).total_seconds())
+        start_i = _nearest_index(v_snaps["ts"], start_ts)
+        end_i = _nearest_index(v_snaps["ts"], end_ts)
+        start_dt_diff = abs((v_snaps["ts"][start_i] - np.datetime64(start_ts, "ns")) / _ONE_SEC)
+        end_dt_diff = abs((v_snaps["ts"][end_i] - np.datetime64(end_ts, "ns")) / _ONE_SEC)
 
         # Only use snapshots within 2 hours of episode start/end
         if start_dt_diff > 7200 or end_dt_diff > 7200:
             continue
 
-        d_entry = float(start_snap["draught"]) if not pd.isna(start_snap["draught"]) else None
-        d_exit = float(end_snap["draught"]) if not pd.isna(end_snap["draught"]) else None
+        d_entry = (
+            None if np.isnan(v_snaps["draught"][start_i]) else float(v_snaps["draught"][start_i])
+        )
+        d_exit = None if np.isnan(v_snaps["draught"][end_i]) else float(v_snaps["draught"][end_i])
 
         if d_entry is None or d_exit is None:
             continue
@@ -775,9 +805,9 @@ def analytics_cargo_state_changes(
                 mmsi=mmsi_int,
                 name=str_or_none(live.get("name")) if live else None,
                 imo=imo_val,
-                kind=str_or_none(ep.get("kind")),
-                segment=str_or_none(ep.get("segment")),
-                zone=str(ep["zone"]),
+                kind=str_or_none(ep.kind),
+                segment=str_or_none(ep.segment),
+                zone=str(ep.zone),
                 region=str_or_none(live.get("region")) if live else None,
                 start_ts=start_ts.isoformat(),
                 end_ts=end_ts.isoformat(),
@@ -786,8 +816,8 @@ def analytics_cargo_state_changes(
                 draught_exit=d_exit,
                 draught_change_m=change_m,
                 cargo_state=cargo_state,
-                lat=float(end_snap["lat"]) if not pd.isna(end_snap["lat"]) else None,
-                lon=float(end_snap["lon"]) if not pd.isna(end_snap["lon"]) else None,
+                lat=None if np.isnan(v_snaps["lat"][end_i]) else float(v_snaps["lat"][end_i]),
+                lon=None if np.isnan(v_snaps["lon"][end_i]) else float(v_snaps["lon"][end_i]),
                 registry_risk=risk_score,
             )
         )
@@ -913,6 +943,11 @@ _CC_TO_REGION: dict[str, str] = {
 }
 
 
+def _segment_or_small(raw) -> str:
+    """Segment label, with a missing (None / NaN / empty) segment counted as ``Small``."""
+    return str(raw) if raw and not (isinstance(raw, float) and pd.isna(raw)) else "Small"
+
+
 def _crude_import_region(destination: str | None) -> str:
     """Map an AIS destination string to a broad import region (crude-on-water card)."""
     if not destination:
@@ -947,17 +982,7 @@ def analytics_crude_on_water(crude_only: bool = True):
     now_dt = datetime.now(UTC).replace(tzinfo=None)
 
     # 1. Get laden state from analytics DB (vessel_state)
-    vs_df = db.query(
-        "SELECT mmsi, laden FROM vessel_state",
-        db=db.analytics_db_path(),
-    )
-    laden_map: dict[int, str] = {}
-    if not vs_df.empty:
-        for _, r in vs_df.iterrows():
-            m = r.get("mmsi")
-            laden_val = r.get("laden")
-            if m is not None and laden_val is not None:
-                laden_map[int(m)] = str(laden_val)
+    laden_map = laden_by_mmsi()
 
     # 2. Get live tankers (use cache to avoid DB lock contention)
     live_df = live_all()
@@ -975,23 +1000,19 @@ def analytics_crude_on_water(crude_only: bool = True):
             inbound_regions=[],
         )
 
-    # 3. Merge laden state onto live_positions
-    live_df = live_df.copy()
-    live_df["mmsi_int"] = live_df["mmsi"].apply(lambda x: int(x) if x is not None else None)
-    live_df["laden_state"] = live_df["mmsi_int"].apply(lambda m: laden_map.get(m, "unknown"))
+    # 3. Merge laden state onto live_positions (plain lists: the frame is ~1k rows and a
+    # per-row Series loop here cost more than the SQL by two orders of magnitude)
+    segs = [_segment_or_small(v) for v in live_df["segment"].tolist()]
+    states = [
+        laden_map.get(int(m), "unknown") if m is not None else "unknown"
+        for m in live_df["mmsi"].tolist()
+    ]
 
     # 4. Aggregate by segment
     segment_buckets: dict[str, dict] = {}
-    for _, r in live_df.iterrows():
-        raw_seg = r.get("segment")
-        seg = (
-            str(raw_seg)
-            if raw_seg and not (isinstance(raw_seg, float) and pd.isna(raw_seg))
-            else "Small"
-        )
+    for seg, state in zip(segs, states, strict=True):
         if seg not in segment_buckets:
             segment_buckets[seg] = {"laden": 0, "ballast": 0, "unknown": 0}
-        state = r.get("laden_state", "unknown")
         if state == "laden":
             segment_buckets[seg]["laden"] += 1
         elif state == "ballast":
@@ -1030,17 +1051,11 @@ def analytics_crude_on_water(crude_only: bool = True):
             )
 
     # 5. Destination region breakdown for laden vessels only
-    laden_df = live_df[live_df["laden_state"] == "laden"]
     region_buckets: dict[str, dict] = {}
-    for _, r in laden_df.iterrows():
-        dest = r.get("destination")
+    for dest, seg, state in zip(live_df["destination"].tolist(), segs, states, strict=True):
+        if state != "laden":
+            continue
         region = _crude_import_region(str(dest) if dest is not None else None)
-        raw_seg = r.get("segment")
-        seg = (
-            str(raw_seg)
-            if raw_seg and not (isinstance(raw_seg, float) and pd.isna(raw_seg))
-            else "Small"
-        )
         if region not in region_buckets:
             region_buckets[region] = {"count": 0, "mb": 0.0, "segments": {}}
         region_buckets[region]["count"] += 1
@@ -1062,8 +1077,8 @@ def analytics_crude_on_water(crude_only: bool = True):
         )
     inbound_rows.sort(key=lambda r: r.estimated_mb, reverse=True)
 
-    total_laden = int(live_df[live_df["laden_state"] == "laden"].shape[0])
-    total_ballast = int(live_df[live_df["laden_state"] == "ballast"].shape[0])
+    total_laden = states.count("laden")
+    total_ballast = states.count("ballast")
     total_mb = round(sum(row.estimated_mb for row in by_segment_rows), 2)
 
     return CrudeOnWaterResponse(

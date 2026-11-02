@@ -9,7 +9,14 @@ from fastapi import APIRouter
 
 from .. import db
 from .. import runner_eta as _runner_eta
-from ..common import fresh_cutoff, haversine_nm, iso, str_or_none, valid_imo
+from ..common import (
+    fresh_cutoff,
+    haversine_nm,
+    iso,
+    laden_by_mmsi,
+    str_or_none,
+    valid_imo,
+)
 from ..live import live_all
 from ..ports import (
     CURATED_PORTS,
@@ -88,7 +95,7 @@ def analytics_ports(kind: str | None = None, top_n: int = 20):
 
     agg: dict[str, dict[str, int]] = {}
     if not df.empty:
-        for _, r in df.iterrows():
+        for r in df.to_dict("records"):
             canon = canonical_destination(str(r["dest"]))
             if canon is None:
                 continue  # junk / "FOR ORDERS" / blank-after-normalise
@@ -167,7 +174,7 @@ def analytics_anchorage_dwell(zone: str = "singapore_west", limit: int = 50):
     meta: dict[int, dict] = {}
     if not span_df.empty:
         zsub = span_df[span_df["zone"] == zone]
-        for _, r in zsub.iterrows():
+        for r in zsub.to_dict("records"):
             meta[int(r["mmsi"])] = {
                 "kind": str_or_none(r.get("kind")),
                 "segment": str_or_none(r.get("segment")),
@@ -183,13 +190,13 @@ def analytics_anchorage_dwell(zone: str = "singapore_west", limit: int = 50):
     # Vessel names
     mmsi_name: dict[int, str | None] = {}
     lp_df = db.query(f"SELECT mmsi, name FROM live_positions WHERE mmsi IN ({ph})", all_mmsis)
-    for _, r in lp_df.iterrows():
+    for r in lp_df.to_dict("records"):
         mmsi_name[int(r["mmsi"])] = str_or_none(r.get("name"))
     missing = [m for m in all_mmsis if m not in mmsi_name]
     if missing:
         ph2 = ",".join("?" * len(missing))
         v_df = db.query(f"SELECT mmsi, name FROM vessels WHERE mmsi IN ({ph2})", missing)
-        for _, r in v_df.iterrows():
+        for r in v_df.to_dict("records"):
             mmsi_name[int(r["mmsi"])] = str_or_none(r.get("name"))
 
     # Laden state from vessel_state
@@ -199,13 +206,13 @@ def analytics_anchorage_dwell(zone: str = "singapore_west", limit: int = 50):
         all_mmsis,
         db=db.analytics_db_path(),
     )
-    for _, r in vs_df.iterrows():
+    for r in vs_df.to_dict("records"):
         mmsi_laden[int(r["mmsi"])] = str_or_none(r.get("laden"))
 
     # MMSI -> IMO from live_positions / vessels
     mmsi_imo: dict[int, int | None] = {}
     lp2 = db.query(f"SELECT mmsi, imo FROM live_positions WHERE mmsi IN ({ph})", all_mmsis)
-    for _, r in lp2.iterrows():
+    for r in lp2.to_dict("records"):
         mmsi_imo[int(r["mmsi"])] = valid_imo(r.get("imo"))
     for m in all_mmsis:
         if m not in mmsi_imo:
@@ -219,7 +226,7 @@ def analytics_anchorage_dwell(zone: str = "singapore_west", limit: int = 50):
             "FROM vessels WHERE imo = ANY(%s) AND fetch_ok = true",
             [known_imos],
         )
-        for _, r in reg_df.iterrows():
+        for r in reg_df.to_dict("records"):
             imo_risk[int(r["imo"])] = {
                 "risk_score": int(r["risk_score"]) if r["risk_score"] is not None else None,
                 "ofac": bool(r["ofac_sanctioned"]),
@@ -293,7 +300,7 @@ def analytics_anchorage_occupancy(hours: int = 72, zones_csv: str = ""):
     for zone in zone_filter:
         counts = np.zeros(n_hours, dtype=int)
         zone_df = df[df["zone"] == zone]
-        for _, row in zone_df.iterrows():
+        for row in zone_df.to_dict("records"):
             s_idx = hour_index.get(row["start_ts"], 0)
             e_idx = hour_index.get(row["end_ts"], n_hours - 1) + 1
             counts[s_idx:e_idx] += 1
@@ -391,12 +398,12 @@ def analytics_port_congestion(kind: str = "", days: int = 14):
         )
         if not region_df.empty:
             region_map = {
-                int(r["mmsi"]): str_or_none(r.get("region")) for _, r in region_df.iterrows()
+                int(r["mmsi"]): str_or_none(r.get("region")) for r in region_df.to_dict("records")
             }
 
     kind_map: dict[int, str | None] = {}
     if not span_df.empty:
-        for _, r in span_df.dropna(subset=["mmsi"]).iterrows():
+        for r in span_df.dropna(subset=["mmsi"]).to_dict("records"):
             kind_map.setdefault(int(r["mmsi"]), str_or_none(r.get("kind")))
 
     # Build current state: zone -> {vessels, avg_dwell, region, kind}
@@ -503,20 +510,13 @@ def analytics_port_arrivals(horizon_h: int = 48, kind: str = "tanker", ocean_onl
         return PortArrivalResponse(as_of=now_dt.isoformat(), total_inbound=0, ports=[])
 
     # Load laden status from vessel_state
-    state_df = db.query(
-        "SELECT mmsi, laden FROM vessel_state",
-        db=db.analytics_db_path(),
-    )
-    laden_map: dict[int, str | None] = {}
-    if not state_df.empty:
-        for _, r in state_df.iterrows():
-            laden_map[int(r["mmsi"])] = str_or_none(r.get("laden"))
+    laden_map: dict[int, str | None] = laden_by_mmsi()
 
     # Collect inbound vessels per port
     port_buckets: dict[str, list[dict]] = {p: [] for p in CURATED_PORTS}
     total_inbound = 0
 
-    for _, r in fleet_df.iterrows():
+    for r in fleet_df.to_dict("records"):
         port_name = match_port(str_or_none(r.get("destination")))
         if not port_name:
             continue
@@ -561,7 +561,7 @@ def analytics_port_arrivals(horizon_h: int = 48, kind: str = "tanker", ocean_onl
             [all_imos],
         )
         if not reg_df.empty:
-            for _, rr in reg_df.iterrows():
+            for rr in reg_df.to_dict("records"):
                 iv = valid_imo(rr.get("imo"))
                 rv = rr.get("risk_score")
                 if iv and rv is not None and not (isinstance(rv, float) and pd.isna(rv)):
@@ -789,18 +789,11 @@ def analytics_european_inbound(horizon_h: int = 48, laden_only: bool = False):
         )
 
     # Laden status from vessel_state
-    state_df = db.query(
-        "SELECT mmsi, laden FROM vessel_state",
-        db=db.analytics_db_path(),
-    )
-    laden_map: dict[int, str | None] = {}
-    if not state_df.empty:
-        for _, r in state_df.iterrows():
-            laden_map[int(r["mmsi"])] = str_or_none(r.get("laden"))
+    laden_map: dict[int, str | None] = laden_by_mmsi()
 
     # Match vessels to European terminals and compute ETAs
     candidates: list[dict] = []
-    for _, r in fleet_df.iterrows():
+    for r in fleet_df.to_dict("records"):
         port_name = match_eur_port(str_or_none(r.get("destination")))
         if not port_name:
             continue
@@ -873,7 +866,7 @@ def analytics_european_inbound(horizon_h: int = 48, laden_only: bool = False):
             [all_imos],
         )
         if not reg_df.empty:
-            for _, rr in reg_df.iterrows():
+            for rr in reg_df.to_dict("records"):
                 iv = valid_imo(rr.get("imo"))
                 rv = rr.get("risk_score")
                 if iv and rv is not None and not (isinstance(rv, float) and pd.isna(rv)):
@@ -1063,7 +1056,7 @@ async def get_lng_inbound(horizon_h: int = 72):
     )
     reg_by_imo: dict[int, dict] = {}
     if not reg_df.empty:
-        for _, row in reg_df.iterrows():
+        for row in reg_df.to_dict("records"):
             reg_by_imo[int(row["imo"])] = {"name": row.get("ship_name"), "owner": row.get("owner")}
 
     if not lng_imos:
@@ -1112,7 +1105,7 @@ async def get_lng_inbound(horizon_h: int = 72):
     laden_df = db.query("SELECT mmsi, laden FROM vessel_state", db=db.analytics_db_path())
     laden_m: dict[int, str] = {}
     if not laden_df.empty:
-        for _, r in laden_df.iterrows():
+        for r in laden_df.to_dict("records"):
             laden_m[int(r["mmsi"])] = r["laden"]
 
     # --- 4. Origin inference via transit_events ---
@@ -1146,7 +1139,7 @@ async def get_lng_inbound(horizon_h: int = 72):
                 origin_m[mmsi] = (rule["origin"], rule["via"])
 
     # Fill remaining from region heuristic
-    for _, row in live_df.iterrows():
+    for row in live_df.to_dict("records"):
         mmsi = int(row["mmsi"])
         if mmsi not in origin_m:
             region = str(row.get("region") or "")
@@ -1162,7 +1155,7 @@ async def get_lng_inbound(horizon_h: int = 72):
     by_terminal: dict[str, int] = {}
     eta_buckets: dict[str, int] = {"0-6h": 0, "6-12h": 0, "12-24h": 0, "24-48h": 0, "48-72h": 0}
 
-    for _, row in live_df.iterrows():
+    for row in live_df.to_dict("records"):
         mmsi = int(row["mmsi"])
         imo = int(row["imo"]) if row.get("imo") else 0
         lat = float(row["lat"])
@@ -1265,7 +1258,7 @@ async def get_lng_inbound(horizon_h: int = 72):
 
     # --- 6. US LNG loading terminal activity ---
     us_loading: list[LngLoadingVessel] = []
-    for _, row in live_df.iterrows():
+    for row in live_df.to_dict("records"):
         lat = float(row["lat"])
         lon = float(row["lon"])
         sog = float(row.get("sog") or 0)

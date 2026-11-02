@@ -162,7 +162,7 @@ def analytics_eta_accuracy(target_type: str = "all", lead_basis: str = "actual")
             p90_abs_err_h=_num(r["p90_abs_err_h"]),
             interval_coverage=_num(r["interval_coverage"]),
         )
-        for _, r in df.iterrows()
+        for r in df.to_dict("records")
     ]
     # Order rows by model then chronological lead bucket for a stable scoreboard.
     lead_rank = {b: i for i, b in enumerate(_ETA_LEAD_ORDER)}
@@ -197,7 +197,7 @@ def _eta_drift_alerts() -> list[EtaDriftAlert]:
     except Exception:
         return []
     out = []
-    for _, r in drift_df.iterrows():
+    for r in drift_df.to_dict("records"):
         rt = r["run_ts"]
         out.append(
             EtaDriftAlert(
@@ -305,7 +305,7 @@ def analytics_eta_by_target():
             "SELECT target_id, name, target_type, is_canal FROM eta_targets",
             db=db.analytics_db_path(),
         )
-        target_meta = {r["target_id"]: r for _, r in targets_df.iterrows()}
+        target_meta = {r["target_id"]: r for r in targets_df.to_dict("records")}
     except Exception:
         target_meta = {}
 
@@ -313,7 +313,7 @@ def analytics_eta_by_target():
     physics_rows = df[df["model"] == "physics_v1"]
 
     rows: list[EtaByTargetRow] = []
-    for _, r in physics_rows.iterrows():
+    for r in physics_rows.to_dict("records"):
         tid = str(r["target_id"])
         meta = target_meta.get(tid, {})
         naive_mae: float | None = None
@@ -404,7 +404,7 @@ def analytics_eta_upcoming(
             "SELECT target_id, name, target_type FROM eta_targets",
             db=db.analytics_db_path(),
         )
-        target_meta = {r["target_id"]: r for _, r in targets_df.iterrows()}
+        target_meta = {r["target_id"]: r for r in targets_df.to_dict("records")}
     except Exception:
         target_meta = {}
 
@@ -452,7 +452,7 @@ def analytics_eta_upcoming(
             db=db.db_path(),
         )
         live_meta: dict[int, dict] = {}
-        for _, r in live_df.iterrows():
+        for r in live_df.to_dict("records"):
             live_meta[int(r["mmsi"])] = {
                 "name": r.get("name"),
                 "kind": r.get("kind"),
@@ -466,7 +466,7 @@ def analytics_eta_upcoming(
         live_meta = {}
 
     rows: list[UpcomingVessel] = []
-    for _, r in pred_df.iterrows():
+    for r in pred_df.to_dict("records"):
         mmsi = int(r["mmsi"])
         tid = str(r["target_id"])
         meta = target_meta.get(tid, {})
@@ -612,7 +612,7 @@ def analytics_arrivals(days: int = 14, target_type: str = "all", top_n: int = 20
             top_segment=str_or_none(r["top_segment"]),
             last_arrival_ts=iso(r["last_arrival_ts"]),
         )
-        for _, r in df.iterrows()
+        for r in df.to_dict("records")
     ]
 
     # Window totals respect the same target_type filter but are NOT capped by top_n.

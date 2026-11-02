@@ -90,7 +90,7 @@ def analytics_transit_rate_timeline(hours: int = 72, chokepoints_csv: str = ""):
             count=int(r["count"]),
             laden_count=int(r["laden_count"]),
         )
-        for _, r in agg.iterrows()
+        for r in agg.to_dict("records")
     ]
     return TransitRateTimelineResponse(as_of=as_of, hours=h, chokepoints=active_cps, points=points)
 
@@ -165,7 +165,7 @@ def analytics_chokepoint_congestion(kind: str = "", days: int = 14):
 
     kind_map: dict[int, str | None] = {}
     if not span_df.empty:
-        for _, r in span_df.dropna(subset=["mmsi"]).iterrows():
+        for r in span_df.dropna(subset=["mmsi"]).to_dict("records"):
             kind_map.setdefault(int(r["mmsi"]), str_or_none(r.get("kind")))
 
     # Build current state: chokepoint -> {vessels, avg_dwell, kind}
@@ -278,7 +278,7 @@ def analytics_chokepoint_heatmap(
     cell_map: dict[tuple[str, str], dict[str, int]] = defaultdict(lambda: {"tanker": 0, "bulk": 0})
     cp_totals: dict[str, int] = defaultdict(int)
 
-    for _, r in df.iterrows():
+    for r in df.to_dict("records"):
         dt = str(r["dt"])
         cp = str(r["chokepoint"])
         k = str(r["kind"]) if r.get("kind") else "other"
@@ -352,7 +352,7 @@ def analytics_chokepoint_anomaly(window_hours: int = 6, baseline_hours: int = 48
 
     recent_map: dict[str, int] = {}
     if not recent_df.empty:
-        for _, r in recent_df.iterrows():
+        for r in recent_df.to_dict("records"):
             recent_map[str(r["chokepoint"])] = int(r["cnt"])
 
     # Build per-chokepoint baseline stats
@@ -471,7 +471,7 @@ def analytics_chokepoint_status():
 
     live_by_region: dict[str, dict] = {}
     if not live_df.empty:
-        for _, r in live_df.iterrows():
+        for r in live_df.to_dict("records"):
             region = r.get("region")
             if region not in _TRACKED_CHOKEPOINTS:
                 continue
@@ -500,7 +500,7 @@ def analytics_chokepoint_status():
 
     transit_stats: dict[str, dict] = {}
     if not transit_df.empty:
-        for _, r in transit_df.iterrows():
+        for r in transit_df.to_dict("records"):
             cp = r.get("chokepoint")
             if cp not in _TRACKED_CHOKEPOINTS:
                 continue

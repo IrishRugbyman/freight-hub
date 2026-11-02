@@ -286,7 +286,7 @@ def analytics_density(region: str = "singapore_malacca", days: int = 30):
             .reset_index()
         )
 
-        for _, r in agg.iterrows():
+        for r in agg.to_dict("records"):
             series.append(
                 DensityDay(
                     date=str(r["date"]),
@@ -337,7 +337,7 @@ def analytics_event_rate_timeline(hours: int = 72):
             sts_count=int(r["sts"]),
             total_count=int(r["reroute"]) + int(r["sts"]),
         )
-        for _, r in pivot.iterrows()
+        for r in pivot.to_dict("records")
     ]
     return EventRateTimelineResponse(as_of=as_of, hours=h, points=points)
 
@@ -545,7 +545,7 @@ def analytics_fleet_trend(days: int = 30, region: str = ""):
     series: list[FleetTrendDay] = []
     if not df.empty:
         df["day"] = pd.to_datetime(df["day"])
-        for _, row in df.iterrows():
+        for row in df.to_dict("records"):
             laden = int(row["laden"] or 0)
             ballast = int(row["ballast"] or 0)
             unknown = int(row["unknown"] or 0)
@@ -631,7 +631,7 @@ def analytics_slow_steamers(kind: str = "", limit: int = 50):
 
     # Find vessels at < 60% of their segment median
     candidates: list[dict] = []
-    for _, v in lp_df.iterrows():
+    for v in lp_df.to_dict("records"):
         seg = str_or_none(v.get("segment"))
         if not seg:
             continue
@@ -672,7 +672,7 @@ def analytics_slow_steamers(kind: str = "", limit: int = 50):
             "FROM vessels WHERE imo = ANY(%s) AND fetch_ok = true",
             [all_imos],
         )
-        for _, r in reg_df.iterrows():
+        for r in reg_df.to_dict("records"):
             imo_risk[int(r["imo"])] = {
                 "risk_score": int(r["risk_score"]) if r["risk_score"] is not None else None,
                 "ofac": bool(r["ofac_sanctioned"]),
@@ -719,7 +719,7 @@ def analytics_market_summary():
     )
     ev_counts: dict[str, int] = {}
     if not ev_df.empty:
-        for _, r in ev_df.iterrows():
+        for r in ev_df.to_dict("records"):
             ev_counts[str(r["type"])] = int(r["cnt"])
 
     tr_df = db.query(
@@ -737,7 +737,7 @@ def analytics_market_summary():
     laden_mmsi: set[int] = set()
     ballast_mmsi: set[int] = set()
     if not vs_df.empty:
-        for _, r in vs_df.iterrows():
+        for r in vs_df.to_dict("records"):
             m = int(r["mmsi"])
             if r["laden"] == "laden":
                 laden_mmsi.add(m)

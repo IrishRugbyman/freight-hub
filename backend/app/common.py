@@ -60,6 +60,21 @@ def str_or_none(v) -> str | None:
     return None if s in ("nan", "None", "NA", "<NA>", "") else s
 
 
+def laden_by_mmsi() -> dict[int, str | None]:
+    """``vessel_state.laden`` for every vessel, keyed by MMSI (None where unclassified).
+
+    One columnar read, zipped into a dict: the table holds ~39k rows, and an
+    ``iterrows`` loop over it cost ~1 s per request on six endpoints.
+    """
+    df = db.query("SELECT mmsi, laden FROM vessel_state", db=db.analytics_db_path())
+    if df.empty:
+        return {}
+    return {
+        int(m): str_or_none(v)
+        for m, v in zip(df["mmsi"].tolist(), df["laden"].tolist(), strict=True)
+    }
+
+
 def iso(ts) -> str | None:
     """ISO-8601 string for a timestamp-like value; ``None`` passes through."""
     if ts is None:
