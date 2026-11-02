@@ -205,6 +205,28 @@ def get_ship_info(imo: int) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
+def _unwrap_parens(value: str) -> str:
+    """Remove one pair of parentheses wrapping the whole value, keeping inner ones.
+
+    Equasis prints the flag as ``(Singapore)`` and a registry-qualified flag as
+    ``(Portugal (MAR))``. ``str.strip("()")`` ate the closing bracket of the inner pair and
+    stored ``Portugal (MAR``. Only a wrapper whose opening bracket closes at the very end is
+    removed; any other value is returned unchanged.
+    """
+    v = value.strip()
+    if not (v.startswith("(") and v.endswith(")")):
+        return v
+    depth = 0
+    for i, ch in enumerate(v):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0 and i < len(v) - 1:
+                return v  # the first bracket closes before the end: not a wrapper
+    return v[1:-1].strip() if depth == 0 else v
+
+
 def _parse(html: str, imo: int) -> dict:
     soup = BeautifulSoup(html, "html.parser")
     out: dict = {"imo": imo}
@@ -258,8 +280,8 @@ def _parse(html: str, imo: int) -> dict:
         if not key or not value:
             continue
 
-        # Clean up: strip parentheses, extract first number for tonnage fields
-        value = value.strip("()")
+        # Clean up: unwrap the outer parentheses, extract first number for tonnage fields
+        value = _unwrap_parens(value)
         if key in ("gross_tonnage", "dwt"):
             m = re.match(r"(\d[\d,]*)", value.replace(",", ""))
             if m:
