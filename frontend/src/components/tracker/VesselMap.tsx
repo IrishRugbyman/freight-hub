@@ -50,6 +50,9 @@ export function VesselMap({
       center={[20, 40]}
       zoom={3}
       minZoom={2}
+      // leaflet.markercluster reads map.getMaxZoom(); the vector basemap is not a TileLayer
+      // and so supplies none, which made toggling clustering throw "Map has no maxZoom".
+      maxZoom={18}
       worldCopyJump
       className="h-full w-full"
       preferCanvas
