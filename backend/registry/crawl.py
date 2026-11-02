@@ -75,6 +75,32 @@ _MIGRATIONS = [
 ]
 
 
+def _opens_minus_closes(col: str) -> str:
+    return f"(length({col}) - length(replace({col}, '(', ''))) - (length({col}) - length(replace({col}, ')', '')))"
+
+
+def repair_parser_damage(conn: duckdb.DuckDBPyConnection) -> dict[str, int]:
+    """Undo two Equasis parser bugs in rows stored before they were fixed (2026-11-02).
+
+    `strip("()")` ate the closing bracket of qualified flags and ship types
+    ("Portugal (MAR", "Bunkering Tanker (LNG"), and some flags carried a stray trailing
+    boolean ("Mozambique False"). Idempotent: once repaired, no row matches again.
+    Runs here because the crawler is the file's sole writer.
+    """
+    fixed: dict[str, int] = {}
+    for col in ("flag", "ship_type"):
+        fixed[f"{col}_bracket"] = conn.execute(
+            f"UPDATE vessel_registry SET {col} = {col} || ')' WHERE {_opens_minus_closes(col)} = 1"
+        ).fetchone()[0]
+    fixed["flag_bool"] = conn.execute(
+        r"UPDATE vessel_registry SET flag = regexp_replace(flag, '\s+(false|true)$', '', 'i') "
+        r"WHERE regexp_matches(flag, '\s(false|true)$', 'i')"
+    ).fetchone()[0]
+    if any(fixed.values()):
+        logger.info("repaired stored parser damage: %s", fixed)
+    return fixed
+
+
 def _to_int(val) -> int | None:
     """Safe cast to int, returning None on failure or None input."""
     if val is None:
@@ -168,6 +194,7 @@ def run(
     for mig in _MIGRATIONS:
         # IF NOT EXISTS makes these idempotent; any other failure should surface.
         reg_conn.execute(mig)
+    repair_parser_damage(reg_conn)
 
     try:
         reg_df = reg_conn.execute(

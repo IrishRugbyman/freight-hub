@@ -227,6 +227,18 @@ def _unwrap_parens(value: str) -> str:
     return v[1:-1].strip() if depth == 0 else v
 
 
+_TRAILING_BOOL = re.compile(r"\s+(?:false|true)$", re.IGNORECASE)
+
+
+def _clean_flag(value: str) -> str:
+    """Drop a stray boolean Equasis prints after some flags (``Mozambique False``).
+
+    Seen on ~50 stored rows (Mozambique, Guyana, Madagascar, Comoros, ...), in both
+    ``False`` and ``FALSE``. No country name ends in either word, so the cut is safe.
+    """
+    return _TRAILING_BOOL.sub("", value).strip()
+
+
 def _parse(html: str, imo: int) -> dict:
     soup = BeautifulSoup(html, "html.parser")
     out: dict = {"imo": imo}
@@ -282,6 +294,8 @@ def _parse(html: str, imo: int) -> dict:
 
         # Clean up: unwrap the outer parentheses, extract first number for tonnage fields
         value = _unwrap_parens(value)
+        if key == "flag":
+            value = _clean_flag(value)
         if key in ("gross_tonnage", "dwt"):
             m = re.match(r"(\d[\d,]*)", value.replace(",", ""))
             if m:
