@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from .. import db
 from .. import feed as _feed
 from ..common import iso
-from ..reroutes import reroute_details_are_real
+from ..event_noise import GAP_COHORT_MIN, GAP_COHORT_SQL, cohort_set, drop_noise
 from ..schemas import (
     AisEvent,
     EventsResponse,
@@ -23,43 +23,11 @@ router = APIRouter()
 
 _MAX_FILTER_PAGES = 30
 
-# Stored gap rows that share one start_ts with at least this many others are the collector
-# restart emptying its vessel dict, not vessels going quiet (see analytics.detect). Rows
-# written by the current detector carry ``others_heard`` in details and are never cohorts.
-_GAP_COHORT_MIN = 20
-
 
 def _gap_cohort_starts(cutoff: datetime, db_path: str) -> set:
-    """start_ts values shared by >= ``_GAP_COHORT_MIN`` stored gap rows since ``cutoff``."""
-    df = db.query(
-        "SELECT start_ts FROM ais_events WHERE type = 'gap' AND start_ts >= ? "
-        "GROUP BY start_ts HAVING count(*) >= ?",
-        [cutoff, _GAP_COHORT_MIN],
-        db=db_path,
-    )
-    return set() if df.empty else set(pd.to_datetime(df["start_ts"]))
-
-
-def _tidy_loiters(df: pd.DataFrame) -> pd.DataFrame:
-    """Drop loiters at known ports and fold re-detections of one episode into one row.
-
-    Mirrors ``analytics.detect.judge_loiter`` (position part) and ``merge_ongoing_events``
-    for rows stored before ``analytics.cleanup_noise`` has run, within the fetched page.
-    """
-    from analytics.detect import chain_events, merge_chain
-    from analytics.waiting_zones import at_known_waiting_area
-
-    loi = df[df["type"] == "loiter"]
-    if loi.empty:
-        return df
-    waiting = at_known_waiting_area(loi["lat"].to_numpy(float), loi["lon"].to_numpy(float))
-    loi = loi[~waiting]
-    rows = loi.astype(object).where(loi.notna(), None).to_dict("records")
-    merged = [merge_chain(c) if len(c) > 1 else c[0] for c in chain_events(rows)]
-    out = pd.DataFrame(merged, columns=df.columns)
-    rest = df[df["type"] != "loiter"]
-    both = out if rest.empty else (rest if out.empty else pd.concat([rest, out]))
-    return both.sort_values(["start_ts", "event_id"], ascending=[False, True], kind="stable")
+    """start_ts values shared by >= ``GAP_COHORT_MIN`` stored gap rows since ``cutoff``."""
+    df = db.query(GAP_COHORT_SQL, [cutoff, GAP_COHORT_MIN], db=db_path)
+    return cohort_set(df)
 
 
 def _fetch_clean_events(sql: str, params: list, limit: int, db_path: str) -> pd.DataFrame:
@@ -79,19 +47,9 @@ def _fetch_clean_events(sql: str, params: list, limit: int, db_path: str) -> pd.
         df = db.query(f"{sql} OFFSET ?", [*params, batch, page * batch], db=db_path)
         if df.empty:
             break
-        is_rr = df["type"] == "reroute"
-        if is_rr.any():
-            ok = df.loc[is_rr, "details"].map(reroute_details_are_real)
-            df = df.drop(index=ok.index[~ok])
-        is_gap = df["type"] == "gap"
-        if is_gap.any():
-            if cohorts is None:
-                cohorts = _gap_cohort_starts(params[0], db_path)
-            stale = is_gap & pd.to_datetime(df["start_ts"]).isin(cohorts)
-            current = df["details"].fillna("").str.contains('"others_heard"', regex=False)
-            df = df[~(stale & ~current)]
-        if (df["type"] == "loiter").any():
-            df = _tidy_loiters(df)
+        if cohorts is None and (df["type"] == "gap").any():
+            cohorts = _gap_cohort_starts(params[0], db_path)
+        df = drop_noise(df, cohorts or set())
         kept.append(df)
         n_kept += len(df)
         if n_kept >= limit:
