@@ -949,9 +949,10 @@ def _target_cell_table(
 
 
 def train_and_evaluate(
-    conn: duckdb.DuckDBPyConnection,
+    conn: duckdb.DuckDBPyConnection | None,
     persist: bool = True,
     run_ts: datetime | None = None,
+    samples: pd.DataFrame | None = None,
 ) -> dict:
     """Train, walk-forward-evaluate, gate-promote, and (optionally) save.
 
@@ -960,9 +961,14 @@ def train_and_evaluate(
     ``model='ml'`` rows to ``eta_model_metrics`` when ``persist`` is set (so the
     scoreboard carries the challenger next to naive/route/physics) and saves the
     model artifact + champion map for serving.
+
+    ``samples`` replaces the load from ``conn``: ``analytics.eta_oot`` hands in the
+    pre-cutoff slice so the out-of-time validation runs this exact pipeline. With
+    ``samples`` given and ``persist`` off, ``conn`` is never touched and may be None.
     """
     run_ts = run_ts or datetime.now(UTC).replace(tzinfo=None, microsecond=0)
-    samples = _load_samples(conn)
+    if samples is None:
+        samples = _load_samples(conn)
     report: dict = {"n_samples": int(len(samples)), "n_voyages": 0, "champion_map": {}}
     if samples.empty:
         log.warning("eta_ml: no samples; skipping")

@@ -538,5 +538,14 @@ def test_demote_uncovered_treats_an_unmeasured_cell_as_out_of_band():
     assert np.isnan(demoted["port|6-12h"])
 
 
+def test_train_and_evaluate_runs_on_handed_in_samples_without_a_connection():
+    """`analytics.eta_oot` hands the pre-cutoff slice in; nothing is loaded, saved or persisted."""
+    samples = _synth_samples(n_voyages=300)
+    report = eta_ml.train_and_evaluate(None, persist=False, samples=samples)
+    assert report["n_samples"] == len(samples)
+    assert report["n_voyages"] == samples["voyage_id"].nunique()
+    assert report["model"].fitted
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
