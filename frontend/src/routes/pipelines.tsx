@@ -322,7 +322,7 @@ function PipelineRow({
 type CommodityFilter = 'all' | 'oil' | 'gas'
 type StateFilter = 'all' | 'offline' | 'reduced' | 'disrupted' | 'flowing'
 
-export default function PipelinesPage() {
+function PipelinesPage() {
   const { data, isLoading } = usePipelines(false, true)
   const pipelines = data?.pipelines ?? []
 

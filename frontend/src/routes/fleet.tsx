@@ -187,7 +187,7 @@ function FleetKPIBar({ kpis, onHighRisk, onCritical, onOfac }: {
   )
 }
 
-export default function FleetPage() {
+function FleetPage() {
   const search = useSearch({ from: '/fleet' })
   const navigate = useNavigate({ from: '/fleet' })
 

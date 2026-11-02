@@ -74,8 +74,19 @@ export default defineConfig({
             { name: 'ui-utils', test: /[\\/]node_modules[\\/](clsx|tailwind-merge)[\\/]/, priority: 80 },
             {
               name: 'leaflet',
-              test: /[\\/]node_modules[\\/](leaflet|react-leaflet|@react-leaflet[\\/]core|leaflet\.markercluster)[\\/]/,
+              // (?!.*\.css): the stylesheets imported by main.tsx must not be claimed by this JS chunk,
+              // or the entry gets a side-effect `import "./leaflet-*.js"` and every page loads leaflet.
+              test: /[\\/]node_modules[\\/](leaflet|react-leaflet|@react-leaflet[\\/]core|leaflet\.markercluster)[\\/](?!.*\.css)/,
               priority: 70,
+            },
+            // The basemap component is shared by /tracker and /pipelines. Unclaimed, rolldown
+            // hoisted it into the entry chunk as common code, and that made the entry import
+            // (and every page modulepreload) the 187 kB leaflet chunk. Its own chunk is only
+            // pulled in by the two map routes.
+            {
+              name: 'map-shared',
+              test: /[\\/]src[\\/](components[\\/]tracker[\\/]VectorBasemap|lib[\\/]basemap)/,
+              priority: 65,
             },
             // maplibre-gl + its Leaflet binding: loaded by VectorBasemap's dynamic import.
             { name: 'maplibre', test: /[\\/]node_modules[\\/](maplibre-gl|@maplibre)[\\/]/, priority: 60 },
