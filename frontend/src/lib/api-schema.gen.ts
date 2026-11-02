@@ -6860,6 +6860,7 @@ export interface operations {
                 sort?: string;
                 order?: string;
                 page?: number;
+                types?: string | null;
             };
             header?: never;
             path?: never;
@@ -6926,6 +6927,7 @@ export interface operations {
                 detention_min?: number | null;
                 risk_min?: number | null;
                 live_only?: boolean;
+                types?: string | null;
             };
             header?: never;
             path?: never;

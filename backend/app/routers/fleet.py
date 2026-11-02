@@ -47,6 +47,7 @@ def fleet(
     sort: str = "ship_name",
     order: str = "asc",
     page: int = 1,
+    types: str | None = None,
 ):
     """Filterable, sortable, paginated fleet registry (registry + live AIS join)."""
     return _fleet.query_fleet(
@@ -69,6 +70,7 @@ def fleet(
         sort=sort,
         order=order,
         page=page,
+        types=types,
     )
 
 
@@ -303,6 +305,7 @@ def fleet_export(
     detention_min: float | None = None,
     risk_min: int | None = None,
     live_only: bool = False,
+    types: str | None = None,
 ):
     """Download current filtered fleet as CSV."""
     csv_text = _fleet.export_csv(
@@ -322,6 +325,7 @@ def fleet_export(
         detention_min=detention_min,
         risk_min=risk_min,
         live_only=live_only,
+        types=types,
     )
     return StreamingResponse(
         iter([csv_text]),

@@ -37,6 +37,30 @@ _SORT_COLS = {
 }
 
 
+# Equasis ship_type substrings behind each coarse type group. "ore" is matched as "ore carrier"
+# / "ore/oil" only, because a bare "ore" also hits "Offshore Supply Ship".
+_TYPE_GROUPS: dict[str, tuple[str, ...]] = {
+    "tanker": ("%tanker%",),
+    "bulk": ("%bulk%", "%ore carrier%", "%ore/oil%", "%aggregates carrier%", "%limestone%"),
+}
+
+
+def type_group_clause(types: str | None) -> tuple[str, list[str]] | None:
+    """SQL fragment limiting ``ship_type`` to coarse groups, or None for "no restriction".
+
+    ``types`` is a comma-separated subset of ``tanker`` / ``bulk``. ``None``, empty, ``all`` or
+    only-unknown tokens mean no restriction, so a typo widens the table rather than blanking it.
+    """
+    if not types:
+        return None
+    groups = [g for g in (t.strip().lower() for t in types.split(",")) if g in _TYPE_GROUPS]
+    if not groups:
+        return None
+    patterns = [p for g in dict.fromkeys(groups) for p in _TYPE_GROUPS[g]]
+    clause = "(" + " OR ".join("ship_type ILIKE %s" for _ in patterns) + ")"
+    return clause, patterns
+
+
 def _fresh_cutoff() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=db.STALE_HOURS)
 
@@ -103,9 +127,15 @@ def _load_registry(
     dwt_max: int | None,
     detention_min: float | None,
     risk_min: int | None = None,
+    types: str | None = None,
 ) -> pd.DataFrame:
     where = ["fetch_ok = true"]
     params: list = []
+
+    type_clause = type_group_clause(types)
+    if type_clause:
+        where.append(type_clause[0])
+        params += type_clause[1]
 
     if q:
         ql = q.lower()
@@ -181,6 +211,7 @@ def query_fleet(
     sort: str = "ship_name",
     order: str = "asc",
     page: int = 1,
+    types: str | None = None,
 ) -> FleetResponse:
     """One page of the registry fleet table, filtered, sorted, and joined to live positions.
 
@@ -202,6 +233,7 @@ def query_fleet(
         dwt_max,
         detention_min,
         risk_min,
+        types=types,
     )
 
     if reg_df.empty:
@@ -397,6 +429,7 @@ def export_csv(
     detention_min: float | None = None,
     risk_min: int | None = None,
     live_only: bool = False,
+    types: str | None = None,
 ) -> str:
     # Reuse query_fleet but fetch all pages at once
     """The filtered fleet table as CSV, unpaged, with the same filters as ``query_fleet``."""
@@ -414,6 +447,7 @@ def export_csv(
         dwt_max,
         detention_min,
         risk_min,
+        types=types,
     )
     if reg_df.empty:
         return "imo,ship_name,flag,owner\n"

@@ -1090,3 +1090,47 @@ def test_fleet_age_excludes_no_year_built(tmp_path, monkeypatch):
 
     d = TestClient(app).get("/api/fleet/age").json()
     assert d["bands"] == []
+
+
+# ---------------------------------------------------------------------------
+# types (coarse ship-type groups)
+# ---------------------------------------------------------------------------
+
+
+def _names(resp) -> set[str]:
+    return {r["ship_name"] for r in resp.json()["rows"]}
+
+
+def test_fleet_types_tanker_and_bulk_excludes_general_cargo(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    r = client.get("/api/fleet?types=tanker,bulk")
+    assert r.status_code == 200
+    assert _names(r) == {"ALPHA VLCC", "BETA BULK", "GAMMA TANKER"}
+
+
+def test_fleet_types_single_group(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    assert _names(client.get("/api/fleet?types=bulk")) == {"BETA BULK"}
+    assert _names(client.get("/api/fleet?types=tanker")) == {"ALPHA VLCC", "GAMMA TANKER"}
+
+
+@pytest.mark.parametrize("value", ["all", "", "nonsense"])
+def test_fleet_types_without_a_known_group_does_not_restrict(tmp_path, monkeypatch, value):
+    client = _make_client(tmp_path, monkeypatch)
+    assert client.get(f"/api/fleet?types={value}").json()["total"] == 4
+
+
+def test_fleet_types_applies_to_csv_export(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    r = client.get("/api/fleet/export?types=bulk")
+    assert "BETA BULK" in r.text
+    assert "REGISTRY ONLY" not in r.text
+
+
+def test_type_group_clause_does_not_match_offshore_as_ore():
+    from app.fleet import type_group_clause
+
+    clause, patterns = type_group_clause("bulk")
+    assert "%ore%" not in patterns
+    assert clause.count("ILIKE") == len(patterns)
+    assert type_group_clause(None) is None
