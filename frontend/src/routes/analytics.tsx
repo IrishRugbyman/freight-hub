@@ -8,7 +8,7 @@ import { formatUtcTime } from '@/lib/time'
 // ---------------------------------------------------------------------------
 // Route: typed search param (deep-linkable tab)
 // ---------------------------------------------------------------------------
-const VALID_TABS = ['overview', 'chokepoints', 'ports', 'risk', 'intelligence'] as const
+const VALID_TABS = ['overview', 'chokepoints', 'ports', 'risk', 'intelligence', 'fleet'] as const
 type TabId = (typeof VALID_TABS)[number]
 
 export const Route = createFileRoute('/analytics')({
@@ -19,13 +19,14 @@ export const Route = createFileRoute('/analytics')({
 })
 
 // ---------------------------------------------------------------------------
-// Per-tab lazy chunks (5 distinct specifiers = 5 distinct rollup chunks)
+// Per-tab lazy chunks (6 distinct specifiers = 6 distinct rollup chunks)
 // ---------------------------------------------------------------------------
 const OverviewTab    = lazy(() => import('./analytics/-OverviewCards'))
 const ChokepointsTab = lazy(() => import('./analytics/-ChokepointCards'))
 const PortsCargoTab  = lazy(() => import('./analytics/-PortsCargoCards'))
 const RiskTab        = lazy(() => import('./analytics/-RiskCards'))
 const IntelligenceTab = lazy(() => import('./analytics/-IntelligenceCards'))
+const FleetTab       = lazy(() => import('./analytics/-FleetCards'))
 
 // ---------------------------------------------------------------------------
 // Tab definitions (with card counts as badges)
@@ -36,6 +37,7 @@ const TABS = [
   { id: 'ports'         as const, label: 'Ports & Cargo',  count: 14 },
   { id: 'risk'          as const, label: 'Risk',           count: 8  },
   { id: 'intelligence'  as const, label: 'Intelligence',   count: 8  },
+  { id: 'fleet'         as const, label: 'Fleet stats',    count: 7  },
 ]
 
 // ---------------------------------------------------------------------------
@@ -144,6 +146,7 @@ function AnalyticsPage() {
           {tab === 'ports'        && <PortsCargoTab />}
           {tab === 'risk'         && <RiskTab />}
           {tab === 'intelligence' && <IntelligenceTab />}
+          {tab === 'fleet' && <FleetTab />}
         </Suspense>
       </main>
     </div>
