@@ -118,6 +118,31 @@ def edit_distance(a: str, b: str) -> int:
     return prev[-1]
 
 
+def edit_distance_at_least(a: str, b: str, limit: int) -> bool:
+    """``edit_distance(a, b) >= limit``, abandoning the table as soon as the answer is known.
+
+    The row minimum of the Levenshtein table never decreases, so once it reaches ``limit``
+    the final distance cannot fall below it. Most pairs are unrelated strings and stop after
+    a few rows instead of filling the whole table.
+    """
+    if abs(len(a) - len(b)) >= limit:
+        return True
+    if not a or not b:
+        return max(len(a), len(b)) >= limit
+    prev = list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        curr = [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            if a[i - 1] == b[j - 1]:
+                curr[j] = prev[j - 1]
+            else:
+                curr[j] = 1 + min(prev[j], curr[j - 1], prev[j - 1])
+        if min(curr) >= limit:
+            return True
+        prev = curr
+    return prev[-1] >= limit
+
+
 def is_real_destination_change(old: object, new: object) -> bool:
     """True when ``old`` -> ``new`` names a different port after canonicalisation.
 
@@ -130,17 +155,35 @@ def is_real_destination_change(old: object, new: object) -> bool:
     if a is None or b is None or a[0] == b[0]:
         return False
     if not (a[1] or b[1]):
-        return edit_distance(a[0], b[0]) >= MIN_UNRESOLVED_EDIT_DIST
+        return edit_distance_at_least(a[0], b[0], MIN_UNRESOLVED_EDIT_DIST)
     return True
+
+
+# Select list that lets DuckDB pull the two destinations out of ``ais_events.details`` so the
+# API need not parse ~115k JSON strings per request (that parse was most of a 4 s request).
+# ``TRY`` turns a malformed document into NULL, which ``destination_key`` reads as "no place"
+# exactly as the Python parser's ``return False`` did; a non-string value is NULL for the same
+# reason ``is_real_destination_change`` treats it as no destination.
+REROUTE_DEST_SQL = (
+    "TRY(CASE WHEN json_type(details, '$.old_destination') = 'VARCHAR' "
+    "THEN json_extract_string(details, '$.old_destination') END) AS old_destination, "
+    "TRY(CASE WHEN json_type(details, '$.new_destination') = 'VARCHAR' "
+    "THEN json_extract_string(details, '$.new_destination') END) AS new_destination"
+)
+
+
+def _details_destinations(details: object) -> tuple[object, object]:
+    """``(old_destination, new_destination)`` of a stored details document, else (None, None)."""
+    try:
+        d = json.loads(details) if isinstance(details, str) else dict(details or {})
+    except (ValueError, TypeError):
+        return None, None
+    return d.get("old_destination"), d.get("new_destination")
 
 
 def reroute_details_are_real(details: object) -> bool:
     """Per-event test for a stored ``ais_events.details`` JSON of a reroute row."""
-    try:
-        d = json.loads(details) if isinstance(details, str) else dict(details or {})
-    except (ValueError, TypeError):
-        return False
-    return is_real_destination_change(d.get("old_destination"), d.get("new_destination"))
+    return is_real_destination_change(*_details_destinations(details))
 
 
 def flap_event_ids(rows: Iterable[tuple[str, int, datetime, object, object]]) -> set[str]:
@@ -175,29 +218,33 @@ def flap_event_ids(rows: Iterable[tuple[str, int, datetime, object, object]]) ->
 def real_reroutes(df: pd.DataFrame) -> pd.DataFrame:
     """Serve-time filter for rows of ``ais_events`` with ``type = 'reroute'``.
 
-    Needs ``details``; applies the flap rule too when ``event_id``, ``mmsi`` and ``start_ts``
-    are present. Safe on an already-clean table (the batch cleanup makes it a no-op).
+    Needs ``details``, or the ``old_destination`` / ``new_destination`` columns that
+    ``REROUTE_DEST_SQL`` extracts (preferred: no JSON parsing); applies the flap rule too
+    when ``event_id``, ``mmsi`` and ``start_ts`` are present. Safe on an already-clean table
+    (the batch cleanup makes it a no-op).
     """
     if df.empty:
         return df
-    keep = df["details"].map(reroute_details_are_real)
+    if {"old_destination", "new_destination"} <= set(df.columns):
+        olds, news = df["old_destination"].tolist(), df["new_destination"].tolist()
+    else:
+        pairs = [_details_destinations(d) for d in df["details"].tolist()]
+        olds, news = [p[0] for p in pairs], [p[1] for p in pairs]
+    keep = [is_real_destination_change(o, n) for o, n in zip(olds, news, strict=True)]
     out = df[keep]
     if out.empty or not {"event_id", "mmsi", "start_ts"} <= set(out.columns):
         return out
-    rows = []
-    for event_id, mmsi, ts, details in zip(
-        out["event_id"], out["mmsi"], out["start_ts"], out["details"], strict=True
-    ):
-        d = json.loads(details)
-        rows.append(
-            (
-                str(event_id),
-                int(mmsi),
-                pd.Timestamp(ts).to_pydatetime(),
-                d.get("old_destination"),
-                d.get("new_destination"),
-            )
+    rows = [
+        (str(event_id), int(mmsi), ts, old, new)
+        for event_id, mmsi, ts, old, new in zip(
+            out["event_id"].tolist(),
+            out["mmsi"].tolist(),
+            pd.to_datetime(out["start_ts"]).dt.to_pydatetime().tolist(),
+            [o for o, k in zip(olds, keep, strict=True) if k],
+            [n for n, k in zip(news, keep, strict=True) if k],
+            strict=True,
         )
+    ]
     flaps = flap_event_ids(rows)
     return out[~out["event_id"].astype(str).isin(flaps)] if flaps else out
 

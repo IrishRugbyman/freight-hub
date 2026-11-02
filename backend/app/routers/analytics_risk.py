@@ -15,7 +15,7 @@ from .. import db
 from ..common import fresh_cutoff, iso, str_or_none, valid_imo
 from ..live import live_all
 from ..ports import canonical_destination, norm_dest
-from ..reroutes import real_reroute_counts, real_reroutes
+from ..reroutes import REROUTE_DEST_SQL, real_reroute_counts, real_reroutes
 from ..schemas import (
     AnomalyWatchlistItem,
     AnomalyWatchlistResponse,
@@ -1066,8 +1066,15 @@ def analytics_sts_proximity(max_dist_m: float = 2000, max_sog: float = 3.0):
     )
 
 
-def _events_with_real_reroutes(adb: str, since: datetime) -> pd.DataFrame:
-    """Per-(mmsi, type) event counts since ``since``, reroutes counted by the cleaned definition."""
+def _events_with_real_reroutes(
+    adb: str, since: datetime, mmsis: set[int] | None = None
+) -> pd.DataFrame:
+    """Per-(mmsi, type) event counts since ``since``, reroutes counted by the cleaned definition.
+
+    ``mmsis`` limits the reroute pass to those vessels. Flap suppression works per vessel, so
+    each listed vessel's count is unchanged; it only skips the work for vessels the caller
+    will never read.
+    """
     ev = db.query(
         "SELECT mmsi, type, COUNT(*) AS cnt FROM ais_events "
         "WHERE start_ts >= ? AND segment != 'Small' AND type != 'reroute' GROUP BY mmsi, type",
@@ -1075,11 +1082,13 @@ def _events_with_real_reroutes(adb: str, since: datetime) -> pd.DataFrame:
         db=adb,
     )
     rr = db.query(
-        "SELECT event_id, mmsi, start_ts, details FROM ais_events "
+        f"SELECT event_id, mmsi, start_ts, {REROUTE_DEST_SQL} FROM ais_events "
         "WHERE type = 'reroute' AND start_ts >= ? AND segment != 'Small'",
         [since],
         db=adb,
     )
+    if mmsis is not None and not rr.empty:
+        rr = rr[rr["mmsi"].isin(mmsis)]
     counts = real_reroute_counts(rr)
     if counts:
         extra = pd.DataFrame(
@@ -1106,10 +1115,24 @@ def analytics_anomaly_watchlist(
     cutoff_7d = now_ts - timedelta(days=7)
     cutoff_30d = now_ts - timedelta(days=30)
 
-    # Step 1: event counts (30d for scoring, 7d for recency signals)
+    # Step 1: live positions
+    lp_df = db.query(
+        "SELECT mmsi, imo, name, kind, segment, region, lat, lon, sog, destination "
+        "FROM live_positions WHERE segment != 'Small'"
+    )
+    if lp_df.empty:
+        return AnomalyWatchlistResponse(
+            as_of=iso(now_ts) or "",
+            min_score=min_score,
+            total_flagged=0,
+            rows=[],
+        )
+
+    # Step 2: event counts (30d for scoring, 7d for recency signals), live vessels only
     adb = db.analytics_db_path()
-    ev_30d = _events_with_real_reroutes(adb, cutoff_30d)
-    ev_7d = _events_with_real_reroutes(adb, cutoff_7d)
+    live_mmsis = {int(m) for m in lp_df["mmsi"].tolist()}
+    ev_30d = _events_with_real_reroutes(adb, cutoff_30d, live_mmsis)
+    ev_7d = _events_with_real_reroutes(adb, cutoff_7d, live_mmsis)
 
     # sts can be either party
     sts_30d_df = db.query(
@@ -1148,19 +1171,6 @@ def analytics_anomaly_watchlist(
 
     sts_30d, rr_30d = _build_counts(ev_30d, sts_30d_df)
     sts_7d, rr_7d = _build_counts(ev_7d, sts_7d_df)
-
-    # Step 2: live positions
-    lp_df = db.query(
-        "SELECT mmsi, imo, name, kind, segment, region, lat, lon, sog, destination "
-        "FROM live_positions WHERE segment != 'Small'"
-    )
-    if lp_df.empty:
-        return AnomalyWatchlistResponse(
-            as_of=iso(now_ts) or "",
-            min_score=min_score,
-            total_flagged=0,
-            rows=[],
-        )
 
     # Step 3: vessel state (laden/ballast)
     vs_df = db.query("SELECT mmsi, laden FROM vessel_state", db=adb)
@@ -1332,7 +1342,7 @@ def analytics_vessel_risk_scores(
             sts_counts[m] = sts_counts.get(m, 0) + int(r["cnt"])
 
     rr_df = db.query(
-        "SELECT event_id, mmsi, start_ts, details FROM ais_events "
+        f"SELECT event_id, mmsi, start_ts, {REROUTE_DEST_SQL} FROM ais_events "
         "WHERE type = 'reroute' AND start_ts >= ?",
         [cutoff],
         db=db.analytics_db_path(),

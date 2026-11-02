@@ -12,7 +12,7 @@ from .. import db
 from ..common import iso, laden_by_mmsi, str_or_none, valid_imo
 from ..live import live_all
 from ..ports import canonical_destination
-from ..reroutes import real_reroute_counts
+from ..reroutes import REROUTE_DEST_SQL, real_reroute_counts
 from ..schemas import (
     CargoStateChangeRow,
     CargoStateChangesResponse,
@@ -515,9 +515,13 @@ def analytics_trade_lane_matrix(
 
     # Step 3: risk scores from analytics DB (events) + registry
     rr_df = db.query(
-        "SELECT event_id, mmsi, start_ts, details FROM ais_events WHERE type = 'reroute'",
+        f"SELECT event_id, mmsi, start_ts, {REROUTE_DEST_SQL} FROM ais_events "
+        "WHERE type = 'reroute'",
         db=db.analytics_db_path(),
     )
+    if not rr_df.empty:
+        # per-vessel rule: only the vessels on this page matter
+        rr_df = rr_df[rr_df["mmsi"].isin(lp_df["mmsi"].tolist())]
     reroute_map = real_reroute_counts(rr_df)
 
     sts_df = db.query(
