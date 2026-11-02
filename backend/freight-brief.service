@@ -1,0 +1,47 @@
+# freight-brief -- DAILY email digest of the freight brief, plus threshold alerts.
+#
+# Reads freight_analytics.duckdb READ-ONLY (the brief itself is written by the hourly
+# freight-analytics pass, analytics/brief.py) and mails through Resend: a digest every day,
+# and an alert email for a chokepoint transit drop, an anchorage queue build-up or a stale
+# brief, each once per episode. Thresholds: analytics/brief_alerts.yaml. Sent-state, so a
+# persisting condition does not re-send every run: data/brief_email_state.json, written only
+# by this job and only after a successful send.
+#
+# --send is what makes it mail; without it the module is a dry run that only writes files.
+#
+# Install (NOT installed by the commit that added it):
+#   sudo cp ~/quant/freight/backend/freight-brief.service ~/quant/freight/backend/freight-brief.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now freight-brief.timer
+# Check:
+#   systemctl list-timers 'freight-brief*'      # NOT only `status`: see freight-analytics.service
+#   journalctl -u freight-brief.service -n 50 --no-pager
+# Dry run by hand (writes data/brief-email-dry-run-*.html, sends nothing):
+#   cd ~/quant/freight/backend && .venv/bin/python -m analytics.brief_email
+
+[Unit]
+Description=Freight brief email digest and threshold alerts
+After=network-online.target
+Wants=network-online.target
+
+# ~/CLAUDE.md: every batch unit carries this. A failed send is invisible from outside: the site
+# stays up and the brief page stays current, only the morning email stops arriving.
+OnFailure=alert-email@%N.service
+
+[Service]
+Type=oneshot
+User=lbzgiu
+WorkingDirectory=/home/lbzgiu/quant/freight/backend
+# Same lock as the analytics and retrain jobs: never read the DB mid-way through a heavy pass,
+# and queue behind the 03:20 derived run rather than beside it.
+ExecStart=/usr/bin/flock -w 3600 /home/lbzgiu/quant/freight/backend/data/.analytics.lock /home/lbzgiu/quant/freight/backend/.venv/bin/python -m analytics.brief_email --send
+StandardOutput=journal
+StandardError=journal
+
+# It loads one run's items and posts two small JSON bodies: tens of MB. The cap is for the
+# day something goes wrong, so a cgroup OOM kills only this job.
+MemoryAccounting=yes
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+# Thresholds for the brief email's alerts (analytics/brief_email.py). Committed; change by commit.
+#
+# The brief itself calls a "move" at |z| >= 3 (analytics/brief.py) and every move goes in the
+# daily digest. An alert is an interruption, so it is stricter: the move must also be large in
+# raw terms, on a series busy enough to trust, and it must have passed the coverage gate. Items
+# held back as `coverage` never alert, whatever their z.
+#
+# Chosen before any alert history exists, so they err quiet; tune from the first weeks of
+# digests. Each alert fires once per episode (see renotify_hours), not on every run.
+
+# A chokepoint's 24 h transit count has fallen to a fraction of its usual.
+transit_drop:
+  # Usual transits per day below which a percentage drop is mostly noise (the brief floors
+  # sigma at sqrt(median), so a median under ~16 cannot reach |z| 4 anyway; this keeps the
+  # reason legible).
+  min_baseline: 12
+  # Now <= this share of the usual count. 0.5 = "lost half or more".
+  max_ratio: 0.5
+  min_abs_z: 4.0
+
+# An anchorage zone's mean number of vessels at anchor has built up.
+queue_buildup:
+  # Absolute size: a queue of 3 doubling to 6 is not a port in trouble.
+  min_vessels: 10
+  # Now >= this multiple of the usual. 1.75 = "75% more ships waiting than usual".
+  min_ratio: 1.75
+  min_abs_z: 4.0
+
+# The newest brief is older than this: the hourly analytics pass (or the AIS watermark that
+# drives it) has stopped, and everything else in the email would be a stale picture. Alerts
+# once per episode like the others.
+stale_after_hours: 6
+
+# A condition that persists is mailed again only after this long. It re-arms immediately once
+# it has cleared in a well-covered run.
+renotify_hours: 72
+
+digest:
+  max_moves: 8
+  max_held_back: 6

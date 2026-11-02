@@ -1,0 +1,17 @@
+# freight-brief.timer -- daily at 06:30 UTC.
+#
+# 06:30 is after the 05:00 MyShipTracking crawl and clear of the hourly analytics pass (it starts
+# at :00 and takes ~7 minutes), so the brief it mails is the 06:00 pass's. Persistent=true: a run
+# missed while the box was down happens on the next boot.
+
+[Unit]
+Description=Mail the freight brief digest daily
+# NO Requires= here (see ~/ops/fix-timer-requires.sh). [Timer] Unit= defaults to the
+# same-named .service.
+
+[Timer]
+OnCalendar=*-*-* 06:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
