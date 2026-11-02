@@ -595,6 +595,9 @@ class ETAModel:
         """Wrap the per-target heads and the cell -> target champion map."""
         self.heads = heads
         self.champion_map = champion_map
+        #: Training time of the artifacts (naive UTC ISO text, "" if unknown). The forecast
+        #: ledger records it as the served model's version.
+        self.trained_ts = ""
         self.default_target = default_target if default_target in heads else next(iter(heads), "")
         self.fitted = bool(heads) and all(h.models for h in heads.values())
 
@@ -691,7 +694,9 @@ class ETAModel:
                     target, models, {k: float(v) for k, v in offsets.items()}
                 )
             champ = {k: ("raw" if v == _LEGACY_ML else v) for k, v in meta["champion_map"].items()}
-            return cls(heads, champ, meta.get("default_target", "raw"))
+            model = cls(heads, champ, meta.get("default_target", "raw"))
+            model.trained_ts = str(meta.get("trained_ts") or "")
+            return model
         except Exception as exc:  # noqa: BLE001 - serving must never crash on a bad artifact
             log.warning("failed to load ETA ML model: %s", exc)
             return None

@@ -226,6 +226,14 @@ whether physics or which ML training target serves (`raw` hours or `logratio` to
 a model swap is a data change, not a code change. Baselines in
 `analytics/baselines/*.csv` exist to be beaten - regenerate them only deliberately.
 
+**Forecast ledger.** `eta_predictions` is a snapshot; the history lives in PG
+`market_data.forecast_ledger` (market-data `loaders/ledger.py`, guard in
+`sql/forecast_ledger.sql`). `eta_ledger.py` logs each issued ETA (end of `eta_serving.run_in_conn`,
+once per mmsi/target/approach/lead bucket) and scores it on arrival (stage 7g). Never raises, so a
+PG outage cannot fail the batch. Rows are immutable once scored: fix a scorer bug by changing the
+scorer, not by editing rows. Tests must never reach the live ledger: `conftest._no_live_ledger`
+patches `eta_ledger._loader`.
+
 The destination predictor mirrors this: `destination_labels` (transition graph) ->
 `destination_features` (candidates) -> `destination_predict` (heuristic + LightGBM reranker) ->
 `destination_serving`, with `destination_resolver` mapping free-text AIS destination strings to

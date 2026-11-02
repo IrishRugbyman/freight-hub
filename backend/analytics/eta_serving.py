@@ -22,7 +22,8 @@ labels (geometric closest-approach) and keeps the dirty `destination` text out o
 the ETA path.
 
 Sole writer of `eta_predictions` is the analytics job; the table is rewritten
-each run (a live snapshot, not history). The resolved-AIS-destination row
+each run (a live snapshot, not history - the history lives in the forecast ledger,
+`eta_ledger`, written at the end of `run_in_conn`). The resolved-AIS-destination row
 (`target_type='destination'`) is the one exception to "geometric, never
 destination-string based": it exists to show an ETA to what the crew actually
 reported, gated by a small persistent `eta_destination_state` table so a noisy
@@ -43,13 +44,14 @@ import numpy as np
 import pandas as pd
 
 from analytics.destination_resolver import resolve as resolve_destination
-from analytics.eta_backtest import _MIN_SOG_KN
+from analytics.eta_backtest import _MIN_SOG_KN, lead_buckets
 from analytics.eta_labels import (
     ANALYTICS_DB,
     _default_ais_query,
     haversine_nm,
     haversine_nm_vec,
 )
+from analytics.eta_ledger import PHYSICS_MODEL_VERSION, log_issued_etas
 from analytics.eta_ml import ETAModel, serving_choice
 from analytics.eta_physics import IntervalModel, physics_p50, vectorized_physics_p50
 from analytics.eta_routing import RouteCache, snap_cell
@@ -184,6 +186,12 @@ _PERSIST_COLS = [
     "target_lat",
     "target_lon",
 ]
+
+# Not persisted to `eta_predictions`: which model produced each row, for the forecast
+# ledger (`eta_ledger`). Rows built elsewhere (the resolved-destination rows) leave them
+# empty and the ledger derives the model from `method`.
+_LEDGER_COLS = ["ledger_model", "ledger_version"]
+_FRAME_COLS = [*_PERSIST_COLS, *_LEDGER_COLS]
 
 
 def _angle_diff(a: float, b: float) -> float:
@@ -530,7 +538,7 @@ def build_predictions(
     targets = _load_targets(conn)
     live = _load_live(ais_query, now)
     if targets.empty or live.empty:
-        return pd.DataFrame(columns=_PERSIST_COLS)
+        return pd.DataFrame(columns=_FRAME_COLS)
 
     interval = _fit_interval(conn)
     ml_model = ETAModel.load()  # None if no promoted artifact -> physics-only serving
@@ -626,11 +634,19 @@ def build_predictions(
         )
 
     if not obs_records:
-        return pd.DataFrame(columns=_PERSIST_COLS)
+        return pd.DataFrame(columns=_FRAME_COLS)
 
     obsdf = pd.DataFrame(obs_records)
     phys_p50 = vectorized_physics_p50(obsdf)
     use_ml, ml_p50, ml_low, ml_high = serving_choice(ml_model, obsdf, phys_p50)
+    # Which ML head each ML-served row came from (raw / logratio), keyed by the same
+    # physics-lead cell `serving_choice` routed on, so the ledger can name the model.
+    ml_heads = [None] * len(obsdf)
+    if ml_model is not None and use_ml.any():
+        cells = lead_buckets(np.where(np.isfinite(phys_p50), phys_p50, np.inf))
+        ttypes = obsdf["target_type"].astype(str).to_numpy()
+        for i in np.flatnonzero(use_ml):
+            ml_heads[i] = ml_model.target_for(ttypes[i], cells[i])
 
     # Pass 3: blend ML (where the champion map assigns it) with the physics/naive
     # fallback chain, and assemble the persisted rows.
@@ -639,8 +655,12 @@ def build_predictions(
         obs = obs_records[i]
         if use_ml[i]:
             p50, low, high, model = float(ml_p50[i]), float(ml_low[i]), float(ml_high[i]), "ml"
+            ledger_model = f"eta-ml-{ml_heads[i]}"
+            ledger_version = ml_model.trained_ts or "unknown"
         else:
             p50, low, high, model = _predict(obs, interval)
+            ledger_model = f"eta-{model}"
+            ledger_version = PHYSICS_MODEL_VERSION
         if not np.isfinite(p50) or p50 > _MAX_PRED_ETA_H:
             continue
         t = meta["t"]
@@ -666,6 +686,8 @@ def build_predictions(
                 "target_name": t["name"],
                 "target_lat": float(t["lat"]),
                 "target_lon": float(t["lon"]),
+                "ledger_model": ledger_model,
+                "ledger_version": ledger_version,
             }
         )
 
@@ -676,7 +698,7 @@ def build_predictions(
         cache.flush()  # persist any new (cell, dest) route distances
         log.info("build_predictions: %d resolved-destination ETAs", len(dest_rows))
         rows.extend(dest_rows)
-    return pd.DataFrame(rows, columns=_PERSIST_COLS)
+    return pd.DataFrame(rows, columns=_FRAME_COLS)
 
 
 def _predict(obs: dict, interval: IntervalModel) -> tuple[float, float, float, str]:
@@ -738,7 +760,11 @@ def run_in_conn(conn: duckdb.DuckDBPyConnection, ais_query, now: datetime | None
 
     set_measured_staging(load_canal_staging(conn))
     preds = build_predictions(conn, ais_query, now=now)
-    return persist_predictions(conn, preds)
+    n = persist_predictions(conn, preds)
+    # Log each issued ETA to the forecast ledger now, before any of them can have arrived.
+    # Never raises: a PG outage costs this run's log, not the serving snapshot above.
+    log_issued_etas(conn, preds)
+    return n
 
 
 def run() -> int:

@@ -730,6 +730,27 @@ class FleetBuilder:
         return pd.concat(parts, ignore_index=True)
 
 
+class _NoLedger:
+    """Stands in for `loaders.ledger` so no test ever writes the live forecast ledger."""
+
+    def log_forecasts(self, rows):
+        return 0
+
+    def pending(self, *a, **k):
+        import pandas as pd
+
+        return pd.DataFrame()
+
+    def record_outcomes(self, updates):
+        return 0
+
+
+@pytest.fixture(autouse=True)
+def _no_live_ledger(monkeypatch) -> None:
+    """Route `analytics.eta_ledger` to a no-op ledger. Ledger tests inject their own."""
+    monkeypatch.setattr("analytics.eta_ledger._loader", lambda: _NoLedger())
+
+
 @pytest.fixture(autouse=True)
 def single_threaded_lightgbm(request, monkeypatch):
     """Train LightGBM on one thread in the ETA and destination tests.

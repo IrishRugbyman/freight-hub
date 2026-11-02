@@ -27,9 +27,8 @@ Same arc as energy ROADMAP Phases 90-93, sharing its forecast ledger.
 - [ ] Out-of-time validation: train on the period before a cutoff, score after it, and report
       that beside the current scoreboard (which shows no out-of-time split). Account for the
       2026-08-06 to 2026-09-08 AIS gap explicitly.
-- [ ] `eta_predictions` is rewritten each run, so past predictions are lost. Log each issued
-      ETA to the shared forecast ledger (energy Phase 91) before arrival; score on arrival
-      from `eta_arrivals`.
+- [ ] Forecast ledger and live ETA scoring: built 2026-11-02, see CHANGELOG (starts logging at
+      the first derived pass after the market-data branch is merged).
 - [ ] Promote ETA to a top-level page: live predictions with intervals, the live score since
       the ledger started, interval coverage, error by lead-time bucket and by target.
 

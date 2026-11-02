@@ -177,6 +177,8 @@ def test_build_predictions_scores_underway_vessel_with_monotone_interval(tmp_pat
     assert suez["eta_arrival_ts"] > _NOW
     # Canal staging makes the physics P50 no earlier than the bare naive estimate.
     assert suez["eta_p50_h"] >= suez["eta_naive_h"] - 1e-6
+    # The serving frame names its champion for the forecast ledger (no ML artifact here).
+    assert (suez["ledger_model"], suez["ledger_version"]) == ("eta-physics", "physics_v1")
 
 
 def test_build_predictions_scores_resolved_destination(tmp_path):
@@ -310,6 +312,9 @@ def test_run_in_conn_persists_predictions(tmp_path):
     assert n >= 1
     got = conn.execute("SELECT count(*) FROM eta_predictions WHERE mmsi = 7001").fetchone()[0]
     assert got >= 1
+    # the ledger columns are frame-only, never persisted into the snapshot table
+    cols = {r[0] for r in conn.execute("DESCRIBE eta_predictions").fetchall()}
+    assert not cols & {"ledger_model", "ledger_version"}
 
 
 def test_build_predictions_caps_absurd_long_eta(tmp_path):

@@ -524,6 +524,20 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     except Exception as exc:
         log.warning("ETA drift watch failed, skipping: %s", exc, exc_info=True)
 
+    # ------------------------------------------------------------------
+    # 7g. Forecast-ledger scoring (ROADMAP Phase 8): settle the logged ETAs whose vessel
+    # has now arrived (7b's fresh eta_arrivals), and expire the ones that never will as
+    # `no_arrival`. Logging itself happens inside 7d. Never raises (PG may be down).
+    # ------------------------------------------------------------------
+    try:
+        from .eta_ledger import run_scoring_in_conn as _eta_ledger_score
+
+        _t0 = time.perf_counter()
+        _eta_ledger_score(conn, _ais_query)
+        log.info("7g eta_ledger scoring: %.1fs", time.perf_counter() - _t0)
+    except Exception as exc:
+        log.warning("ETA ledger scoring failed, skipping: %s", exc, exc_info=True)
+
 
 def _run_inner(
     conn: duckdb.DuckDBPyConnection,

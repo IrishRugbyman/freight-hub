@@ -4,6 +4,33 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-11-02 - Phase 8: every issued ETA goes to the forecast ledger and is scored on arrival
+
+`eta_predictions` is rewritten each run, so past ETAs were lost and nothing could be scored
+live. They now go to the shared PG `market_data.forecast_ledger` (market-data branch
+`forecast-ledger`: `sql/forecast_ledger.sql`, `loaders/ledger.py`; shared with energy Phase 91).
+The table has a trigger guard: insert only, one outcome write per row, no delete or truncate,
+`issued_at` strictly before `target_observable_after`, no future or back-filled (>6 h) issue time.
+
+- `analytics/eta_ledger.py`. Logging runs at the end of `eta_serving.run_in_conn` (the daily
+  03:20 derived pass, not the hourly one): one call per (mmsi, target, approach, lead bucket),
+  buckets being the scoreboard's 0-6/6-12/12-24/24-48/48h+ on the issued P50. The approach is
+  the previous mined arrival (`series_id = "after:<ts>"` or `"first"`), so a repeat visit is a
+  new call and a re-run is skipped by the natural key. The champion is recorded as `model`
+  (`eta-physics`, `eta-ml-raw`, `eta-ml-logratio`, `eta-naive`) with `model_version` (the ML
+  artifact's `trained_ts`, or `physics_v1`) and the P10/P90 interval in `prediction`.
+- Only targets that `eta_arrivals` can mine are logged: the 431 resolved-destination rows
+  whose port is not an ETA target would only ever expire, so they stay out of the ledger.
+- Scoring is stage 7g of the derived pass, after the arrivals are mined: the first arrival at
+  or after issue + 5 min settles the call (absolute and signed error in hours, predicted minus
+  actual, and interval coverage). No arrival by `issued + p50 + max(p50, 24 h)` is scored
+  `{"status": "no_arrival"}` and kept, but only once the AIS store has data through that
+  deadline, so a collector outage cannot expire calls it could not observe.
+- Both stages swallow every exception: PG down costs the ledger a run, not the batch job.
+- `tests/conftest.py` routes `eta_ledger._loader` to a no-op, so no test touches the live ledger.
+- Tests: `tests/test_eta_ledger.py` (29: bucketing, dedupe, scoring, expiry, DST fall-back,
+  PG-down). Ten mutations of the module each fail it.
+
 ## 2026-11-02 - /events: gap and loiter were collector artifacts
 
 With reroute and position-jump noise gone, `loiter` (36k in 7 days) and `gap` (8k) swamped the
