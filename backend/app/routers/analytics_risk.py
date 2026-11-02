@@ -15,6 +15,7 @@ from .. import db
 from ..common import fresh_cutoff, iso, str_or_none, valid_imo
 from ..live import live_all
 from ..ports import canonical_destination, norm_dest
+from ..reroutes import real_reroute_counts, real_reroutes
 from ..schemas import (
     AnomalyWatchlistItem,
     AnomalyWatchlistResponse,
@@ -379,6 +380,7 @@ def analytics_reroutes(
         params,
         db=db.analytics_db_path(),
     )
+    events_df = real_reroutes(events_df)
     if events_df.empty:
         return RerouteRiskResponse(
             as_of=iso(datetime.now(UTC).replace(tzinfo=None)) or "",
@@ -1064,6 +1066,29 @@ def analytics_sts_proximity(max_dist_m: float = 2000, max_sog: float = 3.0):
     )
 
 
+def _events_with_real_reroutes(adb: str, since: datetime) -> pd.DataFrame:
+    """Per-(mmsi, type) event counts since ``since``, reroutes counted by the cleaned definition."""
+    ev = db.query(
+        "SELECT mmsi, type, COUNT(*) AS cnt FROM ais_events "
+        "WHERE start_ts >= ? AND segment != 'Small' AND type != 'reroute' GROUP BY mmsi, type",
+        [since],
+        db=adb,
+    )
+    rr = db.query(
+        "SELECT event_id, mmsi, start_ts, details FROM ais_events "
+        "WHERE type = 'reroute' AND start_ts >= ? AND segment != 'Small'",
+        [since],
+        db=adb,
+    )
+    counts = real_reroute_counts(rr)
+    if counts:
+        extra = pd.DataFrame(
+            {"mmsi": list(counts), "type": "reroute", "cnt": list(counts.values())}
+        )
+        ev = extra if ev.empty else pd.concat([ev, extra], ignore_index=True)
+    return ev
+
+
 @router.get("/api/analytics/anomaly-watchlist", response_model=AnomalyWatchlistResponse)
 def analytics_anomaly_watchlist(
     min_score: int = 50,
@@ -1083,18 +1108,8 @@ def analytics_anomaly_watchlist(
 
     # Step 1: event counts (30d for scoring, 7d for recency signals)
     adb = db.analytics_db_path()
-    ev_30d = db.query(
-        "SELECT mmsi, type, COUNT(*) AS cnt FROM ais_events "
-        "WHERE start_ts >= ? AND segment != 'Small' GROUP BY mmsi, type",
-        [cutoff_30d],
-        db=adb,
-    )
-    ev_7d = db.query(
-        "SELECT mmsi, type, COUNT(*) AS cnt FROM ais_events "
-        "WHERE start_ts >= ? AND segment != 'Small' GROUP BY mmsi, type",
-        [cutoff_7d],
-        db=adb,
-    )
+    ev_30d = _events_with_real_reroutes(adb, cutoff_30d)
+    ev_7d = _events_with_real_reroutes(adb, cutoff_7d)
 
     # sts can be either party
     sts_30d_df = db.query(
@@ -1315,15 +1330,12 @@ def analytics_vessel_risk_scores(
             sts_counts[m] = sts_counts.get(m, 0) + int(r["cnt"])
 
     rr_df = db.query(
-        "SELECT mmsi, COUNT(*) AS cnt FROM ais_events "
-        "WHERE type = 'reroute' AND start_ts >= ? GROUP BY mmsi",
+        "SELECT event_id, mmsi, start_ts, details FROM ais_events "
+        "WHERE type = 'reroute' AND start_ts >= ?",
         [cutoff],
         db=db.analytics_db_path(),
     )
-    reroute_counts: dict[int, int] = {}
-    if not rr_df.empty:
-        for _, r in rr_df.iterrows():
-            reroute_counts[int(r["mmsi"])] = int(r["cnt"])
+    reroute_counts = real_reroute_counts(rr_df)
 
     # Step 2: live positions (segment/kind filter applied here) - use cache
     lp_df = live_all()

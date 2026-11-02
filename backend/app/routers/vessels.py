@@ -12,6 +12,7 @@ from fastapi import APIRouter
 
 from .. import db
 from ..common import iso, str_or_none, valid_imo
+from ..reroutes import real_reroute_counts, real_reroutes
 from ..schemas import (
     MstPortCall,
     MstVesselData,
@@ -224,11 +225,12 @@ def vessel_voyages(mmsi: int, days: int = 14):
 
     # Destination changes (reroute events)
     reroute_df = db.query(
-        "SELECT start_ts, lat, lon, kind, segment, details "
+        "SELECT event_id, mmsi, start_ts, lat, lon, kind, segment, details "
         "FROM ais_events WHERE mmsi = ? AND type = 'reroute' AND start_ts >= ? ORDER BY start_ts",
         [mmsi, cutoff],
         db=_db,
     )
+    reroute_df = real_reroutes(reroute_df)
     for _, r in reroute_df.iterrows():
         try:
             d = _json.loads(r["details"]) if r["details"] else {}
@@ -369,12 +371,12 @@ def vessel_behavioral_risk(mmsi: int, days: int = 30):
 
     # Reroute count
     rr_df = db.query(
-        "SELECT COUNT(*) AS cnt FROM ais_events "
+        "SELECT event_id, mmsi, start_ts, details FROM ais_events "
         "WHERE type = 'reroute' AND mmsi = ? AND start_ts >= ?",
         [mmsi, cutoff],
         db=_adb,
     )
-    reroute_count = int(rr_df.iloc[0]["cnt"]) if not rr_df.empty else 0
+    reroute_count = real_reroute_counts(rr_df).get(mmsi, 0)
 
     # Recent events (last 5 STS + reroute)
     ev_df = db.query(

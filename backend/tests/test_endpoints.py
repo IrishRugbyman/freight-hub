@@ -2384,7 +2384,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
                 "hormuz",
                 "tanker",
                 "VLCC",
-                "{}",
+                '{"old_destination": "AEFJR", "new_destination": "PKQCT"}',
             ),
             (
                 "rr-2",
@@ -2398,7 +2398,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
                 "hormuz",
                 "tanker",
                 "VLCC",
-                "{}",
+                '{"old_destination": "AEFJR", "new_destination": "PKQCT"}',
             ),
             (
                 "rr-3",
@@ -2412,7 +2412,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
                 "ara",
                 "bulk",
                 "Capesize",
-                "{}",
+                '{"old_destination": "AEFJR", "new_destination": "PKQCT"}',
             ),
             (
                 "rr-4",
@@ -2426,7 +2426,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
                 "ara",
                 "bulk",
                 "Capesize",
-                "{}",
+                '{"old_destination": "AEFJR", "new_destination": "PKQCT"}',
             ),
             (
                 "rr-5",
@@ -2440,7 +2440,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
                 "ara",
                 "bulk",
                 "Capesize",
-                "{}",
+                '{"old_destination": "AEFJR", "new_destination": "PKQCT"}',
             ),
             (
                 "rr-6",
@@ -2454,7 +2454,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
                 "ara",
                 "bulk",
                 "Capesize",
-                "{}",
+                '{"old_destination": "AEFJR", "new_destination": "PKQCT"}',
             ),
             (
                 "rr-7",
@@ -2468,7 +2468,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
                 "ara",
                 "bulk",
                 "Capesize",
-                "{}",
+                '{"old_destination": "AEFJR", "new_destination": "PKQCT"}',
             ),
             # Small vessel event - should be excluded from results (segment filter)
             (
@@ -2483,7 +2483,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
                 "ara",
                 "tanker",
                 "Small",
-                "{}",
+                '{"old_destination": "AEFJR", "new_destination": "PKQCT"}',
             ),
         ],
     )

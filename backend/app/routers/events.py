@@ -12,12 +12,44 @@ from fastapi.responses import Response
 from .. import db
 from .. import feed as _feed
 from ..common import iso
+from ..reroutes import reroute_details_are_real
 from ..schemas import (
     AisEvent,
     EventsResponse,
 )
 
 router = APIRouter()
+
+
+_MAX_FILTER_PAGES = 10
+
+
+def _fetch_clean_events(sql: str, params: list, limit: int, db_path: str) -> pd.DataFrame:
+    """Run an ``ais_events`` query (``ORDER BY ... LIMIT ?`` last) and drop noisy reroute rows.
+
+    Reroute rows stored before the detector fix include same-port "changes" ("NLRTM" ->
+    "NLRTM BO") and AIS padding. They are filtered here (per-event rule of
+    ``app.reroutes``) until ``analytics.cleanup_noise`` has purged them, and the query is
+    paged so a noisy head of the table still yields ``limit`` real events.
+    """
+    batch = max(limit, 200)
+    kept: list[pd.DataFrame] = []
+    n_kept = 0
+    for page in range(_MAX_FILTER_PAGES):
+        df = db.query(f"{sql} OFFSET ?", [*params, batch, page * batch], db=db_path)
+        if df.empty:
+            break
+        is_rr = df["type"] == "reroute"
+        if is_rr.any():
+            ok = df.loc[is_rr, "details"].map(reroute_details_are_real)
+            df = df.drop(index=ok.index[~ok])
+        kept.append(df)
+        n_kept += len(df)
+        if n_kept >= limit:
+            break
+    if not kept:
+        return pd.DataFrame()
+    return pd.concat(kept, ignore_index=True).head(limit)
 
 
 @router.get("/api/events", response_model=EventsResponse)
@@ -55,11 +87,9 @@ def events(
         "SELECT event_id, type, mmsi, mmsi2, start_ts, end_ts, lat, lon, "
         "       region, kind, segment, details "
         "FROM ais_events "
-        "WHERE " + " AND ".join(where_clauses) + " ORDER BY start_ts DESC LIMIT ?"
+        "WHERE " + " AND ".join(where_clauses) + " ORDER BY start_ts DESC, event_id LIMIT ?"
     )
-    params.append(limit)
-
-    rows_df = db.query(events_sql, params, db=_db)
+    rows_df = _fetch_clean_events(events_sql, params, limit, _db)
     if rows_df.empty:
         return EventsResponse(events=[], total=0)
 
@@ -136,11 +166,11 @@ def _fetch_events_raw(types: list[str], days: int, limit: int) -> list[dict]:
     sql = (
         "SELECT event_id, type, mmsi, mmsi2, start_ts, end_ts, lat, lon, "
         "       region, kind, segment, details "
-        "FROM ais_events WHERE " + " AND ".join(where_clauses) + " ORDER BY start_ts DESC LIMIT ?"
+        "FROM ais_events WHERE "
+        + " AND ".join(where_clauses)
+        + " ORDER BY start_ts DESC, event_id LIMIT ?"
     )
-    params.append(limit)
-
-    rows_df = db.query(sql, params, db=_db)
+    rows_df = _fetch_clean_events(sql, params, limit, _db)
     if rows_df.empty:
         return []
 

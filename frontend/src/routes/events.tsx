@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { SubscribeFeed } from '@/components/SubscribeFeed'
 import { SkeletonListRows } from '@/components/ui/skeleton'
 import { EVENT_TYPE_COLORS as TYPE_COLORS } from '@/lib/status'
+import { regionLabel } from '@/lib/regions'
+import { formatUtc, parseUtc } from '@/lib/time'
 
 export const Route = createFileRoute('/events')({ component: EventsPage })
 
@@ -31,7 +33,9 @@ const SEVERITY: Record<string, number> = {
 const ORDERED_TYPES = ['dark_voyage', 'spoof', 'gap', 'loiter', 'sts', 'reroute'] as const
 
 function timeAgo(ts: string): string {
-  const diff = Date.now() - new Date(ts + 'Z').getTime()
+  const t = parseUtc(ts)
+  if (!t) return ''
+  const diff = Date.now() - t.getTime()
   const h = Math.floor(diff / 3_600_000)
   if (h < 1) return 'just now'
   if (h < 24) return `${h}h ago`
@@ -45,7 +49,7 @@ function durationLabel(ev: AisEvent): string {
   return ''
 }
 
-export default function EventsPage() {
+function EventsPage() {
   const [typeFilter, setTypeFilter] = useState<string | undefined>()
   const [days, setDays] = useState(7)
 
@@ -72,7 +76,7 @@ export default function EventsPage() {
       const sA = SEVERITY[a.type] ?? 0
       const sB = SEVERITY[b.type] ?? 0
       if (sA !== sB) return sB - sA
-      return new Date(b.start_ts).getTime() - new Date(a.start_ts).getTime()
+      return (parseUtc(b.start_ts)?.getTime() ?? 0) - (parseUtc(a.start_ts)?.getTime() ?? 0)
     })
   }, [data, typeFilter])
 
@@ -172,7 +176,7 @@ function EventRow({ ev, onSelect }: { ev: AisEvent; onSelect: (ev: AisEvent) => 
           )}
         </div>
         <div className="text-xs text-muted-foreground">
-          {ev.region && <span className="mr-2">{ev.region.replace(/_/g, ' ')}</span>}
+          {ev.region && <span className="mr-2">{regionLabel(ev.region)}</span>}
           {ev.type === 'reroute' && typeof ev.details.old_destination === 'string' && (
             <span>
               <span className="line-through">{ev.details.old_destination}</span>
@@ -188,7 +192,8 @@ function EventRow({ ev, onSelect }: { ev: AisEvent; onSelect: (ev: AisEvent) => 
       </div>
 
       <div className="shrink-0 flex flex-col items-end gap-1 text-xs text-muted-foreground">
-        <div>{timeAgo(ev.start_ts)}</div>
+        <div>{formatUtc(ev.start_ts)}</div>
+        <div className="text-[10px] text-muted-foreground/70">{timeAgo(ev.start_ts)}</div>
         <MapPin size={11} className="text-muted-foreground/40" />
       </div>
     </button>

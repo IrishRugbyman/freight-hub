@@ -572,10 +572,25 @@ export function useEvents(params?: { type?: string; days?: number; limit?: numbe
   })
 }
 
+/**
+ * Nav badge: high-severity events (dark voyages and position jumps) in the last 24 h.
+ * Loitering, signal gaps and STS candidates run to hundreds a day, so counting all events
+ * pinned the badge at its cap and told the viewer nothing. Server-side `type` filters keep
+ * a busy day of loitering from pushing these out of a fixed-size page.
+ */
+export const BADGE_EVENT_TYPES = ['dark_voyage', 'spoof'] as const
+
 export function useRecentEventCount() {
   return useQuery({
-    queryKey: ['events-count-24h'],
-    queryFn: () => getJSON<EventsResponse>('/api/events?days=1&limit=200').then(r => r.total),
+    queryKey: ['events-count-24h-high-severity'],
+    queryFn: async () => {
+      const pages = await Promise.all(
+        BADGE_EVENT_TYPES.map((type) =>
+          getJSON<EventsResponse>(`/api/events?days=1&limit=500&type=${type}`),
+        ),
+      )
+      return pages.reduce((n, page) => n + page.total, 0)
+    },
     staleTime: EVENTS_STALE,
     refetchInterval: 5 * 60_000,
   })

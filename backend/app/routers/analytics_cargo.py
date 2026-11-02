@@ -11,6 +11,7 @@ from .. import db
 from ..common import iso, str_or_none, valid_imo
 from ..live import live_all
 from ..ports import canonical_destination
+from ..reroutes import real_reroute_counts
 from ..schemas import (
     CargoStateChangeRow,
     CargoStateChangesResponse,
@@ -513,13 +514,10 @@ def analytics_trade_lane_matrix(
 
     # Step 3: risk scores from analytics DB (events) + registry
     rr_df = db.query(
-        "SELECT mmsi, COUNT(*) AS cnt FROM ais_events WHERE type = 'reroute' GROUP BY mmsi",
+        "SELECT event_id, mmsi, start_ts, details FROM ais_events WHERE type = 'reroute'",
         db=db.analytics_db_path(),
     )
-    reroute_map: dict[int, int] = {}
-    if not rr_df.empty:
-        for _, r in rr_df.iterrows():
-            reroute_map[int(r["mmsi"])] = int(r["cnt"])
+    reroute_map = real_reroute_counts(rr_df)
 
     sts_df = db.query(
         "SELECT mmsi, COUNT(*) AS cnt FROM ais_events WHERE type = 'sts' GROUP BY mmsi "

@@ -20,6 +20,12 @@ from math import atan2, cos, radians, sin, sqrt
 import numpy as np
 import pandas as pd
 from ais.regions import REGIONS
+from app.reroutes import (
+    clean_destination,
+    destination_key,
+    flap_event_ids,
+    is_real_destination_change,
+)
 
 from .zones import ANCHORAGE_ZONES, CHOKEPOINT_AXES, DESIGN_DRAUGHT
 
@@ -682,48 +688,59 @@ def loitering_events(df: pd.DataFrame) -> list[dict]:
 # --- Destination change detection -------------------------------------------
 
 
-def _dest_edit_dist(a, b) -> int:
-    """Compute Levenshtein edit distance between two destination strings.
-
-    Truncation noise: "PORT A" -> "PORT AB" has distance 1 (just appended).
-    Real reroutes: "ROTTERDAM" -> "SINGAPORE" has distance 8.
-    Using a simple O(n*m) DP; strings are short (< 50 chars) so this is fast.
-    Accepts any input type; non-strings (NaN, None, float) are treated as "".
-    """
-    import math
-
-    a = "" if (a is None or (isinstance(a, float) and math.isnan(a))) else str(a)
-    b = "" if (b is None or (isinstance(b, float) and math.isnan(b))) else str(b)
-    if not a or not b:
-        return max(len(a), len(b))
-    n, m = len(a), len(b)
-    prev = list(range(m + 1))
-    for i in range(1, n + 1):
-        curr = [i] + [0] * m
-        for j in range(1, m + 1):
-            if a[i - 1] == b[j - 1]:
-                curr[j] = prev[j - 1]
-            else:
-                curr[j] = 1 + min(prev[j], curr[j - 1], prev[j - 1])
-        prev = curr
-    return prev[m]
-
-
-# Minimum consecutive fixes at the old destination before a change is counted
+# A destination segment is trusted once it was held for this many consecutive fixes ...
 _DEST_MIN_CONSEC_FIXES = 5
-# Old destination must have been held for this many minutes (noise filter)
+# ... and for this many minutes (noise filter).
 _DEST_MIN_STABLE_MIN = 60.0
-# Minimum edit distance (Levenshtein) between old and new destination to count as a real change.
-# This filters out "ROTTERDAM A" -> "ROTTERDAM AB" (operator typing character by character).
-_DEST_MIN_EDIT_DIST = 3
+
+
+def _destination_segments(grp: pd.DataFrame) -> list[dict]:
+    """Run-length encode one vessel's fixes by canonical destination identity.
+
+    The identity is ``app.reroutes.destination_key``: AIS padding stripped, berth/terminal/
+    suffix folded into the port, route strings keyed on their destination leg. Fixes that
+    name no place (blank, padding, "FOR ORDERS") are skipped, so they neither start nor
+    break a segment. Each segment carries the raw string it was first seen with.
+    """
+    segs: list[dict] = []
+    for i, (ts, raw) in enumerate(zip(grp["snapshot_ts"], grp["destination"], strict=True)):
+        k = destination_key(raw if isinstance(raw, str) else None)
+        if k is None:
+            continue
+        if segs and segs[-1]["key"] == k[0]:
+            seg = segs[-1]
+            seg["n"] += 1
+            seg["end_ts"] = ts
+        else:
+            segs.append(
+                {
+                    "key": k[0],
+                    "resolved": k[1],
+                    "raw": clean_destination(raw),
+                    "n": 1,
+                    "start_ts": ts,
+                    "end_ts": ts,
+                    "first_idx": i,
+                }
+            )
+    return segs
+
+
+def _segment_is_stable(seg: dict) -> bool:
+    held_min = (seg["end_ts"] - seg["start_ts"]).total_seconds() / 60
+    return seg["n"] >= _DEST_MIN_CONSEC_FIXES and held_min >= _DEST_MIN_STABLE_MIN
 
 
 def destination_change_events(df: pd.DataFrame) -> list[dict]:
-    """Detect vessels that changed their reported destination.
+    """Detect vessels that changed the port they are heading for.
 
-    Noise-filtered: the old destination must have been reported for at least
-    _DEST_MIN_CONSEC_FIXES consecutive fixes AND _DEST_MIN_STABLE_MIN minutes.
-    Excludes transitions to or from blank/null strings.
+    A reroute needs the canonical destination to change to a different port/LOCODE
+    (``app.reroutes``): padding (``KRINC@@@@@C``), berth or suffix changes
+    (``NLRTM`` -> ``NLRTM BO``, ``ROTTERDAM A`` -> ``ROTTERDAM AB``) and blanks are not
+    changes. Both the old and the new destination must be stable segments (held for
+    ``_DEST_MIN_CONSEC_FIXES`` fixes and ``_DEST_MIN_STABLE_MIN`` minutes), so a flicker is
+    skipped rather than counted twice. A -> B -> A within ``FLAP_WINDOW`` is the destination
+    field being edited, and neither leg is emitted.
 
     Returns dicts compatible with the ais_events table (type='reroute'):
       event_id, type, mmsi, mmsi2, start_ts, end_ts, lat, lon,
@@ -736,65 +753,58 @@ def destination_change_events(df: pd.DataFrame) -> list[dict]:
 
     for mmsi, grp in df.groupby("mmsi", sort=False):
         grp = grp.sort_values("snapshot_ts").reset_index(drop=True)
-        # Normalize: strip whitespace, uppercase, collapse multiple spaces
-        dest = grp["destination"].fillna("").str.strip().str.upper()
-        # Replace empty strings with a sentinel so groupby runs work
-        dest_clean = dest.replace("", None)
+        stable = [s for s in _destination_segments(grp) if _segment_is_stable(s)]
 
-        prev_dest: str | None = None
-        run_start_idx: int = 0
-        run_len: int = 0
-
-        for i in range(len(grp)):
-            cur_dest = dest_clean.iloc[i]
-            if cur_dest == prev_dest:
-                run_len += 1
-            else:
-                # Destination changed (or first fix)
-                if (
-                    prev_dest is not None
-                    and cur_dest is not None
-                    and run_len >= _DEST_MIN_CONSEC_FIXES
-                ):
-                    old_duration_min = (
-                        grp["snapshot_ts"].iloc[i - 1] - grp["snapshot_ts"].iloc[run_start_idx]
-                    ).total_seconds() / 60
-                    if (
-                        old_duration_min >= _DEST_MIN_STABLE_MIN
-                        and _dest_edit_dist(prev_dest, cur_dest) >= _DEST_MIN_EDIT_DIST
-                    ):
-                        change_fix = grp.iloc[i]
-                        change_ts_raw = change_fix["snapshot_ts"]
-                        change_ts = (
-                            change_ts_raw.to_pydatetime()
-                            if hasattr(change_ts_raw, "to_pydatetime")
-                            else change_ts_raw
-                        )
-                        results.append(
+        vessel_events: list[dict] = []
+        prev = None
+        for seg in stable:
+            if (
+                prev is not None
+                and prev["key"] != seg["key"]
+                and is_real_destination_change(prev["raw"], seg["raw"])
+            ):
+                change_fix = grp.iloc[seg["first_idx"]]
+                change_ts = seg["start_ts"]
+                change_ts = (
+                    change_ts.to_pydatetime() if hasattr(change_ts, "to_pydatetime") else change_ts
+                )
+                vessel_events.append(
+                    {
+                        "event_id": _event_id("reroute", int(mmsi), change_ts),
+                        "type": "reroute",
+                        "mmsi": int(mmsi),
+                        "mmsi2": None,
+                        "start_ts": change_ts,
+                        "end_ts": change_ts,
+                        "lat": float(change_fix["lat"]),
+                        "lon": float(change_fix["lon"]),
+                        "region": str(change_fix.get("region") or "") or None,
+                        "kind": change_fix.get("kind"),
+                        "segment": change_fix.get("segment"),
+                        "details": json.dumps(
                             {
-                                "event_id": _event_id("reroute", int(mmsi), change_ts),
-                                "type": "reroute",
-                                "mmsi": int(mmsi),
-                                "mmsi2": None,
-                                "start_ts": change_ts,
-                                "end_ts": change_ts,
-                                "lat": float(change_fix["lat"]),
-                                "lon": float(change_fix["lon"]),
-                                "region": str(change_fix.get("region") or "") or None,
-                                "kind": change_fix.get("kind"),
-                                "segment": change_fix.get("segment"),
-                                "details": json.dumps(
-                                    {
-                                        "old_destination": prev_dest,
-                                        "new_destination": cur_dest,
-                                        "fixes_at_old": run_len,
-                                    }
-                                ),
+                                "old_destination": prev["raw"],
+                                "new_destination": seg["raw"],
+                                "fixes_at_old": prev["n"],
                             }
-                        )
-                run_start_idx = i
-                run_len = 1
-                prev_dest = cur_dest
+                        ),
+                    }
+                )
+            prev = seg
+
+        drop = flap_event_ids(
+            (
+                e["event_id"],
+                e["mmsi"],
+                e["start_ts"],
+                json.loads(e["details"])["old_destination"],
+                json.loads(e["details"])["new_destination"],
+            )
+            for e in vessel_events
+        )
+        for e in vessel_events:
+            if e["event_id"] not in drop:
+                results.append(e)
 
     return results
 
@@ -1065,63 +1075,111 @@ def dark_voyage_events(events_df: pd.DataFrame) -> list[dict]:
 _SPOOF_JUMP_KM = 50.0  # minimum jump distance to flag
 _SPOOF_MAX_GAP_H = 0.5  # max time between fixes to call it a jump (not a gap)
 _SPOOF_MIN_SOG_KN = 2.0  # only flag if vessel was nominally moving
+# Fastest a cargo vessel can plausibly make good. A "jump" no longer than this speed over the
+# time the position was actually unchanged is a catch-up, not a spoof.
+_SPOOF_MAX_PLAUSIBLE_KN = 40.0
+# Feed-artifact rule: this many vessels showing the same displacement vector (within the
+# tolerance, in degrees) in the same snapshot is one receiver/batch event, not many spoofers.
+_SPOOF_COMMON_VECTOR_MIN = 3
+_SPOOF_COMMON_VECTOR_TOL_DEG = 0.05
+
+
+def _common_vector_artifacts(cands: list[dict]) -> set[int]:
+    """Indices of candidates that share a displacement vector with >= MIN-1 others at one ts."""
+    by_ts: dict[object, list[int]] = {}
+    for idx, c in enumerate(cands):
+        by_ts.setdefault(c["start_ts"], []).append(idx)
+    flagged: set[int] = set()
+    tol = _SPOOF_COMMON_VECTOR_TOL_DEG
+    for idxs in by_ts.values():
+        if len(idxs) < _SPOOF_COMMON_VECTOR_MIN:
+            continue
+        for i in idxs:
+            near = sum(
+                1
+                for j in idxs
+                if abs(cands[i]["_dlat"] - cands[j]["_dlat"]) <= tol
+                and abs(cands[i]["_dlon"] - cands[j]["_dlon"]) <= tol
+            )
+            if near >= _SPOOF_COMMON_VECTOR_MIN:
+                flagged.add(i)
+    return flagged
 
 
 def gps_spoof_events(df: pd.DataFrame) -> list[dict]:
     """Detect implausible position jumps that indicate GPS spoofing.
 
     For each vessel, compare consecutive AIS fixes. If two fixes within _SPOOF_MAX_GAP_H
-    of each other show displacement > _SPOOF_JUMP_KM, record a position_jump event.
+    of each other show displacement > _SPOOF_JUMP_KM, record a position_jump candidate.
+    Two feed artifacts are then removed (measured on the live store, 2026-11):
+
+    * Stale carry-forward. The collector snapshots every vessel's last known position, so a
+      vessel out of receiver coverage is repeated bit-identically for hours and then jumps
+      by sog x hours when it is heard again. The time the position was really unchanged
+      (not the 10-minute snapshot gap) is the elapsed time, and a jump coverable at
+      _SPOOF_MAX_PLAUSIBLE_KN over it is a catch-up, not a spoof.
+    * Common vector. >= _SPOOF_COMMON_VECTOR_MIN vessels jumping by the same vector in
+      the same snapshot is one feed event.
 
     Only vessels reporting SOG >= _SPOOF_MIN_SOG_KN are checked - anchored vessels
     occasionally report stale positions and create false positives.
 
     Returns dicts compatible with ais_events (type='spoof').
-    details JSON: {jump_km, dt_minutes, reported_sog, from_lat, from_lon, to_lat, to_lon}
+    details JSON: {jump_km, dt_minutes, reported_sog, from_lat, from_lon, [stale_minutes]}
     """
     if df.empty:
         return []
 
-    results: list[dict] = []
+    cands: list[dict] = []
 
     for mmsi, grp in df.groupby("mmsi"):
         mmsi_int = int(mmsi)
         g = grp.sort_values("snapshot_ts").reset_index(drop=True)
         if len(g) < 2:
             continue
+        ts = list(g["snapshot_ts"])
+        lat = g["lat"].to_numpy(dtype=float)
+        lon = g["lon"].to_numpy(dtype=float)
+        sog_arr = g["sog"].to_numpy(dtype=float) if "sog" in g.columns else np.zeros(len(g))
+        # index where the run of identical positions that ends at i-1 began
+        anchor = 0
 
         for i in range(1, len(g)):
-            prev = g.iloc[i - 1]
-            curr = g.iloc[i]
+            if lat[i] == lat[i - 1] and lon[i] == lon[i - 1]:
+                continue
+            run_start = anchor
+            anchor = i
 
-            dt_h = (curr["snapshot_ts"] - prev["snapshot_ts"]).total_seconds() / 3600
+            dt_h = (ts[i] - ts[i - 1]).total_seconds() / 3600
             if dt_h <= 0 or dt_h > _SPOOF_MAX_GAP_H:
                 continue
 
-            sog = (
-                float(curr["sog"])
-                if curr.get("sog") is not None
-                and not (isinstance(curr.get("sog"), float) and pd.isna(curr["sog"]))
-                else 0.0
-            )
+            sog = 0.0 if np.isnan(sog_arr[i]) else float(sog_arr[i])
             if sog < _SPOOF_MIN_SOG_KN:
                 continue
 
-            dist_m = _haversine_m(
-                float(prev["lat"]), float(prev["lon"]), float(curr["lat"]), float(curr["lon"])
-            )
-            jump_km = dist_m / 1000.0
-
+            if (lat[i - 1] == 0.0 and lon[i - 1] == 0.0) or (lat[i] == 0.0 and lon[i] == 0.0):
+                continue  # (0, 0) is AIS "no position", not a place a vessel jumped to
+            jump_km = _haversine_m(lat[i - 1], lon[i - 1], lat[i], lon[i]) / 1000.0
             if jump_km < _SPOOF_JUMP_KM:
                 continue
 
-            start_ts = (
-                curr["snapshot_ts"].to_pydatetime()
-                if hasattr(curr["snapshot_ts"], "to_pydatetime")
-                else curr["snapshot_ts"]
-            )
+            unchanged_h = max((ts[i] - ts[run_start]).total_seconds() / 3600, dt_h)
+            if jump_km <= _SPOOF_MAX_PLAUSIBLE_KN * 1.852 * unchanged_h:
+                continue
 
-            results.append(
+            start_ts = ts[i].to_pydatetime() if hasattr(ts[i], "to_pydatetime") else ts[i]
+            row = g.iloc[i]
+            details = {
+                "jump_km": round(jump_km, 1),
+                "dt_minutes": round(dt_h * 60, 1),
+                "reported_sog": round(sog, 1),
+                "from_lat": round(float(lat[i - 1]), 4),
+                "from_lon": round(float(lon[i - 1]), 4),
+            }
+            if unchanged_h > dt_h:
+                details["stale_minutes"] = round(unchanged_h * 60, 1)
+            cands.append(
                 {
                     "event_id": _event_id("spoof", mmsi_int, start_ts, 0),
                     "type": "spoof",
@@ -1129,21 +1187,23 @@ def gps_spoof_events(df: pd.DataFrame) -> list[dict]:
                     "mmsi2": None,
                     "start_ts": start_ts,
                     "end_ts": start_ts,
-                    "lat": float(curr["lat"]),
-                    "lon": float(curr["lon"]),
-                    "region": str(curr.get("region") or "") or None,
-                    "kind": str(curr.get("kind") or "") or None,
-                    "segment": str(curr.get("segment") or "") or None,
-                    "details": json.dumps(
-                        {
-                            "jump_km": round(jump_km, 1),
-                            "dt_minutes": round(dt_h * 60, 1),
-                            "reported_sog": round(sog, 1),
-                            "from_lat": round(float(prev["lat"]), 4),
-                            "from_lon": round(float(prev["lon"]), 4),
-                        }
-                    ),
+                    "lat": float(lat[i]),
+                    "lon": float(lon[i]),
+                    "region": str(row.get("region") or "") or None,
+                    "kind": str(row.get("kind") or "") or None,
+                    "segment": str(row.get("segment") or "") or None,
+                    "details": json.dumps(details),
+                    "_dlat": float(lat[i] - lat[i - 1]),
+                    "_dlon": float(lon[i] - lon[i - 1]),
                 }
             )
 
+    artifacts = _common_vector_artifacts(cands)
+    results = []
+    for idx, c in enumerate(cands):
+        if idx in artifacts:
+            continue
+        c.pop("_dlat")
+        c.pop("_dlon")
+        results.append(c)
     return results

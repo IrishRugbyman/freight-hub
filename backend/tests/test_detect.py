@@ -714,15 +714,15 @@ def test_spoof_fires_large_jump():
         {
             "mmsi": 7001,
             "snapshot_ts": _NOW - timedelta(minutes=20),
-            "lat": 0.0,
-            "lon": 0.0,
+            "lat": 10.0,
+            "lon": 20.0,
             "sog": 12.0,
         },
         {
             "mmsi": 7001,
             "snapshot_ts": _NOW - timedelta(minutes=5),
-            "lat": 2.7,
-            "lon": 0.0,
+            "lat": 12.7,
+            "lon": 20.0,
             "sog": 14.0,
         },
         # ~300 km jump in 15 min
@@ -742,15 +742,15 @@ def test_spoof_no_fire_slow_vessel():
         {
             "mmsi": 7002,
             "snapshot_ts": _NOW - timedelta(minutes=20),
-            "lat": 0.0,
-            "lon": 0.0,
+            "lat": 10.0,
+            "lon": 20.0,
             "sog": 0.1,
         },
         {
             "mmsi": 7002,
             "snapshot_ts": _NOW - timedelta(minutes=5),
-            "lat": 2.7,
-            "lon": 0.0,
+            "lat": 12.7,
+            "lon": 20.0,
             "sog": 0.2,
         },
     ]
@@ -764,15 +764,15 @@ def test_spoof_no_fire_small_jump():
         {
             "mmsi": 7003,
             "snapshot_ts": _NOW - timedelta(minutes=20),
-            "lat": 0.0,
-            "lon": 0.0,
+            "lat": 10.0,
+            "lon": 20.0,
             "sog": 15.0,
         },
         {
             "mmsi": 7003,
             "snapshot_ts": _NOW - timedelta(minutes=10),
-            "lat": 0.05,
-            "lon": 0.0,
+            "lat": 10.05,
+            "lon": 20.0,
             "sog": 15.0,
         },
         # ~5.5 km
@@ -787,11 +787,11 @@ def test_spoof_no_fire_long_gap():
         {
             "mmsi": 7004,
             "snapshot_ts": _NOW - timedelta(hours=2),
-            "lat": 0.0,
-            "lon": 0.0,
+            "lat": 10.0,
+            "lon": 20.0,
             "sog": 15.0,
         },
-        {"mmsi": 7004, "snapshot_ts": _NOW, "lat": 2.7, "lon": 0.0, "sog": 14.0},
+        {"mmsi": 7004, "snapshot_ts": _NOW, "lat": 12.7, "lon": 20.0, "sog": 14.0},
     ]
     result = gps_spoof_events(_spoof_df(rows))
     assert len(result) == 0

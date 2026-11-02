@@ -163,6 +163,12 @@ fixing the underlying footprint - and note systemd's cgroup accounting reads rou
 above `/usr/bin/time` RSS here, because it counts the page cache for the ~516 MB scratch copy,
 so size caps against `MemoryPeak` rather than against an RSS measurement.
 
+**Event noise.** What counts as a real `reroute` lives in `app/reroutes.py` (canonical port key,
+AIS `@` padding cut, A->B->A flap window), shared by the detector, the risk scores and
+`analytics/cleanup_noise.py`. `position_jump` (`spoof`) drops stale carry-forward catch-ups and
+common-vector feed artifacts. Rows stored before the fix are purged by hand (dry run by default):
+`flock -w 3600 data/.analytics.lock .venv/bin/python -m analytics.cleanup_noise [--days N] [--apply]`.
+
 Per-account quotas on the crawlers are not tuning knobs: raising the Equasis rate locks the
 account for 7 days, and MyShipTracking is anonymous but IP-rate-limited. See the root CLAUDE.md.
 
