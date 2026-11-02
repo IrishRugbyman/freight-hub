@@ -157,6 +157,17 @@ chunked output is frame-identical to the unchunked. A third instance was `eta_la
 open episodes across slice edges (`tests/test_eta_mine_chunking.py`). If a stage's memory grows with calendar
 time rather than with workload, look for this shape first.
 
+Stage 7c (`eta_samples`) had a fourth kind of growth, plain over-holding: the whole ~6.6M-row
+table was built as one frame, `copy()`-ed for route enrichment and persisted from a third copy
+(4.88 GB peak, 2406 s on 2026-11-02). It now streams: `eta_backtest.iter_sample_chunks` yields
+one `_TRACK_CHUNK_DAYS` slice at a time (built columnar, not a dict and six `.iloc` per row),
+`eta_samples._stream_samples` enriches it against one shared `RouteCache` and inserts it at
+once, and only `_SCORE_COLS` (label columns categorical) stay resident for the scorers. Two
+values need the whole table and are finalised in SQL on the persisted rows afterwards:
+`route_method` of unrouted rows (`_backfill_route_methods`) and canal `dest_queue_h`
+(`_refresh_dest_queue`, after the staging is measured). Pinned frame-identical to the old
+whole-frame pipeline, mutations included, by `tests/test_eta_sample_streaming.py`.
+
 `MemoryMax` keeps an overrun a contained cgroup OOM rather than a global one that could pick
 postgres or the collector as its victim: 3G hourly, 5G daily. Do not raise either without
 fixing the underlying footprint - and note systemd's cgroup accounting reads roughly 1.17x

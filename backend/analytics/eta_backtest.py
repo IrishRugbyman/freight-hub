@@ -132,6 +132,38 @@ def route_eta_fn(obs: dict) -> float:
 # ---------------------------------------------------------------------------
 
 
+def iter_sample_chunks(conn: duckdb.DuckDBPyConnection, ais_query):
+    """Yield the per-observation sample table one arrival chunk at a time.
+
+    The streaming primitive behind :func:`build_samples`. Each yielded frame holds
+    the rows of one `_TRACK_CHUNK_DAYS` slice of arrivals and is never empty;
+    concatenating them in order is exactly the old whole-table frame. The daily
+    job consumes the chunks directly (enrich, persist, accumulate) so it never
+    holds a second copy of the table next to the one it scores: the concat of
+    ~7M rows plus the `copy()` in route enrichment was the 4.9 GB peak of stage 7c.
+    """
+    conn.execute(ETA_SCHEMA)
+    arrivals = conn.execute(
+        "SELECT a.mmsi, a.target_id, a.arrival_ts, a.approach_start_ts, a.segment, a.laden, "
+        "       t.lat AS t_lat, t.lon AS t_lon, t.target_type, t.is_canal "
+        "FROM eta_arrivals a JOIN eta_targets t USING (target_id)"
+    ).df()
+    if arrivals.empty:
+        return
+
+    arrivals["arrival_ts"] = pd.to_datetime(arrivals["arrival_ts"])
+    arrivals["approach_start_ts"] = pd.to_datetime(arrivals["approach_start_ts"])
+
+    for chunk in _arrival_chunks(arrivals):
+        track_by_mmsi = _load_tracks(ais_query, chunk)
+        if not track_by_mmsi:
+            continue
+        frame = _samples_for_chunk(chunk, track_by_mmsi)
+        del track_by_mmsi  # the frames are the memory; do not hold two chunks
+        if not frame.empty:
+            yield frame
+
+
 def build_samples(
     conn: duckdb.DuckDBPyConnection,
     ais_query,
@@ -143,35 +175,7 @@ def build_samples(
     emit one row per observation with the actual `remaining_h` label and the
     great-circle distance to the target.
     """
-    conn.execute(ETA_SCHEMA)
-    arrivals = conn.execute(
-        "SELECT a.mmsi, a.target_id, a.arrival_ts, a.approach_start_ts, a.segment, a.laden, "
-        "       t.lat AS t_lat, t.lon AS t_lon, t.target_type, t.is_canal "
-        "FROM eta_arrivals a JOIN eta_targets t USING (target_id)"
-    ).df()
-    if arrivals.empty:
-        return pd.DataFrame()
-
-    arrivals["arrival_ts"] = pd.to_datetime(arrivals["arrival_ts"])
-    arrivals["approach_start_ts"] = pd.to_datetime(arrivals["approach_start_ts"])
-
-    # Each chunk is converted to columnar form immediately rather than
-    # accumulating one flat list of ~3.1M dicts. Measured on the full production
-    # history this made **no difference to peak RSS** (3.84 GB before, 3.87 GB
-    # after), so it is not the memory fix - the chunked track load below is. It
-    # is kept because holding millions of dicts is worse practice regardless, and
-    # it reduces allocator churn; it is documented here as measured-neutral so
-    # nobody credits it with a saving it does not deliver.
-    frames: list[pd.DataFrame] = []
-    for chunk in _arrival_chunks(arrivals):
-        track_by_mmsi = _load_tracks(ais_query, chunk)
-        if not track_by_mmsi:
-            continue
-        rows = _samples_for_chunk(chunk, track_by_mmsi)
-        del track_by_mmsi  # the frames are the memory; do not hold two chunks
-        if rows:
-            frames.append(pd.DataFrame(rows))
-        del rows
+    frames = list(iter_sample_chunks(conn, ais_query))
     if not frames:
         return pd.DataFrame()
     return pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
@@ -236,9 +240,17 @@ def _load_tracks(ais_query, chunk: pd.DataFrame) -> dict[int, pd.DataFrame]:
     return {int(m): g for m, g in tracks.groupby("mmsi", sort=False)}
 
 
-def _samples_for_chunk(chunk: pd.DataFrame, track_by_mmsi: dict[int, pd.DataFrame]) -> list[dict]:
-    """Per-observation rows for one chunk of arrivals. Pure; no I/O."""
-    rows: list[dict] = []
+def _samples_for_chunk(chunk: pd.DataFrame, track_by_mmsi: dict[int, pd.DataFrame]) -> pd.DataFrame:
+    """Per-observation frame for one chunk of arrivals. Pure; no I/O.
+
+    Columnar: each arrival contributes whole arrays, concatenated once at the end.
+    The earlier version appended one dict per observation and read six values per
+    row through `Series.iloc`, which was the hot loop of stage 7c (millions of
+    scalar pandas lookups) and held a Python dict per row until the chunk ended.
+    The columns, their order and dtypes are unchanged;
+    `tests/test_eta_sample_streaming.py` pins that against the row-wise original.
+    """
+    cols: dict[str, list] = {c: [] for c in _SAMPLE_COLS}
     for mmsi, mgrp in chunk.groupby("mmsi", sort=False):
         track = track_by_mmsi.get(int(mmsi))
         if track is None or track.empty:
@@ -260,39 +272,82 @@ def _samples_for_chunk(chunk: pd.DataFrame, track_by_mmsi: dict[int, pd.DataFram
             # Thin to ~1 fix per cadence bucket (keep first fix in each bucket).
             bucket = np.floor(remaining_h / _SAMPLE_CADENCE_H).astype(int)
             keep = np.concatenate(([True], np.diff(bucket) != 0))
+            # A fix at or after the arrival instant carries no lead time.
+            keep &= remaining_h > 0
+            if not keep.any():
+                continue
             w = window[keep]
             rem = remaining_h[keep]
-            trail = trail_full[keep]
-            draught_w = w["draught"].to_numpy()
-            gc = haversine_nm_vec(w["lat"].values, w["lon"].values, arr.t_lat, arr.t_lon)
-            bearing = _bearing_vec(w["lat"].values, w["lon"].values, arr.t_lat, arr.t_lon)
-            vid = voyage_id(arr.mmsi, arr.target_id, arr.arrival_ts)
-            for j in range(len(w)):
-                if rem[j] <= 0:
-                    continue
-                rows.append(
-                    {
-                        "voyage_id": vid,
-                        "mmsi": int(arr.mmsi),
-                        "target_id": arr.target_id,
-                        "target_type": arr.target_type,
-                        "is_canal": bool(arr.is_canal),
-                        "arrival_ts": arr.arrival_ts.to_pydatetime(),
-                        "obs_ts": w["snapshot_ts"].iloc[j].to_pydatetime(),
-                        "obs_lat": float(w["lat"].iloc[j]),
-                        "obs_lon": float(w["lon"].iloc[j]),
-                        "remaining_h": float(rem[j]),
-                        "gc_dist_nm": float(gc[j]),
-                        "sog": float(w["sog"].iloc[j]) if pd.notna(w["sog"].iloc[j]) else 0.0,
-                        "sog_trail6h": (float(trail[j]) if pd.notna(trail[j]) else None),
-                        "draught": (float(draught_w[j]) if pd.notna(draught_w[j]) else None),
-                        "approach_bearing": (float(bearing[j]) if pd.notna(bearing[j]) else None),
-                        "segment": (str(arr.segment) if pd.notna(arr.segment) else None),
-                        "laden": (bool(arr.laden) if pd.notna(arr.laden) else None),
-                        "lead_bucket": lead_bucket(float(rem[j])),
-                    }
-                )
-    return rows
+            lat = w["lat"].to_numpy(dtype=float)
+            lon = w["lon"].to_numpy(dtype=float)
+            sog = w["sog"].to_numpy(dtype=float)
+            n = len(w)
+            cols["voyage_id"].append(
+                np.full(n, voyage_id(arr.mmsi, arr.target_id, arr.arrival_ts), dtype=np.int64)
+            )
+            cols["mmsi"].append(np.full(n, int(arr.mmsi), dtype=np.int64))
+            cols["target_id"].extend([arr.target_id] * n)
+            cols["target_type"].extend([arr.target_type] * n)
+            cols["is_canal"].extend([bool(arr.is_canal)] * n)
+            cols["arrival_ts"].extend([arr.arrival_ts.to_pydatetime()] * n)
+            cols["obs_ts"].append(w["snapshot_ts"].to_numpy().astype("datetime64[us]"))
+            cols["obs_lat"].append(lat)
+            cols["obs_lon"].append(lon)
+            cols["remaining_h"].append(rem)
+            cols["gc_dist_nm"].append(haversine_nm_vec(lat, lon, arr.t_lat, arr.t_lon))
+            cols["sog"].append(np.where(np.isnan(sog), 0.0, sog))
+            cols["sog_trail6h"].append(trail_full[keep])
+            cols["draught"].append(w["draught"].to_numpy(dtype=float))
+            cols["approach_bearing"].append(_bearing_vec(lat, lon, arr.t_lat, arr.t_lon))
+            cols["segment"].extend([str(arr.segment) if pd.notna(arr.segment) else None] * n)
+            cols["laden"].extend([bool(arr.laden) if pd.notna(arr.laden) else None] * n)
+            cols["lead_bucket"].extend(lead_buckets(rem).tolist())
+    if not cols["voyage_id"]:
+        return pd.DataFrame()
+    return pd.DataFrame(
+        {c: (np.concatenate(v) if c in _ARRAY_COLS else v) for c, v in cols.items()}
+    )
+
+
+# Column order of the sample frame, and which columns are accumulated as arrays.
+# The rest are per-arrival constants repeated as Python lists, so pandas infers
+# their dtype exactly as it did from the old list of row dicts (bool vs object
+# for `laden`, str for the labels, datetime64 for the timestamps).
+_SAMPLE_COLS = [
+    "voyage_id",
+    "mmsi",
+    "target_id",
+    "target_type",
+    "is_canal",
+    "arrival_ts",
+    "obs_ts",
+    "obs_lat",
+    "obs_lon",
+    "remaining_h",
+    "gc_dist_nm",
+    "sog",
+    "sog_trail6h",
+    "draught",
+    "approach_bearing",
+    "segment",
+    "laden",
+    "lead_bucket",
+]
+_ARRAY_COLS = frozenset(
+    {
+        "voyage_id",
+        "mmsi",
+        "obs_ts",
+        "obs_lat",
+        "obs_lon",
+        "remaining_h",
+        "gc_dist_nm",
+        "sog",
+        "sog_trail6h",
+        "draught",
+        "approach_bearing",
+    }
+)
 
 
 # ---------------------------------------------------------------------------

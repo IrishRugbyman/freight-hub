@@ -152,8 +152,19 @@ def _apply_dest_queue(out: pd.DataFrame) -> None:
     out["dest_queue_h"] = np.where(canal, staging, 0.0)
 
 
-def enrich_routes(conn: duckdb.DuckDBPyConnection, samples: pd.DataFrame) -> pd.DataFrame:
+def enrich_routes(
+    conn: duckdb.DuckDBPyConnection,
+    samples: pd.DataFrame,
+    cache: RouteCache | None = None,
+    pair_method: dict[tuple[str, str], str] | None = None,
+) -> pd.DataFrame:
     """Add `route_dist_nm` + `route_method` to a samples frame (memoized).
+
+    ``cache`` lets the streaming build share one `RouteCache` across chunks, so the
+    on-disk cache is read once and a cell routed in an early chunk is a hit in the
+    later ones; omitted, a fresh one is loaded for this call. ``pair_method`` is the
+    streaming build's shared (cell, target) -> method map; see
+    :func:`backfill_route_methods` for why it exists.
 
     One `RouteCache` for the whole frame: existing (cell, target) distances are
     served from `eta_route_cache`, only never-seen cells hit searoute, and the new
@@ -193,7 +204,8 @@ def enrich_routes(conn: duckdb.DuckDBPyConnection, samples: pd.DataFrame) -> pd.
         t[0]: {"target_id": t[0], "lat": float(t[1]), "lon": float(t[2])}
         for t in conn.execute("SELECT target_id, lat, lon FROM eta_targets").fetchall()
     }
-    cache = RouteCache(conn)
+    if cache is None:
+        cache = RouteCache(conn)
 
     out = samples.copy()
 
@@ -216,7 +228,8 @@ def enrich_routes(conn: duckdb.DuckDBPyConnection, samples: pd.DataFrame) -> pd.
         tuple[str, str], tuple[float, float, float]
     ] = {}  # -> (cell_lat, cell_lon, gc_cell)
     pair_route: dict[tuple[str, str], float] = {}
-    pair_method: dict[tuple[str, str], str] = {}
+    if pair_method is None:
+        pair_method = {}
     for fc, tid, clat, clon in zip(
         from_cells[routable_mask],
         tids[routable_mask],
@@ -270,9 +283,68 @@ def enrich_routes(conn: duckdb.DuckDBPyConnection, samples: pd.DataFrame) -> pd.
         method_arr[i] = "gc"
 
     out["route_dist_nm"] = route_arr
-    out["route_method"] = method_arr
+    # Explicit str dtype: pandas infers it from the values, so a chunk whose fixes
+    # were all unrouted (all None) came out `object` and turned the concat of chunks
+    # into `object`, unlike the whole-frame build. Pinning it keeps chunks uniform.
+    out["route_method"] = pd.Series(method_arr, index=out.index, dtype="str")
     _add_physics_features(out)
     return out
+
+
+def _backfill_route_methods(
+    conn: duckdb.DuckDBPyConnection, pair_method: dict[tuple[str, str], str]
+) -> None:
+    """Give not-underway rows the method of their (cell, target) pair, in SQL.
+
+    On the whole table, a row that was not routed (stopped, SOG below the underway
+    gate) still carries the `route_method` of its (cell, target) pair whenever any
+    underway row anywhere in the table routed that pair, with a NULL `route_dist_nm`.
+    Chunked enrichment only sees its own chunk's pairs, so those rows are written
+    NULL whenever the routing row sits in a later chunk. Once every chunk has
+    contributed to the shared ``pair_method`` map, this restores the whole-table
+    value on the persisted rows. Rows that already have a method are never touched.
+    The cell key is built exactly as `enrich_routes` builds it (``{lat:.3f},{lon:.3f}``
+    of the grid-cell centre).
+    """
+    if not pair_method:
+        return
+    pairs = pd.DataFrame(
+        [(cell, tid, m) for (cell, tid), m in pair_method.items()],
+        columns=["cell", "target_id", "method"],
+    )
+    conn.register("_pair_method", pairs)
+    try:
+        g = float(ROUTE_CACHE_GRID)
+        conn.execute(
+            "UPDATE eta_samples SET route_method = m.method FROM _pair_method m "
+            "WHERE eta_samples.route_method IS NULL AND eta_samples.target_id = m.target_id "
+            "AND printf('%.3f,%.3f', "
+            f"floor(eta_samples.obs_lat / {g!r}) * {g!r} + {g / 2.0!r}, "
+            f"floor(eta_samples.obs_lon / {g!r}) * {g!r} + {g / 2.0!r}) = m.cell"
+        )
+    finally:
+        conn.unregister("_pair_method")
+
+
+def _refresh_dest_queue(conn: duckdb.DuckDBPyConnection) -> None:
+    """Rewrite persisted ``dest_queue_h`` of canal rows with the installed staging.
+
+    SQL twin of :func:`_apply_dest_queue`, run on the table after canal staging was
+    measured (rows are written before it is known, one chunk at a time). Non-canal
+    rows are 0.0 from the start and stay so.
+    """
+    from quant_lib.freight.eta import canal_staging_hours
+
+    for (tid,) in conn.execute(
+        "SELECT DISTINCT target_id FROM eta_samples WHERE is_canal"
+    ).fetchall():
+        conn.execute(
+            "UPDATE eta_samples SET dest_queue_h = CASE WHEN "
+            "(CASE WHEN route_dist_nm IS NOT NULL AND isfinite(route_dist_nm) "
+            " THEN route_dist_nm ELSE gc_dist_nm END) <= ? THEN ? ELSE 0.0 END "
+            "WHERE target_id = ? AND is_canal",
+            [float(CANAL_STAGING_BAND_NM), float(canal_staging_hours(str(tid))), tid],
+        )
 
 
 def persist_samples(conn: duckdb.DuckDBPyConnection, samples: pd.DataFrame) -> int:
@@ -287,22 +359,30 @@ def persist_samples(conn: duckdb.DuckDBPyConnection, samples: pd.DataFrame) -> i
     if samples.empty:
         log.warning("no eta_samples to persist (eta_arrivals empty?)")
         return 0
-    # Register the DataFrame as a virtual table and insert with one vectorized
-    # bulk copy. This is ~500x faster than executemany for 1M+ rows because
-    # DuckDB avoids Python round-trips per row.
-    frame = samples[_PERSIST_COLS]
-    conn.register("_samples_frame", frame)
-    conn.execute(
-        "INSERT OR REPLACE INTO eta_samples ("
-        + ", ".join(_PERSIST_COLS)
-        + ") SELECT "
-        + ", ".join(_PERSIST_COLS)
-        + " FROM _samples_frame"
-    )
-    conn.unregister("_samples_frame")
+    _insert_samples(conn, samples)
     n = conn.execute("SELECT count(*) FROM eta_samples").fetchone()[0]
     log.info("persisted %d eta_samples", n)
     return int(n)
+
+
+def _insert_samples(conn: duckdb.DuckDBPyConnection, frame: pd.DataFrame) -> None:
+    """Bulk-insert one frame (or chunk) into `eta_samples` without clearing it.
+
+    Register the DataFrame as a virtual table and insert with one vectorized bulk
+    copy. This is ~500x faster than executemany for 1M+ rows because DuckDB avoids
+    Python round-trips per row.
+    """
+    conn.register("_samples_frame", frame[_PERSIST_COLS])
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO eta_samples ("
+            + ", ".join(_PERSIST_COLS)
+            + ") SELECT "
+            + ", ".join(_PERSIST_COLS)
+            + " FROM _samples_frame"
+        )
+    finally:
+        conn.unregister("_samples_frame")
 
 
 # Long-haul targets where great-circle most understates the voyage (cape rounding
@@ -413,26 +493,154 @@ def run_in_conn(
     ``baselines/*.csv`` reference snapshots; the standalone entry passes ``True``.
     """
     conn.execute(ETA_SAMPLES_SCHEMA)
-    samples = bt.build_samples(conn, ais_query)
-    log.info("built %d approach samples", len(samples))
-    samples = enrich_routes(conn, samples)
+    samples = _stream_samples(conn, ais_query)
+    metrics = score_baselines(conn, samples, export_csv=export_csv)
+    _log_long_haul_improvement(conn, samples)
+    return metrics
+
+
+# Columns the scorers (baselines, physics interval, ML hold-out, long-haul log) read.
+# The persisted-only columns (mmsi, obs_ts, obs_lat, obs_lon, route_method) go to the
+# table and are not kept in memory.
+_SCORE_COLS = [
+    "voyage_id",
+    "arrival_ts",
+    "target_id",
+    "target_type",
+    "is_canal",
+    "remaining_h",
+    "route_dist_nm",
+    "gc_dist_nm",
+    "sog",
+    "sog_trail6h",
+    "service_speed",
+    "draught",
+    "dest_queue_h",
+    "approach_bearing",
+    "segment",
+    "laden",
+    "lead_bucket",
+]
+# Low-cardinality labels held as categoricals in the scoring frame (1-2 bytes a row
+# instead of an 8-byte pointer to a Python str).
+_CATEGORY_COLS = ("target_id", "target_type", "segment", "lead_bucket")
+
+
+def _release_heap() -> None:
+    """Hand freed heap back to the OS (glibc only; a no-op elsewhere).
+
+    Building ~7M rows allocates millions of short-lived Python objects and track
+    frames. They are freed, but glibc keeps the fragmented arenas, so resident memory
+    stays several hundred MB above the live data into the scoring phase that follows.
+    """
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+def _label_categories(conn: duckdb.DuckDBPyConnection) -> dict[str, list[str]]:
+    """Every value the label columns can take, so chunks share one categorical dtype."""
+    q = conn.execute
+    return {
+        "target_type": [r[0] for r in q("SELECT DISTINCT target_type FROM eta_targets").fetchall()],
+        "segment": [
+            r[0]
+            for r in q(
+                "SELECT DISTINCT segment FROM eta_arrivals WHERE segment IS NOT NULL"
+            ).fetchall()
+        ],
+        "lead_bucket": list(bt._LEAD_LABELS),
+    }
+
+
+def _stream_samples(conn: duckdb.DuckDBPyConnection, ais_query) -> pd.DataFrame:
+    """Build, enrich and persist `eta_samples` chunk by chunk; return the scoring frame.
+
+    Stage 7c used to build the whole table as one frame, `copy()` it for route
+    enrichment, build a string array per row inside that, persist it from a third
+    copy and score it: several copies of ~7M rows alive at once (4.9 GB). Here each
+    arrival chunk is built, enriched against one shared route cache and written to
+    `eta_samples` at once; only the `_SCORE_COLS` of it stay in memory. Two columns
+    depend on the whole table and are finalised on the persisted rows afterwards:
+    ``route_method`` of unrouted rows (`_backfill_route_methods`) and ``dest_queue_h``
+    of canal rows (`_refresh_dest_queue`, needs the measured canal staging). The
+    returned frame has the same rows, order and values as the old scoring frame, over
+    `_SCORE_COLS`, with the label columns categorical.
+    """
+    from analytics import eta_canal_queue
+    from quant_lib.freight.eta import set_measured_staging
+
+    conn.execute(ETA_SAMPLES_SCHEMA)
+    conn.execute("DELETE FROM eta_samples")
+    cache = RouteCache(conn)
+    categories = _label_categories(conn)
+    pair_method: dict[tuple[str, str], str] = {}
+    chunks: list[pd.DataFrame] = []
+    canal_rows: list[pd.DataFrame] = []
+    n_built = 0
+    for raw in bt.iter_sample_chunks(conn, ais_query):
+        n_built += len(raw)
+        chunk = enrich_routes(conn, raw, cache=cache, pair_method=pair_method)
+        del raw
+        _insert_samples(conn, chunk)
+        # An explicit copy: under copy-on-write a column selection can keep sharing
+        # the consolidated blocks of `chunk`, which would pin the persisted-only
+        # columns in memory for the whole run.
+        keep = chunk[_SCORE_COLS].copy()
+        for col, cats in categories.items():
+            keep[col] = pd.Categorical(keep[col], categories=cats)
+        canal_rows.append(keep[keep["is_canal"].fillna(False).astype(bool)])
+        chunks.append(keep)
+        del chunk
+    log.info("built %d approach samples", n_built)
+    _release_heap()
+    if not chunks:
+        log.warning("no eta_samples to persist (eta_arrivals empty?)")
+        empty = enrich_routes(conn, pd.DataFrame())
+        set_measured_staging(eta_canal_queue.run_in_conn(conn, empty))
+        return empty
+
+    _backfill_route_methods(conn, pair_method)
 
     # Measure the real per-canal staging ("canal queue") from these freshly built
     # transit tracks and install it process-wide, so the dest_queue_h feature, the
     # physics queue term (scoring below), and live serving all read the measured
     # figure instead of the nominal constant. Leakage-safe: mined from completed
-    # transits, never the fix being predicted.
-    from analytics import eta_canal_queue
-    from quant_lib.freight.eta import set_measured_staging
+    # transits, never the fix being predicted. Only canal rows enter the
+    # measurement, so the canal subset is all it needs.
+    canal = pd.concat(canal_rows, ignore_index=True)
+    del canal_rows
+    set_measured_staging(eta_canal_queue.run_in_conn(conn, canal))
+    del canal
 
-    measured = eta_canal_queue.run_in_conn(conn, samples)
-    set_measured_staging(measured)
-    _apply_dest_queue(samples)  # refresh the feature with the installed staging
+    _refresh_dest_queue(conn)
+    for keep in chunks:
+        _apply_dest_queue(keep)
+    n = conn.execute("SELECT count(*) FROM eta_samples").fetchone()[0]
+    log.info("persisted %d eta_samples", n)
+    samples = _concat_columns(chunks)
+    _release_heap()
+    return samples
 
-    persist_samples(conn, samples)
-    metrics = score_baselines(conn, samples, export_csv=export_csv)
-    _log_long_haul_improvement(conn, samples)
-    return metrics
+
+def _concat_columns(chunks: list[pd.DataFrame]) -> pd.DataFrame:
+    """Concatenate chunk frames one column at a time, freeing each as it is joined.
+
+    A plain `pd.concat(chunks)` holds every chunk and the result together (2x the
+    frame). Column-wise, only one column is ever duplicated. Label columns become
+    categoricals here. Consumes ``chunks`` (they are emptied).
+    """
+    data: dict[str, pd.Series] = {}
+    for col in _SCORE_COLS:
+        joined = pd.concat([c[col] for c in chunks], ignore_index=True)
+        for c in chunks:
+            del c[col]
+        data[col] = joined.astype("category") if col == "target_id" else joined
+    chunks.clear()
+    return pd.DataFrame(data)
 
 
 def run() -> pd.DataFrame:
