@@ -4,6 +4,59 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-11-02 - Audit fixes: nightly OOM, event noise, slow endpoints, mobile
+
+Audit of 2026-11-01 (live walkthrough of every page plus a code-health pass). Fixes below,
+in the order they shipped.
+
+**Nightly derived job OOM-killed two nights running (2026-10-31, 2026-11-01).** It died at
+its 5G cap in `eta_labels.mine_arrivals` right after the Rotterdam target: the ratchet
+shape again, one whole-history bbox load per target from 2026-01-01. Now read in 30-day
+slices with the haversine ring cut in SQL and one open approach per vessel carried across
+slices. Identical rows to the old code on Richards Bay + Zeebrugge (9,225 rows,
+`check_exact`); Rotterdam alone 1.41 GB peak RSS. The rerun on 2026-11-02 then completed
+but at 5.0G peak plus 1.2G swap: stage 7c (`eta_samples`, 2,406 s) held the 6.6M-row
+sample table several times over. It now streams per chunk into DuckDB and finalises the
+two whole-table columns in SQL: 3.45 GB peak and 1,325 s at full scale, identical output
+on a 1.26M-row subset, four injected-defect tests. First production run on the new code
+is the 2026-11-03 03:20 timer.
+
+**Event noise.** One reroute definition (`app/reroutes.py`): AIS `@` padding stripped,
+berth and suffix variants folded to the port, A->B->A inside 6 h dropped, unrecognised
+free text needs edit distance >= 3. Position jumps: the cause was carry-forward, vessels
+out of coverage repeated at a bit-identical position for ~2 h in `ais_snapshots` and then
+"jumping" when heard again; jumps now measure from the last real position change, drop
+anything 40 kn could cover, and drop three or more vessels jumping by one vector.
+`analytics/cleanup_noise.py --apply` removed 20,112 of 115,241 stored reroutes and
+12,712 of 15,164 position jumps. The vessel risk score (a ballast Supramax read Critical
+85/100 on 17 "reroutes") counts only real reroutes. The nav badge counts dark voyages +
+position jumps in 24 h instead of a permanent 99+.
+
+**Slow analytics endpoints.** The Risk tab took ~23 s to settle. Time was Python, not SQL
+(`iterrows` and per-row pandas, a 115k-row JSON reroute parse per request). Vectorised;
+the 8 Risk-tab calls fired together now finish in ~4 s on the single uvicorn worker, each
+0.1-0.7 s alone.
+
+**Frontend.** Cluster-markers toggle crashed the tracker (`Map has no maxZoom`). Mobile
+nav, no horizontal overflow at 390 px on any route, tracker Controls and Legend collapsed
+on mobile, vessel panel no longer clipped. Region display names (`lib/regions.ts`),
+explicit UTC times (`lib/time.ts`; backend times are naive UTC and were read as local),
+per-page count qualifiers (`lib/counts.ts`). Fleet registry defaults to tanker + bulk
+through a new `types` API param. Pipeline status labelled as recorded World Monitor data
+(newest evidence 2026-04-25), not live flow. Leaflet no longer preloaded on every page
+(entry chunk 68 -> 36 kB). The analytics Fleet tab stays (renamed "Fleet stats"): the
+audit called it a duplicate of `/fleet`, but its seven cards exist nowhere else.
+
+**Equasis parser** stripped the closing bracket from flags like "Portugal (MAR)". Fixed in
+`equasis.py`; stored rows still truncated (Portugal (MAR 317, Norway (NIS 181,
+Denmark (DIS 101), and ~25 flags carry a trailing "False" of unknown origin. Not yet
+repaired.
+
+**Process note.** The first attempt ran four agents in parallel (test suites, two API
+copies, browsers, an uncapped old-code Rotterdam run); systemd-oomd killed the user
+sessions at 00:41. Services were unaffected. Heavy work since runs one agent at a time
+inside `systemd-run --user --scope -p MemoryMax=...`.
+
 ## 2026-10-29 - Phase 7: no page shows stale data as current
 
 First phase of the display-to-decisions arc (ROADMAP). Audit found two frozen pages, an
