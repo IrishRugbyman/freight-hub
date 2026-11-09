@@ -301,6 +301,14 @@ export function VesselDetail({
                 {lead}{' '}
                 <span className="text-muted-foreground/60 text-[10px]">
                   to {pred.target_name ?? pred.target_id}
+                  {pred.target_observed === false && (
+                    <span
+                      className="ml-1 text-amber-300"
+                      title="Outside our AIS coverage: no arrival has been observed at this target, so this ETA cannot be scored."
+                    >
+                      not validated
+                    </span>
+                  )}
                 </span>
               </span>
               <EtaChip

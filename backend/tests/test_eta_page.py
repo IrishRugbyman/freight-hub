@@ -228,14 +228,16 @@ class _FakeLedger:
         self._scored = pd.DataFrame() if scored is None else scored
         self.calls = 0
 
-    def ledger_counts(self, project):
+    def ledger_counts(self, project, *, since=None):
         self.calls += 1
+        assert since == analytics_eta._LEDGER_EPOCH
         if self._boom:
             raise RuntimeError("pg down")
         assert project == "freight"
         return self._counts
 
-    def load_scored(self, project):
+    def load_scored(self, project, *, since=None):
+        assert since == analytics_eta._LEDGER_EPOCH
         return self._scored
 
 
@@ -324,3 +326,26 @@ def test_committed_eta_oot_json_validates_against_the_schema():
     assert out.test.first_arrival > out.outage.end  # the test period is wholly after the outage
     # every unpublished row withholds its figures
     assert all(r.med_abs_err_h is None for r in out.rows if not r.published)
+
+
+def test_target_observed_true_false_and_not_assessed():
+    from app import runner_eta
+
+    assert runner_eta.target_observed("port:a", "port", {"port:a"}) is True
+    assert runner_eta.target_observed("port:dark", "port", {"port:a"}) is False
+    assert runner_eta.target_observed("port:a", "destination", {"port:a"}) is None
+    assert runner_eta.target_observed("port:a", "port", None) is None
+
+
+def test_eta_live_flags_targets_with_no_observed_arrival(live_client, tmp_path):
+    rows = live_client.get("/api/analytics/eta-live").json()["rows"]
+    assert all(r["target_observed"] is None for r in rows)  # no arrivals table: not assessed
+    mined = next(r["target_id"] for r in rows if r["target_type"] != "destination")
+    an = duckdb.connect(str(tmp_path / "freight_analytics.duckdb"))
+    an.execute("CREATE TABLE eta_arrivals (target_id VARCHAR)")
+    an.execute("INSERT INTO eta_arrivals VALUES (?)", [mined])
+    an.close()
+    rows = live_client.get("/api/analytics/eta-live").json()["rows"]
+    for r in rows:
+        want = None if r["target_type"] == "destination" else r["target_id"] == mined
+        assert r["target_observed"] is want

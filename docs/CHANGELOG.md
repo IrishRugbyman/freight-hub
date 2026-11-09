@@ -4,6 +4,45 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-11-09 - ETA audit: a port "arrival" was any pass through the ring; live record restarted
+
+**Found.** Asked why 6,522 of 7,818 settled ledger calls had no score. Three separate things:
+
+- *Unobservable targets.* 35 of 96 `eta_targets` lie outside the collector's boxes and have never
+  had an arrival mined, yet `log_issued_etas` used every seeded target as "scorable". 2,466 of the
+  6,522 expiries were these, and they were 1,304 of 4,101 served predictions.
+- *Guesses.* The ledger logs the nearest targets ahead of each vessel; on observable targets 24.2%
+  of calls arrived. Reported-destination rows are never logged (their targets are not in `eta_targets`).
+- *Wrong labels, the root.* An arrival needed only a closest approach inside the ring. On 2026-11-01
+  to 03, 83% of Le Havre and 77% of Dunkerque LNG "arrivals" were above 8 kn at closest approach
+  (the Dunkerque ring covers the Dover lanes), and 6% of Le Havre's stopped within 12 h.
+
+The live score on those labels had the model behind naive at every lead above 6 h (24-48 h: 16.7 h
+against 7.7 h, 12-24 h: 9.0 h against 5.1 h), level at 0-6 h. Against the out-of-time headline
+(12.0 h against 29.3 h), this is why the labels were checked before the model.
+
+**Changed.**
+
+- `_ArrivalMiner`: a target with `requires_stop` (every port from `build_targets`) needs a stopped
+  spell inside the ring: SOG at most 1 kn, at least 2 h, at least 2 heard fixes. The arrival is the
+  first stopped fix. Carried-forward rows are ignored. Chokepoints stay at closest approach.
+  Prototype on 16 days and 10 targets kept 64% (10,718 of 16,653): Fawley 99%, Rotterdam 85%,
+  Antwerp 88%, Zeebrugge 25%, Dunkerque LNG 14%, Le Havre 9%. Real calls had been dated late: the
+  first stop came a median 8 h before the closest approach.
+- `log_issued_etas`: only targets with an observed arrival are logged.
+- `/api/analytics/eta-ledger` counts from `_LEDGER_EPOCH` (2026-11-09 06:00 UTC). The ledger is
+  immutable, so earlier rows stay and are uncounted. `loaders.ledger.ledger_counts` gained `since`.
+- `target_observed` on `/api/analytics/eta` and `/eta-live`: targets with no observed arrival are
+  shown as "not validated" rather than removed.
+- Docs: `docs/eta/ROADMAP.md` (E1-E7, replacing the finished True ETA plan), `docs/cycle/ROADMAP.md`.
+
+**Still on the old labels until E1 finishes:** the models, `eta_oot.json`, the baselines and the
+12.0 h against 29.3 h figure.
+
+**Literature and vendor review** (10 papers, 7 in full text; vendor figures self-reported): no paper
+found benchmarks a speed/distance baseline by lead time, gives an end-to-end error with an inferred
+destination, or evaluates vessels that never arrive. Summary in `docs/eta/ROADMAP.md`.
+
 ## 2026-11-02 - Phase 9: daily brief (`/brief`), email digest and threshold alerts
 
 **What it is.** "What changed in the last 24 h", ranked by deviation from a robust trailing

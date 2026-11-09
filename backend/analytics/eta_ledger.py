@@ -110,8 +110,8 @@ def build_ledger_rows(
     """Ledger rows for a frame of issued ETAs (pure; see the module docstring).
 
     ``last_arrival`` maps (mmsi, target_id) to the latest mined arrival at or before the
-    issue time. ``scorable_targets`` limits logging to targets `eta_arrivals` can ever
-    mine, so no call is logged that could only expire.
+    issue time. ``scorable_targets`` limits logging to targets where an arrival has been
+    observed, so no call is logged that could only expire.
     """
     rows: list[dict] = []
     for r in preds.to_dict("records"):
@@ -186,7 +186,15 @@ def log_issued_etas(
                 [as_of.replace(tzinfo=None)],
             ).fetchall()
         }
-        scorable = {r[0] for r in conn.execute("SELECT target_id FROM eta_targets").fetchall()}
+        # A target outside the collector's boxes is seeded but can never yield an arrival:
+        # 35 of 96 on 2026-11-09, which was 2,466 of the first 6,522 expiries.
+        scorable = {
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT target_id FROM eta_arrivals "
+                "WHERE target_id IN (SELECT target_id FROM eta_targets)"
+            ).fetchall()
+        }
         rows = build_ledger_rows(preds, last, scorable)
         n = log_forecasts(rows)
         log.info("forecast ledger: %d ETAs offered, %d newly logged", len(rows), n)

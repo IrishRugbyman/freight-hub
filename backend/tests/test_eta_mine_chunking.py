@@ -262,5 +262,7 @@ class TestTheScanIsBounded:
         assert len(ring) > 1, "expected one ring query per chunk"
         for sql, params in ring:
             assert (params[5] - params[4]) <= timedelta(days=2)
-            assert "sog" not in sql  # unused column is not fetched
-        assert all("SELECT mmsi, snapshot_ts, lat, lon, sog" not in c[0] for c in calls)
+            assert "ship_type" not in sql  # unused column is not fetched
+        # Every read of the fixes carries the ring cut: no whole-bbox history load is left.
+        fixes = [c for c in calls if c[0].startswith("SELECT mmsi, snapshot_ts, lat, lon")]
+        assert fixes and all("asin" in c[0] for c in fixes)

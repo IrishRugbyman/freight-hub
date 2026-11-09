@@ -3228,6 +3228,8 @@ export interface components {
             target_id: string;
             /** Target Name */
             target_name: string;
+            /** Target Observed */
+            target_observed: boolean | null;
             /** Target Type */
             target_type: string;
         };
@@ -3471,6 +3473,8 @@ export interface components {
             target_lon: number | null;
             /** Target Name */
             target_name: string | null;
+            /** Target Observed */
+            target_observed: boolean | null;
             /** Target Type */
             target_type: string | null;
         };

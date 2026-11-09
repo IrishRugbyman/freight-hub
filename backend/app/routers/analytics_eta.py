@@ -724,6 +724,7 @@ def analytics_eta_live(
     except Exception:
         pass
 
+    observed = _runner_eta.observed_targets()
     df = df.sort_values("remaining_p50_h")
     by_method = {str(k): int(v) for k, v in df["method"].value_counts().items()}
     rows: list[EtaLiveRow] = []
@@ -738,6 +739,9 @@ def analytics_eta_live(
                 target_id=str(r["target_id"]),
                 target_name=str_or_none(r["target_name"]) or str(r["target_id"]),
                 target_type=str(r["target_type"]),
+                target_observed=_runner_eta.target_observed(
+                    str(r["target_id"]), str(r["target_type"]), observed
+                ),
                 method=str(r["method"]),
                 lead_bucket=lead_bucket(rem),
                 remaining_p50_h=round(rem, 2),
@@ -765,6 +769,10 @@ def analytics_eta_live(
 # -- the live ledger -------------------------------------------------------
 
 _LEDGER_PROJECT = "freight"
+# The published record starts here. Before it a port "arrival" was any closest approach
+# inside the ring, so ships passing a port scored as arrivals, and calls were logged for
+# targets outside AIS coverage. Those rows stay in the immutable ledger, uncounted.
+_LEDGER_EPOCH = datetime(2026, 11, 9, 6, 0, tzinfo=UTC)
 _NOMINAL_COVERAGE = 0.80
 # Arrivals a slice needs before its error figures are shown. Calls are hourly re-issues of
 # a few thousand approaches, so a handful of arrivals say nothing about a median.
@@ -896,8 +904,12 @@ def analytics_eta_ledger():
         return _ledger_cache[1]
     try:
         ledger = _ledger()
-        counts = ledger.ledger_counts(_LEDGER_PROJECT)
-        scored = ledger.load_scored(_LEDGER_PROJECT) if not counts.empty else pd.DataFrame()
+        counts = ledger.ledger_counts(_LEDGER_PROJECT, since=_LEDGER_EPOCH)
+        scored = (
+            ledger.load_scored(_LEDGER_PROJECT, since=_LEDGER_EPOCH)
+            if not counts.empty
+            else pd.DataFrame()
+        )
         out = summarise_ledger(counts, scored)
     except Exception:
         log.warning("eta-ledger: ledger unreadable", exc_info=True)

@@ -335,6 +335,11 @@ def test_real_loader_with_an_unreachable_database_is_tolerated(conn, monkeypatch
 
 def test_run_scoring_in_conn_settles_arrivals_and_expires_the_rest(conn):
     ledger = FakeLedger()
+    # Logging needs the target to have been observed; a different vessel, long before.
+    conn.execute(
+        "INSERT INTO eta_arrivals VALUES (99, 'cp:suez', ?, 1.0, 'tanker', true, ?)",
+        [T0 - timedelta(days=60), T0 - timedelta(days=60, hours=5)],
+    )
     EL.log_issued_etas(
         conn,
         _frame(_pred(mmsi=1), _pred(mmsi=2), _pred(mmsi=3, as_of=T0 + timedelta(days=29))),
@@ -352,3 +357,16 @@ def test_run_scoring_in_conn_settles_arrivals_and_expires_the_rest(conn):
     # a second pass sees only what is left
     again = EL.run_scoring_in_conn(conn, ais, now=NOW, ledger=ledger)
     assert again == {"pending": 1, "scored": 0, "expired": 0}
+
+
+def test_log_issued_etas_skips_a_seeded_target_with_no_observed_arrival(conn):
+    conn.execute("INSERT INTO eta_targets VALUES ('port:dark', 'port', 'Dark', 53, 9, 15, false)")
+    conn.execute(
+        "INSERT INTO eta_arrivals VALUES (111, 'cp:suez', ?, 1.0, 'tanker', true, ?)",
+        [datetime(2026, 10, 30, 8, 15, 0), datetime(2026, 10, 30, 6, 0, 0)],
+    )
+    ledger = FakeLedger()
+    preds = _frame(_pred(), _pred(mmsi=2, target_id="port:dark"))
+    assert EL.log_issued_etas(conn, preds, ledger.log_forecasts) == 1
+    (row,) = ledger.rows.values()
+    assert row["target"] == "cp:suez"

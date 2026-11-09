@@ -100,6 +100,16 @@ _MIN_APPROACH_FIXES = 2  # need at least this many fixes to call it an approach
 _MINE_CHUNK_DAYS = float(os.environ.get("FREIGHT_ETA_MINE_CHUNK_DAYS", "30"))
 _RING_SLACK_NM = 0.01  # SQL haversine cut is this much looser than the exact numpy test
 
+# What counts as a call at a port. Being inside the ring is not enough: on 16 days of
+# fixes, 83% of "arrivals" at Le Havre were ships passing at over 8 kn, and the Dunkerque
+# LNG ring covers the Dover lanes. A port call is a stopped spell inside the ring, dated
+# at its first stopped fix (anchorage or berth, whichever comes first). Chokepoints are
+# passages, so closest approach stays their arrival.
+_PORT_STOP_SOG_KN = 1.0  # at or below this a vessel counts as stopped
+_PORT_MIN_DWELL_H = 2.0  # a shorter stop is not a call
+_PORT_MIN_STOP_FIXES = 2  # heard stopped at least this many times
+_STOP_SPELL_GAP_H = 6.0  # silence longer than this between heard fixes ends a spell
+
 _R_NM = 3440.065  # Earth radius in nautical miles
 
 # ---------------------------------------------------------------------------
@@ -367,6 +377,8 @@ def build_targets() -> list[dict]:
         else:
             log.debug("port %s de-duped against a nearer existing port", c["target_id"])
 
+    for p in ports:
+        p["requires_stop"] = True
     return chokepoints + ports
 
 
@@ -423,6 +435,12 @@ class _ArrivalMiner:
     is the first closest fix. Only one open episode per vessel is carried between
     chunks (first ts, last ts, fix count, closest fix), so memory is bounded by
     the chunk, not by the length of history.
+
+    A target with ``requires_stop`` (every port from `build_targets`) additionally needs
+    a stopped spell inside `reach`, see `_PORT_MIN_DWELL_H`, and the arrival is the first
+    fix of that spell. Only fixes that were actually heard count: the collector carries
+    a silent vessel forward with an identical position, which would otherwise read as
+    a vessel sitting still (`ais_snapshots`, backend/CLAUDE.md).
     """
 
     def __init__(self, target: dict, max_draught_by_mmsi: dict[int, float]) -> None:
@@ -430,22 +448,32 @@ class _ArrivalMiner:
         self.reach = float(target["reach_nm"])
         self.qualify = self.reach + _REACH_MARGIN_NM
         self.max_draught = max_draught_by_mmsi
+        self.requires_stop = bool(target.get("requires_stop"))
         self.gap = pd.Timedelta(hours=_CALL_GAP_H)
+        self.min_dwell = pd.Timedelta(hours=_PORT_MIN_DWELL_H)
+        self.spell_gap = pd.Timedelta(hours=_STOP_SPELL_GAP_H)
+        self.last_pos: dict[int, tuple[float, float]] = {}
         self.open: dict[int, dict] = {}
         self.rows: list[dict] = []
 
     def _close(self, mmsi: int, ep: dict) -> None:
         if ep["n"] < _MIN_APPROACH_FIXES or ep["best_dist"] > self.reach:
             return
-        seg = ep["best_seg"]
+        call = ep["call"]
+        if self.requires_stop and call is None:
+            return
+        arrival_ts, seg, draught = (
+            (call["ts"], call["seg"], call["draught"])
+            if self.requires_stop
+            else (ep["best_ts"], ep["best_seg"], ep["best_draught"])
+        )
         seg = str(seg) if seg is not None and pd.notna(seg) else None
-        draught = ep["best_draught"]
         draught = float(draught) if draught is not None and pd.notna(draught) else None
         self.rows.append(
             {
                 "mmsi": mmsi,
                 "target_id": self.target["target_id"],
-                "arrival_ts": ep["best_ts"].to_pydatetime(),
+                "arrival_ts": arrival_ts.to_pydatetime(),
                 "min_dist_nm": round(ep["best_dist"], 3),
                 "segment": seg,
                 "laden": _laden_bool(draught, self.max_draught.get(mmsi), seg),
@@ -453,8 +481,23 @@ class _ArrivalMiner:
             }
         )
 
+    def _track_stop(self, ep: dict, t: pd.Timestamp, dist: float, sog: float, seg, dra) -> None:
+        """Advance the stopped spell of an episode with one heard fix."""
+        if ep["call"] is not None:
+            return
+        if not (dist <= self.reach and sog <= _PORT_STOP_SOG_KN):  # NaN speed is not stopped
+            ep["spell"] = None
+            return
+        sp = ep["spell"]
+        if sp is None or t - sp["last"] > self.spell_gap:
+            sp = ep["spell"] = {"ts": t, "last": t, "n": 0, "seg": seg, "draught": dra}
+        sp["last"] = t
+        sp["n"] += 1
+        if sp["n"] >= _PORT_MIN_STOP_FIXES and t - sp["ts"] >= self.min_dwell:
+            ep["call"] = sp
+
     def feed(self, df: pd.DataFrame) -> None:
-        """Consume one chunk (mmsi, snapshot_ts, dist_nm, segment, draught).
+        """Consume one chunk (mmsi, snapshot_ts, dist_nm, lat, lon, sog, segment, draught).
 
         Chunks must arrive in time order, each strictly after the previous one.
         """
@@ -466,13 +509,17 @@ class _ArrivalMiner:
             dist = grp["dist_nm"].to_numpy()
             seg = grp["segment"].to_numpy()
             dra = grp["draught"].to_numpy()
+            lat = grp["lat"].to_numpy(dtype=float)
+            lon = grp["lon"].to_numpy(dtype=float)
+            sog = grp["sog"].to_numpy(dtype=float, na_value=np.nan)
             ep = self.open.get(mmsi)
             for i in range(len(grp)):
                 t = pd.Timestamp(ts[i])
                 if ep is not None and t - ep["last_ts"] > self.gap:
                     self._close(mmsi, ep)
                     ep = None
-                if ep is None:
+                is_new = ep is None
+                if is_new:
                     ep = {
                         "first_ts": t,
                         "last_ts": t,
@@ -481,7 +528,15 @@ class _ArrivalMiner:
                         "best_ts": t,
                         "best_seg": seg[i],
                         "best_draught": dra[i],
+                        "spell": None,
+                        "call": None,
                     }
+                pos = (float(lat[i]), float(lon[i]))
+                heard = self.last_pos.get(mmsi) != pos
+                self.last_pos[mmsi] = pos
+                if heard and self.requires_stop:
+                    self._track_stop(ep, t, float(dist[i]), float(sog[i]), seg[i], dra[i])
+                if is_new:
                     continue
                 ep["last_ts"] = t
                 ep["n"] += 1
@@ -528,8 +583,8 @@ def _ring_chunk(ais_query, target: dict, lo: datetime, hi: datetime) -> pd.DataF
     dlat = qualify / 60.0
     dlon = qualify / (60.0 * max(0.1, np.cos(np.radians(lat0))))
     df = ais_query(
-        "SELECT mmsi, snapshot_ts, lat, lon, segment, draught FROM ("
-        "  SELECT mmsi, snapshot_ts, lat, lon, segment, draught, "
+        "SELECT mmsi, snapshot_ts, lat, lon, sog, segment, draught FROM ("
+        "  SELECT mmsi, snapshot_ts, lat, lon, sog, segment, draught, "
         "    2 * ? * asin(least(1.0, sqrt("
         "      pow(sin(radians(? - lat) / 2), 2) + cos(radians(lat)) * cos(radians(?)) "
         "      * pow(sin(radians(? - lon) / 2), 2)))) AS d "
@@ -555,7 +610,7 @@ def _ring_chunk(ais_query, target: dict, lo: datetime, hi: datetime) -> pd.DataF
         return None
     df["snapshot_ts"] = pd.to_datetime(df["snapshot_ts"])
     df["dist_nm"] = haversine_nm_vec(df["lat"].to_numpy(), df["lon"].to_numpy(), lat0, lon0)
-    return df.drop(columns=["lat", "lon"])
+    return df
 
 
 def mine_arrivals(

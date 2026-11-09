@@ -1429,6 +1429,7 @@ class EtaPrediction(ApiModel):
     target_id: str
     target_name: str | None
     target_type: str | None  # 'chokepoint' | 'port'
+    target_observed: bool | None = None  # False: outside AIS coverage, cannot be validated
     target_lat: float | None
     target_lon: float | None
     eta_p50_h: float | None  # point estimate (hours)
@@ -1583,6 +1584,7 @@ class EtaLiveRow(ApiModel):
     target_id: str
     target_name: str
     target_type: str  # 'chokepoint' | 'port' | 'destination'
+    target_observed: bool | None = None  # False: outside AIS coverage, cannot be validated
     method: str  # the model serving this row: 'ml' | 'physics' | 'naive'
     lead_bucket: str  # scoreboard bucket of the remaining P50 lead: '0-6h' ... '48h+'
     remaining_p50_h: float  # hours from now to the P50 arrival

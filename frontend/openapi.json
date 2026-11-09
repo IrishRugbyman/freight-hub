@@ -3660,6 +3660,17 @@
             "title": "Target Name",
             "type": "string"
           },
+          "target_observed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Observed"
+          },
           "target_type": {
             "title": "Target Type",
             "type": "string"
@@ -3672,6 +3683,7 @@
           "target_id",
           "target_name",
           "target_type",
+          "target_observed",
           "method",
           "lead_bucket",
           "remaining_p50_h",
@@ -4575,6 +4587,17 @@
             ],
             "title": "Target Name"
           },
+          "target_observed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Observed"
+          },
           "target_type": {
             "anyOf": [
               {
@@ -4591,6 +4614,7 @@
           "target_id",
           "target_name",
           "target_type",
+          "target_observed",
           "target_lat",
           "target_lon",
           "eta_p50_h",

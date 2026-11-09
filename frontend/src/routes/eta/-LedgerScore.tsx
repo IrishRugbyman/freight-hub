@@ -107,8 +107,9 @@ function Body({ data }: { data: EtaLedgerResponse }) {
       <div className="rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
         <p className="font-medium text-foreground/90">The ledger has not logged an ETA yet.</p>
         <p className="mt-1">
-          It starts with the daily 03:20 pass, which writes every ETA being served into the
-          ledger before it can have arrived. First scores are expected after vessels reach the
+          This record restarted on 2026-11-09 with a stricter arrival definition. The daily
+          pass writes each ETA being served into the ledger before it can have arrived.
+          First scores are expected after vessels reach the
           targets they were issued for, from a few hours later for short leads. Until then this
           section shows no figures.
         </p>
@@ -119,8 +120,10 @@ function Body({ data }: { data: EtaLedgerResponse }) {
   return (
     <div className="space-y-5">
       <p className="text-xs text-muted-foreground">
-        Logging began {formatUtc(data.started_at)}. No backfill, no edits: a call is written
-        before its outcome exists and scored once.
+        This record starts {formatUtc(data.started_at)}, when a port arrival began to require a
+        stop of at least 2 h inside the port area; earlier calls stay in the ledger, uncounted.
+        No backfill, no edits: a call is written before its outcome exists and scored once. Errors
+        cover calls whose target the vessel reached. A call for a target it never reached expires.
       </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Issued" value={data.n_issued.toLocaleString()} />
