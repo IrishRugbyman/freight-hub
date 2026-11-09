@@ -233,7 +233,7 @@ account for 7 days, and MyShipTracking is anonymous but IP-rate-limited. See the
 ## The True ETA / destination stack
 
 `analytics/eta_*.py` is a lettered pipeline and the letters are load-bearing (see
-`docs/ROADMAP_TRUE_ETA.md`): `eta_labels` (A, ground-truth arrivals) -> `eta_routing` (B,
+`docs/eta/ROADMAP.md`): `eta_labels` (A, ground-truth arrivals) -> `eta_routing` (B,
 searoute distance with a persistent cache) + `eta_samples` (B, training table) -> `eta_physics`
 (C, deterministic ETA + intervals) -> `eta_ml` (D, LightGBM quantiles) -> `eta_serving` (E, live
 scorer) -> `eta_backtest` (scoring harness) and `eta_drift` (G, drift watch). Trained artifacts

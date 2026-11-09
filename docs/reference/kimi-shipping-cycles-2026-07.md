@@ -1,7 +1,7 @@
 # Reference: "Shipping Is Not One Cycle" (Kimi Deep Research, 2026-07)
 
 **Not a source of record.** This is an archived third-party LLM research output, kept because it
-is the thesis behind `docs/ROADMAP_CYCLE.md` and the `/cycle` board. Numbers below are the
+is the thesis behind `docs/cycle/ROADMAP.md` and the `/cycle` board. Numbers below are the
 report's own claims. Nothing here is ingested, served, or treated as data. Anything that reaches
 the site must be re-verified against the primary source and recorded in
 `backend/app/cycle_signals.yaml` with its own citation.
@@ -159,4 +159,4 @@ mechanism identity" rule.
 Not adopted: any of its numbers as data. None of the container series is machine-readable, the
 whole thing is a single LLM research run, and the vs-2023 transit comparison is not computable
 from our own AIS - collection began 2026-06-09. Anything quoted on the site is a `registered`
-observation carrying its own primary source and as-of date. See `docs/ROADMAP_CYCLE.md`.
+observation carrying its own primary source and as-of date. See `docs/cycle/ROADMAP.md`.

@@ -6,9 +6,9 @@ Guidance for Claude Code when working in the freight hub.
 (collector capture upgrade, map UX, analytics, intelligence). Read it at the start of a
 session and pick up the first incomplete phase.
 
-**Active initiative: [`docs/ROADMAP_TRUE_ETA.md`](docs/ROADMAP_TRUE_ETA.md)** - the True ETA
-build (sea-route distance, physics ETA, history-gated LightGBM, calibrated intervals,
-accuracy scoreboard). Critical path A->B->C->E->F ships a real upgrade without ML.
+**Active initiative: [`docs/eta/ROADMAP.md`](docs/eta/ROADMAP.md)** - ETA phases
+E1-E7 (clean arrival labels, separate call kinds, baselines, destination + ETA). Pick up
+the first incomplete phase.
 
 ## What this is
 
@@ -22,7 +22,7 @@ quant-portfolio because it is a *live* app, not the static precompute showcase.
 ## Freight Cycle board (`/cycle`)
 
 A monitoring board on one claim: shipping is not one cycle, and the orderbook is what separates
-the three subsectors. See [`docs/ROADMAP_CYCLE.md`](docs/ROADMAP_CYCLE.md) for what remains and
+the three subsectors. See [`docs/cycle/ROADMAP.md`](docs/cycle/ROADMAP.md) for what remains and
 [`docs/reference/kimi-shipping-cycles-2026-07.md`](docs/reference/kimi-shipping-cycles-2026-07.md)
 for the archived essay the framing came from (reference only, never a data source).
 

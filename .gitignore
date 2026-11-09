@@ -26,4 +26,4 @@ redesign-*.png
 backend/analytics/models/
 
 # Personal interview-prep notes: local only, never committed.
-docs/INTERVIEW_PREP_*.md
+docs/**/INTERVIEW_PREP_*.md

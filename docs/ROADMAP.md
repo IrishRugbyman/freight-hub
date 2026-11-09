@@ -2,7 +2,9 @@
 
 Forward-looking only. Completed work is in `docs/CHANGELOG.md`.
 
-**Active initiative:** True ETA - see [`docs/ROADMAP_TRUE_ETA.md`](ROADMAP_TRUE_ETA.md) for the full phased blueprint (sea-route distance, physics ETA, history-gated ML, calibrated intervals, accuracy scoreboard).
+**Active initiative:** ETA - see [`docs/eta/ROADMAP.md`](eta/ROADMAP.md), phases E1-E7 (clean arrival labels, call kinds, baselines, destination + ETA).
+
+**Cycle board:** see [`docs/cycle/ROADMAP.md`](cycle/ROADMAP.md).
 
 **Rules that apply to every phase:**
 - No synthetic data. All series from real AIS messages.
@@ -24,19 +26,12 @@ Same arc as energy ROADMAP Phases 90-93, sharing its forecast ledger.
 
 ## Phase 8 - ETA as the headline, scored live
 
-- [ ] Check the first ledger rows after the 2026-11-03 03:20 derived pass (`/eta` Live score should show
-      "issued" and no error figures until slices reach 30 arrivals); if the API's ledger read gets slow at
-      volume, add a SQL aggregate loader in market-data instead of pulling every scored row.
-- [ ] Short-lead ETA: by true lead naive beats the model below 12 h (see CHANGELOG 2026-11-02), and the
-      served P90 at 0-6 h is days wide. Look at a physics/naive blend or a tighter short-lead band.
-
-Out-of-time validation, the forecast ledger and the `/eta` page are done: see CHANGELOG 2026-11-02.
+Moved to [`eta/ROADMAP.md`](eta/ROADMAP.md), phases E1-E7. If the API's ledger read gets
+slow at volume, add a SQL aggregate loader in market-data instead of pulling every scored row.
 
 ## Phase 9 - Daily brief and live signals
 
-Daily brief, its email digest and the threshold alerts are built: see CHANGELOG 2026-11-02.
-Remaining from it: install the timer and do the first live send; tune `analytics/brief_alerts.yaml`
-from the first weeks of digests; per-item pos_ts freshness in the coverage measure (below).
+Remaining: tune `analytics/brief_alerts.yaml` from the first weeks of digests, plus the two items below.
 - [ ] Coverage from `pos_ts`: the brief measures coverage from the hourly fleet density (vessel-snapshots).
       Carried-forward rows before 2026-11-02 count as heard, so a thin hour is detected by the restart's
       refill, not by the vessels it never heard. Once `pos_ts` history is long enough, have the build
@@ -156,7 +151,7 @@ Promote to a phase only with a written plan:
 
 - **Global AIS coverage:** terrestrial receivers make mid-ocean subscription useless; the 24 curated basins cover every chokepoint that matters.
 - **Satellite AIS / paid data:** out of budget and against the free-source ethos. The exception is GFW's free, delayed, aggregated satellite AIS (Phase 5): it fills gaps on the board, and the live map stays terrestrial.
-- **Destination-string geocoding:** the free-text destination field is garbage-in and stays an untrusted ETA target. (ETA *itself* is now a planned initiative, computed only to resolved chokepoint/port targets - see `docs/ROADMAP_TRUE_ETA.md`. ML gated on accumulated clean history; physics ships first.)
+- **Destination-string geocoding:** the free-text destination field is garbage-in and stays an untrusted ETA target. (ETA *itself* is now a planned initiative, computed only to resolved chokepoint/port targets - see `docs/eta/ROADMAP.md`. ML gated on accumulated clean history; physics ships first.)
 - **WebSocket bidirectional streaming:** SSE (Phase 4, optional) is sufficient for a read-only feed.
 - **Backfilling history:** impossible for our own AIS; charts of our own data honestly start at their collection date. GFW history (Phase 5.4) is a separate, labelled series beside them, never spliced in.
 - **Per-visitor accounts/auth:** public showcase.
