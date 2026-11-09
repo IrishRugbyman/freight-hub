@@ -41,7 +41,9 @@ from datetime import UTC, datetime, timedelta
 
 import duckdb
 import pandas as pd
+from app.ports import call_kind_of
 
+from analytics import eta_destinations
 from analytics.eta_backtest import lead_bucket
 
 log = logging.getLogger(__name__)
@@ -59,6 +61,12 @@ OBSERVABLE_LEAD = timedelta(minutes=5)
 
 #: Floor of the grace added to the issued P50 before a call expires, in hours.
 EXPIRY_MIN_GRACE_H = 24.0
+
+#: Every arrival a call can be scored against: mined targets and reported destinations.
+_ALL_ARRIVALS = (
+    "SELECT mmsi, target_id, arrival_ts FROM eta_arrivals UNION ALL "
+    "SELECT mmsi, target_id, arrival_ts FROM eta_destination_arrivals"
+)
 
 
 def expires_after_h(p50_h: float) -> float:
@@ -133,6 +141,7 @@ def build_ledger_rows(
             "expires_after_h": expires_after_h(float(p50)),
             "method": str(r["method"]),
             "target_type": str(r["target_type"]),
+            "call_kind": call_kind_of(r["target_type"]),
             "route_dist_nm": _finite_or_none(r["route_dist_nm"]),
             "gc_dist_nm": _finite_or_none(r["gc_dist_nm"]),
         }
@@ -178,10 +187,11 @@ def log_issued_etas(
         if log_forecasts is None:
             log_forecasts = _loader().log_forecasts
         as_of = _utc(preds["as_of"].max())
+        eta_destinations.ensure_schema(conn)
         last = {
             (int(m), str(t)): ts
             for m, t, ts in conn.execute(
-                "SELECT mmsi, target_id, max(arrival_ts) FROM eta_arrivals "
+                f"SELECT mmsi, target_id, max(arrival_ts) FROM ({_ALL_ARRIVALS}) "
                 "WHERE arrival_ts <= ? GROUP BY mmsi, target_id",
                 [as_of.replace(tzinfo=None)],
             ).fetchall()
@@ -195,6 +205,9 @@ def log_issued_etas(
                 "WHERE target_id IN (SELECT target_id FROM eta_targets)"
             ).fetchall()
         }
+        # A reported destination has no mined history yet, so it qualifies by AIS hearing
+        # ships stopped there.
+        scorable |= eta_destinations.observed_target_ids(conn)
         rows = build_ledger_rows(preds, last, scorable)
         n = log_forecasts(rows)
         log.info("forecast ledger: %d ETAs offered, %d newly logged", len(rows), n)
@@ -274,6 +287,30 @@ def score_pending(
     return updates
 
 
+def _mine_reported_destinations(conn, ais_query, pend: pd.DataFrame, now: datetime) -> None:
+    """Mine arrivals for the pending reported-destination calls. A failure costs only them."""
+    try:
+        eta_destinations.ensure_schema(conn)
+        mask = [
+            call_kind_of(p.get("target_type")) == "reported_destination" for p in pend["prediction"]
+        ]
+        open_calls = pend.loc[mask, ["subject", "target", "issued_at"]]
+        if open_calls.empty:
+            return
+        calls = pd.DataFrame(
+            {
+                "mmsi": open_calls["subject"].astype(int),
+                "target_id": open_calls["target"].astype(str),
+                "issued_at": pd.to_datetime(open_calls["issued_at"], utc=True).dt.tz_localize(None),
+            }
+        )
+        eta_destinations.mine_open_calls(
+            conn, ais_query, calls, now.astimezone(UTC).replace(tzinfo=None)
+        )
+    except Exception as exc:  # noqa: BLE001 - the ledger must never break the batch job
+        log.warning("forecast ledger: destination mining skipped: %s", exc, exc_info=True)
+
+
 def run_scoring_in_conn(
     conn: duckdb.DuckDBPyConnection,
     ais_query,
@@ -294,8 +331,9 @@ def run_scoring_in_conn(
         out["pending"] = len(pend)
         if pend.empty:
             return out
+        _mine_reported_destinations(conn, ais_query, pend, now)
         arrivals = conn.execute(
-            "SELECT mmsi, target_id, arrival_ts FROM eta_arrivals WHERE mmsi IN "
+            f"SELECT mmsi, target_id, arrival_ts FROM ({_ALL_ARRIVALS}) WHERE mmsi IN "
             "(SELECT UNNEST(?::BIGINT[]))",
             [sorted({int(s) for s in pend["subject"]})],
         ).df()

@@ -6,6 +6,9 @@ import { formatUtc } from '@/lib/time'
 import { ChartSkeleton, EmptyState } from '../analytics/-analyticsShared'
 
 const SLICE_LABEL: Record<string, string> = {
+  reported_destination: 'Reported destination',
+  candidate: 'Guessed port',
+  passage: 'Chokepoint passage',
   chokepoint: 'Chokepoints',
   port: 'Ports',
   destination: 'Reported destination',
@@ -36,12 +39,14 @@ function SliceTable({
   nominal,
   minN,
   showIssued,
+  showRate = false,
 }: {
   title: string
   cells: EtaLedgerCell[]
   nominal: number
   minN: number
   showIssued: boolean
+  showRate?: boolean
 }) {
   if (cells.length === 0) return null
   return (
@@ -55,6 +60,7 @@ function SliceTable({
               {showIssued && <th className="py-1 pr-3 text-right font-medium">Issued</th>}
               <th className="py-1 pr-3 text-right font-medium">Arrived</th>
               <th className="py-1 pr-3 text-right font-medium">Expired</th>
+              {showRate && <th className="py-1 pr-3 text-right font-medium">Arrival rate</th>}
               <th className="py-1 pr-3 text-right font-medium">Median |err|</th>
               <th className="py-1 pr-3 text-right font-medium">Naive</th>
               <th className="py-1 pr-3 text-right font-medium">Bias</th>
@@ -72,6 +78,11 @@ function SliceTable({
                 )}
                 <td className="py-1 pr-3 text-right">{c.n_arrived.toLocaleString()}</td>
                 <td className="py-1 pr-3 text-right text-muted-foreground">{c.n_expired.toLocaleString()}</td>
+                {showRate && (
+                  <td className="py-1 pr-3 text-right">
+                    {c.arrival_rate != null ? `${(c.arrival_rate * 100).toFixed(0)}%` : '-'}
+                  </td>
+                )}
                 {c.published ? (
                   <>
                     <td className="py-1 pr-3 text-right font-semibold">{c.med_abs_err_h?.toFixed(1)}h</td>
@@ -116,7 +127,7 @@ function Body({ data }: { data: EtaLedgerResponse }) {
       </div>
     )
   }
-  const o = data.overall
+  const o = data.by_call_kind.find((c) => c.key === 'reported_destination') ?? null
   return (
     <div className="space-y-5">
       <p className="text-xs text-muted-foreground">
@@ -124,6 +135,8 @@ function Body({ data }: { data: EtaLedgerResponse }) {
         stop of at least 2 h inside the port area; earlier calls stay in the ledger, uncounted.
         No backfill, no edits: a call is written before its outcome exists and scored once. Errors
         cover calls whose target the vessel reached. A call for a target it never reached expires.
+        A port the crew reported and a port guessed from the vessel's heading are different claims,
+        so they are scored apart and the headline below is reported destinations only.
       </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Issued" value={data.n_issued.toLocaleString()} />
@@ -138,9 +151,9 @@ function Body({ data }: { data: EtaLedgerResponse }) {
         </p>
       ) : (
         o && (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Reported destination calls">
             <Stat
-              label="Median |err|"
+              label="Reported dest., median |err|"
               value={o.published && o.med_abs_err_h != null ? `${o.med_abs_err_h.toFixed(1)}h` : '-'}
               sub={o.published ? undefined : `needs ${data.min_n} arrivals`}
             />
@@ -157,6 +170,14 @@ function Body({ data }: { data: EtaLedgerResponse }) {
           </div>
         )
       )}
+      <SliceTable
+        title="By what is forecast"
+        cells={data.by_call_kind}
+        nominal={data.nominal_coverage}
+        minN={data.min_n}
+        showIssued
+        showRate
+      />
       <SliceTable title="By lead bucket at issue" cells={data.by_lead} nominal={data.nominal_coverage} minN={data.min_n} showIssued />
       <SliceTable title="By target type" cells={data.by_target_type} nominal={data.nominal_coverage} minN={data.min_n} showIssued={false} />
       <SliceTable title="By serving model" cells={data.by_model} nominal={data.nominal_coverage} minN={data.min_n} showIssued />

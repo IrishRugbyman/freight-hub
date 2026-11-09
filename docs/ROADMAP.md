@@ -18,8 +18,8 @@ Forward-looking only. Completed work is in `docs/CHANGELOG.md`.
 ## Next arc: from display to decisions (priority, ahead of Phases 4-6)
 
 Audit of 2026-10-29: 9 pages, ~34k LOC, 716 backend tests, but almost all of it displays
-positions and counts. The one real model (ETA: 12.0 h median error at 24-48 h lead vs 29.3 h
-naive) is buried in `/analytics`, two pages are frozen, and the supply nowcast is not on the site.
+positions and counts. The one real model (ETA: at 24-48 h to ports, 13.7 h median error vs 26.9 h
+naive, out of time, on the labels of 2026-11-09) is buried in `/analytics`, two pages are frozen, and the supply nowcast is not on the site.
 Same arc as energy ROADMAP Phases 90-93, sharing its forecast ledger.
 
 ## Phase 7 - Credibility fixes [COMPLETE 2026-10-29]

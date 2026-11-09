@@ -18,6 +18,7 @@ from .. import db
 from .. import runner_destination as _runner_destination
 from .. import runner_eta as _runner_eta
 from ..common import iso, str_or_none
+from ..ports import call_kind_of
 from ..schemas import (
     ArrivalsResponse,
     ArrivalTarget,
@@ -724,7 +725,7 @@ def analytics_eta_live(
     except Exception:
         pass
 
-    observed = _runner_eta.observed_targets()
+    observed, destinations = _runner_eta.observed_targets(), _runner_eta.observed_destinations()
     df = df.sort_values("remaining_p50_h")
     by_method = {str(k): int(v) for k, v in df["method"].value_counts().items()}
     rows: list[EtaLiveRow] = []
@@ -740,7 +741,7 @@ def analytics_eta_live(
                 target_name=str_or_none(r["target_name"]) or str(r["target_id"]),
                 target_type=str(r["target_type"]),
                 target_observed=_runner_eta.target_observed(
-                    str(r["target_id"]), str(r["target_type"]), observed
+                    str(r["target_id"]), str(r["target_type"]), observed, destinations
                 ),
                 method=str(r["method"]),
                 lead_bucket=lead_bucket(rem),
@@ -780,6 +781,7 @@ _LEDGER_MIN_N = 30
 _LEDGER_TTL_S = 600.0
 _ledger_cache: tuple[float, EtaLedgerResponse] | None = None
 _LEAD_ORDER = ["0-6h", "6-12h", "12-24h", "24-48h", "48h+"]
+_KIND_ORDER = ["reported_destination", "candidate", "passage"]
 
 
 def _ledger():
@@ -799,11 +801,13 @@ def _ledger_cell(key: str, rows: list[dict], n_issued: int | None, n_expired: in
     def med(xs: list[float]) -> float | None:
         return round(float(pd.Series(xs).median()), 3) if xs else None
 
+    settled = n + n_expired
     return EtaLedgerCell(
         key=key,
         n_issued=n_issued,
         n_arrived=n,
         n_expired=n_expired,
+        arrival_rate=round(n / settled, 4) if settled else None,
         published=ok,
         med_abs_err_h=med([r["abs_err"] for r in rows]) if ok else None,
         bias_h=med([r["signed_err"] for r in rows]) if ok else None,
@@ -812,11 +816,15 @@ def _ledger_cell(key: str, rows: list[dict], n_issued: int | None, n_expired: in
     )
 
 
-def summarise_ledger(counts: pd.DataFrame, scored: pd.DataFrame) -> EtaLedgerResponse:
+def summarise_ledger(
+    counts: pd.DataFrame, scored: pd.DataFrame, type_counts: pd.DataFrame | None = None
+) -> EtaLedgerResponse:
     """The ledger's live score from `ledger_counts` and `load_scored` frames (pure).
 
     Arrived calls carry a score; expired ones (`no_arrival`) are counted, never scored.
-    Slices: the lead bucket the call was issued in, the target type, the serving model.
+    Slices: what the call forecasts (`call_kind`), the lead bucket it was issued in, the
+    target type, the serving model. ``type_counts`` (`ledger_counts_by_field` on
+    `target_type`) gives the calls logged per kind.
     """
     now = datetime.now(UTC).replace(tzinfo=None, microsecond=0).isoformat()
     has = not counts.empty
@@ -833,6 +841,7 @@ def summarise_ledger(counts: pd.DataFrame, scored: pd.DataFrame) -> EtaLedgerRes
             "lead": str(r["horizon"]),
             "model": str(r["model"]),
             "ttype": str(pred.get("target_type") or "unknown"),
+            "kind": call_kind_of(pred.get("target_type")),
         }
         if outcome.get("status") == "arrived" and score:
             naive_h, actual_h = pred.get("naive_h"), outcome.get("actual_h")
@@ -870,6 +879,12 @@ def summarise_ledger(counts: pd.DataFrame, scored: pd.DataFrame) -> EtaLedgerRes
             return {}
         return {str(k): int(v) for k, v in counts.groupby(col)["n_logged"].sum().items()}
 
+    issued_by_kind: dict[str, int] = {}
+    if type_counts is not None and not type_counts.empty:
+        for r in type_counts.to_dict("records"):
+            kind = call_kind_of(r["value"])
+            issued_by_kind[kind] = issued_by_kind.get(kind, 0) + int(r["n_logged"])
+
     return EtaLedgerResponse(
         available=True,
         as_of=now,
@@ -881,6 +896,7 @@ def summarise_ledger(counts: pd.DataFrame, scored: pd.DataFrame) -> EtaLedgerRes
         nominal_coverage=_NOMINAL_COVERAGE,
         min_n=_LEDGER_MIN_N,
         overall=_ledger_cell("all", recs, n_issued, n_expired_all) if n_issued else None,
+        by_call_kind=cells("kind", _KIND_ORDER, issued_by_kind),
         by_lead=cells("lead", _LEAD_ORDER, issued_by("horizon")),
         by_target_type=cells("ttype", None, None),
         by_model=cells("model", None, issued_by("model")),
@@ -910,7 +926,12 @@ def analytics_eta_ledger():
             if not counts.empty
             else pd.DataFrame()
         )
-        out = summarise_ledger(counts, scored)
+        type_counts = (
+            ledger.ledger_counts_by_field(_LEDGER_PROJECT, "target_type", since=_LEDGER_EPOCH)
+            if not counts.empty
+            else pd.DataFrame()
+        )
+        out = summarise_ledger(counts, scored, type_counts)
     except Exception:
         log.warning("eta-ledger: ledger unreadable", exc_info=True)
         return EtaLedgerResponse(

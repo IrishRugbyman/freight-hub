@@ -3341,6 +3341,17 @@
       "EtaLedgerCell": {
         "description": "Live-scored accuracy of the ledger for one slice (lead bucket, target type or model).",
         "properties": {
+          "arrival_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrival Rate"
+          },
           "bias_h": {
             "anyOf": [
               {
@@ -3418,6 +3429,7 @@
           "n_issued",
           "n_arrived",
           "n_expired",
+          "arrival_rate",
           "published",
           "med_abs_err_h",
           "bias_h",
@@ -3437,6 +3449,14 @@
           "available": {
             "title": "Available",
             "type": "boolean"
+          },
+          "by_call_kind": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/EtaLedgerCell"
+            },
+            "title": "By Call Kind",
+            "type": "array"
           },
           "by_lead": {
             "items": {
@@ -3516,6 +3536,7 @@
           "nominal_coverage",
           "min_n",
           "overall",
+          "by_call_kind",
           "by_lead",
           "by_target_type",
           "by_model"

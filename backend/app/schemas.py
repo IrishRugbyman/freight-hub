@@ -1612,6 +1612,7 @@ class EtaLedgerCell(ApiModel):
     n_issued: int | None  # calls logged (None where the ledger does not count that slice)
     n_arrived: int  # calls scored against a real arrival
     n_expired: int  # calls that expired with no arrival (kept, never dropped)
+    arrival_rate: float | None = None  # arrived / settled, on the slices that count both
     published: bool  # False below `min_n` arrivals: the error figures are withheld
     med_abs_err_h: float | None
     bias_h: float | None  # median signed error, predicted minus actual (negative = too early)
@@ -1632,6 +1633,7 @@ class EtaLedgerResponse(ApiModel):
     nominal_coverage: float  # the interval's design coverage
     min_n: int  # arrivals a slice needs before its error figures are published
     overall: EtaLedgerCell | None
+    by_call_kind: list[EtaLedgerCell] = []  # reported destination, candidate port, passage
     by_lead: list[EtaLedgerCell]  # by the lead bucket the call was issued in
     by_target_type: list[EtaLedgerCell]
     by_model: list[EtaLedgerCell]

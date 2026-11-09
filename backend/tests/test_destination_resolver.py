@@ -127,3 +127,37 @@ def test_norfolk_locode_has_correct_coordinates():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+@pytest.mark.parametrize(
+    ("raw", "lat_range", "lon_range"),
+    [
+        ("GBSOU", (50.0, 51.5), (-2.5, -0.5)),  # was Southampton, Bermuda
+        ("GBFXT", (51.5, 52.5), (0.5, 2.0)),  # was in northern Norway
+        ("ESBCN", (41.0, 42.0), (1.5, 3.0)),  # was in Albania
+        ("USSAV", (31.5, 32.5), (-81.5, -80.5)),  # was Savannah, Tennessee
+    ],
+)
+def test_locode_without_official_coordinates_is_not_a_foreign_namesake(raw, lat_range, lon_range):
+    r = resolve(raw)
+    assert r is not None
+    assert lat_range[0] < r.lat < lat_range[1] and lon_range[0] < r.lon < lon_range[1]
+
+
+@pytest.mark.parametrize(
+    "raw", ["DINTELHAVEN", "WERKENDAM", "TO ORDER", "TEST", "1E PETROLEUMHAVEN"]
+)
+def test_fuzzy_substring_inside_another_word_is_unresolved(raw):
+    assert resolve(raw) is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "locode"),
+    [("ANTWERPEN KANAALDOK", "BEANR"), ("ANTWERP", "BEANR"), ("ROTTERDAM CALANDKANA", "NLRTM")],
+)
+def test_fuzzy_whole_word_and_close_names_still_resolve(raw, locode):
+    assert resolve(raw).locode == locode
+
+
+def test_exact_short_name_still_resolves():
+    assert resolve("OSS").locode == "NLOSS"

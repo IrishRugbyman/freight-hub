@@ -61,18 +61,30 @@ def observed_targets() -> set[str] | None:
     return None if df.empty else {str(t) for t in df["target_id"]}
 
 
-def target_observed(target_id: str, target_type: str | None, observed: set[str] | None):
+def observed_destinations() -> set[str] | None:
+    """Reported destinations where AIS hears ships stopped; None before the first assessment."""
+    df = db.query(
+        "SELECT target_id, observed FROM eta_destination_targets", db=db.analytics_db_path()
+    )
+    return None if df.empty else {str(t) for t in df.loc[df["observed"], "target_id"]}
+
+
+def target_observed(
+    target_id: str,
+    target_type: str | None,
+    observed: set[str] | None,
+    destinations: set[str] | None = None,
+):
     """Whether arrivals at this target can be seen, so an ETA to it can be validated.
 
-    False is a target outside AIS coverage. None means not assessed: the mined set is
-    unreadable, or the row is a crew-reported destination, which is not a mined target.
+    False is a target AIS cannot observe. None means not assessed: the relevant set is
+    unreadable, or reported destinations have not been judged yet.
     """
-    if observed is None or target_type == "destination":
-        return None
-    return target_id in observed
+    known = destinations if target_type == "destination" else observed
+    return None if known is None else target_id in known
 
 
-def _row_to_dict(r, observed: set[str] | None = None) -> dict:
+def _row_to_dict(r, observed: set[str] | None = None, destinations: set[str] | None = None) -> dict:
     arr = r.get("eta_arrival_ts")
     laden = r.get("laden")
     return {
@@ -80,7 +92,9 @@ def _row_to_dict(r, observed: set[str] | None = None) -> dict:
         "target_id": str(r["target_id"]),
         "target_name": _s(r.get("target_name")),
         "target_type": _s(r.get("target_type")),
-        "target_observed": target_observed(str(r["target_id"]), _s(r.get("target_type")), observed),
+        "target_observed": target_observed(
+            str(r["target_id"]), _s(r.get("target_type")), observed, destinations
+        ),
         "target_lat": _f(r.get("target_lat")),
         "target_lon": _f(r.get("target_lon")),
         "eta_p50_h": _f(r.get("eta_p50_h")),
@@ -109,8 +123,8 @@ def vessel_predictions(mmsi: int) -> list[dict]:
     )
     if df.empty:
         return []
-    observed = observed_targets()
-    return [_row_to_dict(r, observed) for _, r in df.iterrows()]
+    observed, destinations = observed_targets(), observed_destinations()
+    return [_row_to_dict(r, observed, destinations) for _, r in df.iterrows()]
 
 
 def predictions_by_mmsi(mmsis: list[int]) -> dict[int, list[dict]]:
@@ -127,9 +141,9 @@ def predictions_by_mmsi(mmsis: list[int]) -> dict[int, list[dict]]:
     out: dict[int, list[dict]] = {}
     if df.empty:
         return out
-    observed = observed_targets()
+    observed, destinations = observed_targets(), observed_destinations()
     for _, r in df.iterrows():
-        d = _row_to_dict(r, observed)
+        d = _row_to_dict(r, observed, destinations)
         out.setdefault(d["mmsi"], []).append(d)
     return out
 

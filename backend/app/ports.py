@@ -262,6 +262,20 @@ def canonical_origin(raw: str | None) -> str | None:
 # Curated ports (port-arrivals forecast targets)
 # ---------------------------------------------------------------------------
 
+#: What a ledger call forecasts, by the served row's target type. A guess at a port and the
+#: destination the crew reported are different claims and are never scored together.
+CALL_KIND_BY_TARGET_TYPE = {
+    "destination": "reported_destination",
+    "port": "candidate",
+    "chokepoint": "passage",
+}
+
+
+def call_kind_of(target_type: str | None) -> str:
+    """The ledger call kind of a target type; 'unknown' when it has none."""
+    return CALL_KIND_BY_TARGET_TYPE.get(str(target_type), "unknown")
+
+
 # Curated major ports: LOCODE aliases + lat/lon for ETA computation.
 # Alias list is used with substring matching after destination normalization.
 CURATED_PORTS: dict[str, dict] = {

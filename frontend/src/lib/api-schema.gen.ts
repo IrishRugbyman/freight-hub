@@ -3129,6 +3129,8 @@ export interface components {
          * @description Live-scored accuracy of the ledger for one slice (lead bucket, target type or model).
          */
         EtaLedgerCell: {
+            /** Arrival Rate */
+            arrival_rate: number | null;
             /** Bias H */
             bias_h: number | null;
             /** Interval Coverage */
@@ -3157,6 +3159,11 @@ export interface components {
             as_of: string;
             /** Available */
             available: boolean;
+            /**
+             * By Call Kind
+             * @default []
+             */
+            by_call_kind: components["schemas"]["EtaLedgerCell"][];
             /** By Lead */
             by_lead: components["schemas"]["EtaLedgerCell"][];
             /** By Model */

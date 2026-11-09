@@ -38,7 +38,7 @@ describe('etaMethodLabel', () => {
 const ledger = (over: Partial<EtaLedgerResponse>): EtaLedgerResponse => ({
   available: true, as_of: '', started_at: null, n_issued: 0, n_pending: 0, n_arrived: 0,
   n_expired: 0, nominal_coverage: 0.8, min_n: 30, overall: null, by_lead: [],
-  by_target_type: [], by_model: [], ...over,
+  by_target_type: [], by_model: [], by_call_kind: [], ...over,
 })
 
 describe('ledgerState', () => {

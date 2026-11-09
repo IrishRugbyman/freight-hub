@@ -9,19 +9,14 @@ Phases A-G (ground truth, sea routes, physics, ML, serving, scoreboard, gated re
 An ETA whose claims hold up against observed arrivals: right about where a vessel is going,
 right about when it gets there, and measured live against the baselines a sceptic would ask for.
 
-## Where it stands (audit of 2026-11-09)
+## Where it stands (2026-11-09)
 
-- **Labels were wrong at ports.** An arrival was any closest approach inside the ring, so ships
-  passing a port counted. At Le Havre 83% of "arrivals" were doing over 8 kn at closest approach.
-  Fixed in code: a port call now needs a stop of at least 2 h inside the ring.
-- **The first live record is void.** Of 7,818 settled calls, 6,522 expired, 2,466 of them on
-  targets outside AIS coverage (35 of 96 targets can never yield an arrival). The rows stay in
-  the immutable ledger, and the published record restarts at `_LEDGER_EPOCH`.
-- **Live, on the calls that did arrive, the model lost to naive at every lead above 6 h** (median
-  error at 24-48 h: 16.7 h against 7.7 h). This was on the old labels, and arrival-only scoring may
-  favour naive, so the comparison has to be redone (E1, E3) before concluding anything.
-- **The ledger holds only guesses.** It logs the nearest targets ahead of each vessel. Calls to
-  the destination the crew reported are never logged, because those targets are not in `eta_targets`.
+- **Port labels are clean but incomplete.** Against MyShipTracking, precision rose at nearly every
+  port (Rotterdam 90%, Zeebrugge 96%), and recall is limited by what AIS hears in port (Le Havre
+  12%). Dunkerque LNG (25%) and Algeciras (36%) stay weak: stops there may be waiting, not calls.
+- **Out of time, the model wins beyond 24 h and loses below 12 h.** At 24-48 h to ports it is 13.7 h
+  against 26.9 h naive, at 6-12 h 5.2 h against 3.7 h.
+- **The published live record restarted at `_LEDGER_EPOCH`** and needs weeks of arrivals.
 - **ETAs are issued once a day**, in the 03:20 derived pass, not hourly.
 
 ## What the literature and vendors allow us to claim
@@ -44,36 +39,16 @@ Reviewed 2026-11-09, 10 papers (7 in full text) and the main vendors. Vendor fig
 - Ledger rows are never edited. A definition change restarts the published record.
 - The API writes nothing. New tables come from the batch job.
 
-## Phase E1 - Clean ground truth (in progress)
+Phase E1 - Clean ground truth [COMPLETE 2026-11-09]
 
-*Goal: every model, backtest and score rests on arrivals that really happened.*
-
-Port-call rule, ledger coverage filter, record restart and page text are in place. Remaining:
-
-- [ ] After the next derived pass, compare arrivals per target with the prototype (2 h stop kept
-      Rotterdam 85%, Antwerp 88%, Zeebrugge 25%, Dunkerque LNG 14%, Le Havre 9%) and confirm the
-      job stays inside its 5 GB cap.
-- [ ] Run `freight-eta-retrain` and `freight-dest-retrain` on the new labels, then a derived pass
-      so the new models serve. `destination_labels` reads `eta_arrivals` too.
-- [ ] Confirm `_LEDGER_EPOCH` is at or after the first pass serving the new models; move it if not.
-- [ ] Re-run `analytics.eta_oot` and regenerate `analytics/baselines/*.csv`, then replace every
-      quoted figure, including the 12.0 h against 29.3 h headline.
-- [ ] CHANGELOG entry and commit.
-
-**Done when:** a sample of 50 mined port calls, checked by hand against the tracks, shows real stops,
-and no public figure predates the new labels.
-
-## Phase E2 - Separate what is being forecast
+## Phase E2 - Separate what is being forecast (awaiting live arrivals)
 
 *Goal: a guess and a destination call are never scored together.*
 
-- [ ] Add `call_kind` to the ledger prediction: `reported_destination`, `candidate` or `passage`.
-- [ ] Mine port calls at resolved reported destinations, using the same stop rule, and log those
-      calls. Only ports with observed arrivals qualify.
-- [ ] Stop serving ETAs to targets with no observed arrivals, or label them "not validated"
-      (decision needed: inbound cards currently show them).
-- [ ] Split `/api/analytics/eta-ledger` by `call_kind`, with the arrival rate per kind.
-- [ ] Lead the `/eta` page with reported-destination calls.
+Built: call kinds, reported-destination mining and logging, the `/eta` split. Remaining:
+
+- [ ] Confirm from the 03:20 passes that reported-destination calls log, score and expire sensibly,
+      and that the derived job stays inside its 5 GB cap.
 
 **Done when:** each kind has its own arrival rate and error figures once it passes the 30-arrival floor.
 
@@ -87,8 +62,9 @@ and no public figure predates the new labels.
 - [ ] Add `eta` to `ais_snapshots` so the baseline exists for backtests from then on.
 - [ ] Publish a paired comparison on identical calls: model minus each baseline, with a bootstrap
       interval resampled by voyage.
-- [ ] Report by true lead as well as by the model's own P50 bucket, which sorts calls using the
-      model's forecast.
+- [ ] Report by true lead and by one shared predicted lead (physics), so every model is compared
+      on the same calls. `eta_oot` today buckets each model on its own prediction, so its
+      by-predicted rows are not comparable across models.
 - [ ] Quantify the arrival-only bias: compare model and naive error across arrival-rate strata.
 
 **Decision gate, 30 days after the E1 epoch:** a model cell that does not beat the best baseline,
@@ -123,8 +99,8 @@ figure, so this is where the project can contribute something new.*
 
 *Goal: measure label quality with data the miner did not produce.*
 
-- [ ] Cross-check mined port calls with MyShipTracking port calls (`mst.duckdb`), publishing
-      precision and recall per target.
+- [ ] Publish the MyShipTracking precision and recall per target as a recurring check, and use it to
+      separate anchorage from berth and flag weak ports (Dunkerque LNG, Algeciras).
 - [ ] Do the same with GFW port visits once Phase 5 of `docs/ROADMAP.md` has the fetcher.
 - [ ] Add coverage boxes for the highest-value unobservable ports (Hamburg, Wilhelmshaven, Milford
       Haven), if the collector's subscription allows it.
@@ -140,12 +116,11 @@ figure, so this is where the project can contribute something new.*
 
 | Phase | Depends on | Sessions | New data |
 |---|---|---|---|
-| E1 Clean ground truth | - | 1, mostly batch runtime | none |
-| E2 Separate calls | E1 | 1-2 | `call_kind` in ledger JSON |
+| E2 Separate calls | - | 1, then live data | `call_kind` in ledger JSON |
 | E3 Baselines, scoring | E2 | 2, then 30 days of live data | reported ETA, route baseline, `ais_snapshots.eta` |
 | E4 Serve what wins | E3 gate | 1-2 | none |
 | E5 Destination + ETA | E2, E3 | 2-3 | none |
-| E6 Independent labels | E1 | 1-2 | none (MST), GFW later |
+| E6 Independent labels | - | 1-2 | none (MST), GFW later |
 | E7 Congestion | E4 | 1-2 | queue feature in `eta_samples` |
 
 ## API changes

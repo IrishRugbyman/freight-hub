@@ -4,6 +4,68 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-11-09 (later) - E1 finished on the new labels; port coordinates rebuilt; reported destinations enter the ledger
+
+**E1 result.** The 03:20 pass rebuilt the labels, then both retrains, a derived pass and `eta_oot` ran
+on them. Arrivals fell from 295,356 to 185,408: chokepoints 80,414 to 81,243 (101%), zones 147,030
+to 81,991 (56%), ports 67,912 to 22,174 (33%). Four targets fell to no arrivals (Norfolk 584, Nagoya
+43, Livorno 8, Cove Point 1), so 39 of 96 now have none. Norfolk is coverage: 78 slow fixes in five
+months, all off the bay entrance. The restart at `_LEDGER_EPOCH` stands, the first new-model ETAs
+having been issued at 18:24 UTC.
+
+**Out-of-time, ports, by true lead** (cutoff 2026-10-12, previously quoted 12.0 h against 29.3 h):
+
+| Lead | Naive | Physics | Served | Served vs naive (95% interval) |
+|---|---|---|---|---|
+| 0-6h | 1.0 | 1.8 | 1.3 | +0.3 (0.27 to 0.31) |
+| 6-12h | 3.7 | 3.6 | 5.2 | +1.5 (1.44 to 1.64) |
+| 12-24h | 8.2 | 5.7 | 7.4 | -0.8 (-1.09 to -0.62) |
+| 24-48h | 26.9 | 21.9 | 13.7 | -13.2 (-13.46 to -12.87) |
+| 48h+ | 51.6 | 47.5 | 39.9 | -11.7 (-12.09 to -11.18) |
+
+The model earns its place beyond 24 h and loses to simple baselines below 12 h. Its 80% interval
+covers 50% at 48h+. The table's by-predicted-lead rows put each model on different calls (at
+24-48 h naive has 18,190 rows, served 91,741), so they must not be compared across models.
+
+**Labels against MyShipTracking port calls** (independent, 4,095 calls on vessels of 100 m or more,
+outage excluded; replaces the planned hand check of 50):
+
+| Target | Precision, old to new | Recall, old to new |
+|---|---|---|
+| Rotterdam | 74% to 90% | 66% to 65% |
+| Amsterdam | 71% to 90% | 60% to 65% |
+| Zeebrugge | 28% to 96% | 94% to 88% |
+| Antwerp | 57% to 69% | 83% to 56% |
+| Houston | 47% to 82% | 96% to 59% |
+| Le Havre | 53% to 85% | 72% to 12% |
+| Algeciras | 17% to 36% | 47% to 18% |
+| Dunkerque LNG | 5% to 25% | 67% to 33% |
+
+Of the 665 calls missed at Antwerp, Le Havre, Algeciras, Houston and Dunkerque: stop heard for
+under 2 h 200, stop criteria apparently met but no label in the window 163, no fix in range 121,
+only seen moving 114, slow but position never changed 67. Le Havre is coverage (61 of 67 misses).
+At Antwerp 233 of 456 misses have a label 2-14 days earlier, which fits one label for a long stay.
+
+**Stop threshold, tested and kept.** Across eight targets and 4,034 calls: 1 h recall 63.8%,
+precision 80.5%; 2 h 60.4%, 81.3%; 3 h 57.4%, 81.6%. A 1 h rule was not worth a retrain.
+
+**Gazetteer rebuilt.** `unlocode_seaports.csv` had filled locations UN/LOCODE does not locate from any
+port of the same name: 2,302 of 14,511 ports were in another country (Felixstowe in Norway, Barcelona
+in Albania, Southampton in Bermuda), and 92 of 691 served destination ETAs used one. New
+`scripts/build_gazetteer.py`: official coordinates, else the MIT sea-ports dataset (median 0.2 nm from
+official where both exist), else the port is left out: 12,408 ports, 569 from sea-ports, with a
+`coord_source` column. Fuzzy matching no longer accepts a name under 4 letters ("En", in Japan, took
+every Dutch "-HAVEN"), or a substring inside another word ("GENT" in "Argenteau").
+
+**E2 built.** Each ledger call now carries `call_kind`: `reported_destination`, `candidate` or
+`passage`. `analytics/eta_destinations.py` qualifies a reported destination only when AIS hears 10+
+stopped vessels in its ring over 60 days (277 of 903 currently resolved), and mines arrivals with the
+same stop rule, only for vessels with an open call. `/api/analytics/eta-ledger` gains `by_call_kind`
+and `arrival_rate`, and the `/eta` headline is reported destinations only. Destination rows now get
+`target_observed`. New loader `ledger_counts_by_field`.
+
+**Baselines** regenerated from the 18:20 scoreboard run (`analytics/baselines/*.csv`).
+
 ## 2026-11-09 - ETA audit: a port "arrival" was any pass through the ring; live record restarted
 
 **Found.** Asked why 6,522 of 7,818 settled ledger calls had no score. Three separate things:
@@ -35,9 +97,6 @@ against 7.7 h, 12-24 h: 9.0 h against 5.1 h), level at 0-6 h. Against the out-of
 - `target_observed` on `/api/analytics/eta` and `/eta-live`: targets with no observed arrival are
   shown as "not validated" rather than removed.
 - Docs: `docs/eta/ROADMAP.md` (E1-E7, replacing the finished True ETA plan), `docs/cycle/ROADMAP.md`.
-
-**Still on the old labels until E1 finishes:** the models, `eta_oot.json`, the baselines and the
-12.0 h against 29.3 h figure.
 
 **Literature and vendor review** (10 papers, 7 in full text; vendor figures self-reported): no paper
 found benchmarks a speed/distance baseline by lead time, gives an end-to-end error with an inferred

@@ -244,6 +244,16 @@ whether physics or which ML training target serves (`raw` hours or `logratio` to
 a model swap is a data change, not a code change. Baselines in
 `analytics/baselines/*.csv` exist to be beaten - regenerate them only deliberately.
 
+**What counts as an arrival.** A chokepoint arrival is the closest approach inside the capture ring.
+A port arrival (`requires_stop`, `_ArrivalMiner`) needs a stopped spell in the ring: SOG at most 1 kn,
+at least 2 h, at least 2 heard fixes, and is dated at the first stopped fix, so it can be an anchorage
+before the berth. Fixes whose position did not change are ignored (carried forward by the collector).
+Do not retune the 2 h without re-running the MyShipTracking comparison: 1 h and 3 h were tried on
+2026-11-09 (CHANGELOG). Reported destinations (`eta_destinations.py`, table `eta_destination_arrivals`)
+use the same miner, only for vessels with an open ledger call, and qualify only where AIS hears 10+
+stopped vessels in the ring over 60 days. Their coordinates come from `analytics/data/unlocode_seaports.csv`,
+built by `scripts/build_gazetteer.py`: never fill a missing coordinate from a same-name port.
+
 **Forecast ledger.** `eta_predictions` is a snapshot; the history lives in PG
 `market_data.forecast_ledger` (market-data `loaders/ledger.py`, guard in
 `sql/forecast_ledger.sql`). `eta_ledger.py` logs each issued ETA (end of `eta_serving.run_in_conn`,

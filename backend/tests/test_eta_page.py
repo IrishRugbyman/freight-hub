@@ -240,6 +240,10 @@ class _FakeLedger:
         assert since == analytics_eta._LEDGER_EPOCH
         return self._scored
 
+    def ledger_counts_by_field(self, project, field, *, since=None):
+        assert (field, since) == ("target_type", analytics_eta._LEDGER_EPOCH)
+        return pd.DataFrame({"value": ["destination", "port"], "n_logged": [7, 5]})
+
 
 def test_eta_ledger_endpoint_empty_ledger(empty_client, monkeypatch):
     monkeypatch.setattr(analytics_eta, "_ledger", lambda: _FakeLedger(_counts()))
@@ -349,3 +353,35 @@ def test_eta_live_flags_targets_with_no_observed_arrival(live_client, tmp_path):
     for r in rows:
         want = None if r["target_type"] == "destination" else r["target_id"] == mined
         assert r["target_observed"] is want
+
+
+def test_summarise_ledger_keeps_call_kinds_apart_and_reports_arrival_rate():
+    scored = pd.DataFrame(
+        [
+            _scored_row(1, "6-12h", "eta-physics", "destination", 2.0, 2.0, True),
+            _expired_row(2, "6-12h", "eta-physics", "destination"),
+            _expired_row(3, "6-12h", "eta-physics", "port"),
+            _expired_row(4, "6-12h", "eta-physics", "port"),
+        ]
+    )
+    counts = _counts(("eta-physics", "6-12h", 12, 4, 3, _T0))
+    types = pd.DataFrame({"value": ["destination", "port"], "n_logged": [7, 5]})
+    out = analytics_eta.summarise_ledger(counts, scored, types)
+    cells = {c.key: c for c in out.by_call_kind}
+    assert [c.key for c in out.by_call_kind] == ["reported_destination", "candidate"]
+    assert (cells["reported_destination"].n_issued, cells["candidate"].n_issued) == (7, 5)
+    assert cells["reported_destination"].arrival_rate == pytest.approx(0.5)
+    assert cells["candidate"].arrival_rate == pytest.approx(0.0)
+
+
+def test_target_observed_judges_reported_destinations_by_their_own_set():
+    from app import runner_eta
+
+    assert runner_eta.target_observed("dest:NLRTM", "destination", {"x"}, {"dest:NLRTM"}) is True
+    assert runner_eta.target_observed("dest:USNFK", "destination", {"x"}, {"dest:NLRTM"}) is False
+
+
+def test_target_observed_unassessed_destinations_stay_none():
+    from app import runner_eta
+
+    assert runner_eta.target_observed("dest:NLRTM", "destination", {"x"}, None) is None

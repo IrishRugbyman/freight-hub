@@ -20,7 +20,7 @@ Same-name collisions (e.g. Rotterdam NL vs Rotterdam NY) are broken by proximity
 the vessel's current position when supplied. Gazetteer is the committed
 `data/unlocode_seaports.csv` (built by `scripts`/`build_gazetteer` from the free
 UN/LOCODE list); no runtime network dependency. Coordinate coverage is UN/LOCODE's
-(coordless major ports were coord-filled from same-name ports at build time); a few
+(a location it does not locate is filled from the open sea-ports dataset, else left out); a few
 ports it lacks entirely stay unresolved - the honest outcome, not a fabricated point.
 """
 
@@ -41,6 +41,11 @@ _GAZETTEER = Path(__file__).resolve().parent / "data" / "unlocode_seaports.csv"
 # rapidfuzz WRatio cutoff for a fuzzy name match. 86 accepts "ANTWERP"->"Antwerpen"
 # (87.5) and terminal-suffixed names while still rejecting unrelated junk.
 _FUZZY_CUTOFF = 86.0
+
+# Names shorter than this never match fuzzily: WRatio scores a substring highly, so the
+# Japanese port "En" took "DINTELHAVEN" and every other "-HAVEN". Exact matches still work
+# ("OSS", "URK").
+_FUZZY_MIN_NAME_LEN = 4
 
 # Tokens that carry no destination signal - stripped before name matching so a
 # string that is *only* junk resolves to nothing.
@@ -117,8 +122,9 @@ class _Gazetteer:
                 self.by_locode[locode] = (name, lat, lon)
                 row = (locode, name, lat, lon)
                 self.by_name.setdefault(nnm, []).append(row)
-                self.names.append(nnm)
-                self._name_rows.append(row)
+                if len(nnm) >= _FUZZY_MIN_NAME_LEN:
+                    self.names.append(nnm)
+                    self._name_rows.append(row)
 
     def locode(self, code: str) -> tuple[str, float, float] | None:
         return self.by_locode.get(code)
@@ -197,6 +203,18 @@ def _nearest(rows: list[tuple[str, str, float, float]], lat: float | None, lon: 
     return min(rows, key=lambda r: _haversine_nm(lat, lon, r[2], r[3]))
 
 
+def _plausible_fuzzy(query: str, name: str, cutoff: float) -> bool:
+    """True when a WRatio hit is a real name match, not a substring inside another word.
+
+    WRatio gives 90 to "GENT" in "ARGENTEAU" and "TEST" in "GRYTESTRANDA". A hit stands
+    only if the shorter string's words all appear whole in the longer ("ANTWERPEN
+    KANAALDOK" and "ANTWERPEN"), or the two strings are close as wholes ("ANTWERP" and
+    "ANTWERPEN").
+    """
+    q, n = set(query.split()), set(name.split())
+    return q <= n or n <= q or fuzz.ratio(query, name) >= cutoff
+
+
 def _resolve_leg(
     leg: str,
     vessel_lat: float | None,
@@ -224,6 +242,7 @@ def _resolve_leg(
         return ResolvedPort(locode, name, lat, lon, 100.0, "name-exact")
 
     cands = process.extract(query, g.names, scorer=fuzz.WRatio, limit=12, score_cutoff=fuzzy_cutoff)
+    cands = [c for c in cands if _plausible_fuzzy(query, c[0], fuzzy_cutoff)]
     if not cands:
         return None
     top = cands[0][1]

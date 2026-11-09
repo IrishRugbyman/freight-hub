@@ -43,6 +43,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from analytics import eta_destinations
 from analytics.destination_resolver import resolve as resolve_destination
 from analytics.eta_backtest import _MIN_SOG_KN, lead_buckets
 from analytics.eta_labels import (
@@ -761,6 +762,13 @@ def run_in_conn(conn: duckdb.DuckDBPyConnection, ais_query, now: datetime | None
     set_measured_staging(load_canal_staging(conn))
     preds = build_predictions(conn, ais_query, now=now)
     n = persist_predictions(conn, preds)
+    # Which reported destinations AIS can observe decides which are logged just below.
+    try:
+        eta_destinations.refresh_targets(
+            conn, preds, ais_query, (now or datetime.now(UTC)).replace(tzinfo=None)
+        )
+    except Exception:  # noqa: BLE001 - optional metadata must not cost the serving snapshot
+        log.warning("eta destinations: refresh skipped", exc_info=True)
     # Log each issued ETA to the forecast ledger now, before any of them can have arrived.
     # Never raises: a PG outage costs this run's log, not the serving snapshot above.
     log_issued_etas(conn, preds)
