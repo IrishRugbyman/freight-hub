@@ -1379,6 +1379,18 @@ export function useCycleSubsectors() {
   })
 }
 
+export type CycleRadarResponse = Schemas['CycleRadarResponse']
+
+/** Full-coverage Sentinel-1 radar passes over one zone (GFW). The fetcher runs daily. */
+export function useCycleRadar(zone = 'hormuz') {
+  return useQuery({
+    queryKey: ['cycle-radar', zone],
+    queryFn: () => getJSON<CycleRadarResponse>(`/api/cycle/radar?zone=${zone}`),
+    staleTime: CYCLE_REFETCH_MS,
+    refetchInterval: CYCLE_REFETCH_MS,
+  })
+}
+
 export function useCycleSeries(series: string, years = 5) {
   return useQuery({
     queryKey: ['cycle-series', series, years],

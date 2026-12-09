@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the Global Fishing Watch fetcher once daily
+# NO Requires= here. It would make this timer start its service at boot as
+# well as on schedule - see ~/ops/fix-timer-requires.sh. [Timer] Unit= already
+# defaults to the same-named .service.
+
+[Timer]
+# After the 05:00 MyShipTracking crawl. A run that missed its slot (box off) fires at next boot.
+OnCalendar=*-*-* 05:40:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

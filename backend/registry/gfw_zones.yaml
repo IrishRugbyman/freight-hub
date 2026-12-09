@@ -1,0 +1,38 @@
+# Global Fishing Watch zones: the boxes the fetcher pulls and the board reads.
+#
+# Committed config, edited by commit. Each zone is a lon/lat box (the GFW report takes a
+# GeoJSON polygon; fetch_gfw.py builds it from the box). Adding a zone here is all it takes for
+# the next run to backfill it, but the board only shows the zones its registry names.
+#
+# radar: true  -> also pull Sentinel-1 radar presence and judge pass coverage. Only for a
+#                 zone whose traffic fills the box, because "full coverage" is judged from
+#                 where detections fall (see fetch_gfw.py, group_passes). A narrow lane such as
+#                 the Suez canal would be judged partial on every pass, so it stays AIS only.
+# coverage_min_span -> a pass is full coverage when its detections span at least this share of
+#                 the box width AND height.
+
+zones:
+  hormuz:
+    label: Strait of Hormuz
+    lon_min: 55.8
+    lon_max: 57.2
+    lat_min: 25.8
+    lat_max: 27.0
+    radar: true
+    coverage_min_span: 0.9
+
+  bab_el_mandeb:
+    label: Bab-el-Mandeb
+    lon_min: 42.5
+    lon_max: 44.5
+    lat_min: 11.8
+    lat_max: 13.2
+    radar: false
+
+  suez:
+    label: Suez Canal (Suez Bay to Port Said)
+    lon_min: 32.2
+    lon_max: 32.7
+    lat_min: 29.8
+    lat_max: 31.4
+    radar: false

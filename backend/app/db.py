@@ -5,6 +5,7 @@ DuckDB files:
   read-only and retry past the write lock (collector holds it several seconds per ~150s cycle).
 - freight_analytics.duckdb: owned by the analytics batch job (analytics/build.py). Also
   opened read-only here; the batch job is the sole writer.
+- gfw.duckdb              : Global Fishing Watch presence, written only by registry/fetch_gfw.py.
 
 PostgreSQL (market_data):
 - vessels table           : vessel master, written by the AIS collector and the Equasis
@@ -28,6 +29,7 @@ _DEFAULT_AIS_DB = "~/quant/shared/market-data/data/ais_positions.duckdb"
 _DEFAULT_ANALYTICS_DB = Path(__file__).resolve().parents[1] / "data" / "freight_analytics.duckdb"
 _DEFAULT_REGISTRY_DB = Path(__file__).resolve().parents[1] / "data" / "vessel_registry.duckdb"
 _DEFAULT_MST_DB = Path(__file__).resolve().parents[1] / "data" / "mst.duckdb"
+_DEFAULT_GFW_DB = Path(__file__).resolve().parents[1] / "data" / "gfw.duckdb"
 
 _PG_DSN = os.environ.get("DATABASE_URL", "postgresql:///market_data")
 
@@ -58,6 +60,15 @@ def mst_db_path() -> Path:
     /api/vessels/{mmsi}/myshiptracking endpoint.
     """
     return Path(os.environ.get("MST_DB", str(_DEFAULT_MST_DB)))
+
+
+def gfw_db_path() -> Path:
+    """Path to the Global Fishing Watch DuckDB (overridable via GFW_DB).
+
+    Written solely by registry/fetch_gfw.py; read read-only here for the Hormuz tile on
+    /cycle. A missing file is a normal state (the fetcher has not run yet).
+    """
+    return Path(os.environ.get("GFW_DB", str(_DEFAULT_GFW_DB)))
 
 
 def query(sql: str, params: list | None = None, retries: int = 30, db: Path | None = None):

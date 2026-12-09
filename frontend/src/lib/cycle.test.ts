@@ -3,6 +3,11 @@ import {
   distanceLabel,
   formatValue,
   freshnessLabel,
+  passLabel,
+  radarBars,
+  radarEmptyReason,
+  radarFilterNote,
+  unmatchedPct,
   signalSortKey,
   sortSignals,
   sparkPath,
@@ -159,5 +164,48 @@ describe('sparkPath', () => {
   it('returns nothing for a series too short to draw', () => {
     expect(sparkPath([], 10, 10)).toBe('')
     expect(sparkPath([1], 10, 10)).toBe('')
+  })
+})
+
+describe('radar passes', () => {
+  const passes = [
+    { pass_start: '2026-10-13 14:00', detections: 149, matched: 56, unmatched: 93 },
+    { pass_start: '2026-10-19 14:00', detections: 132, matched: 34, unmatched: 98 },
+  ]
+
+  it('labels a pass by month-day and keeps each pass a separate bar', () => {
+    expect(passLabel('2026-10-19 14:00')).toBe('10-19')
+    expect(radarBars(passes)).toEqual([
+      { label: '10-13', matched: 56, unmatched: 93, total: 149 },
+      { label: '10-19', matched: 34, unmatched: 98, total: 132 },
+    ])
+  })
+
+  it('pools the unmatched share over detections rather than averaging per-pass shares', () => {
+    // pass 1: 100% unmatched of 10, pass 2: 0% of 90. Pooled 10%; a mean of shares would say 50%.
+    const skew = [
+      { pass_start: '2026-10-13 14:00', detections: 10, matched: 0, unmatched: 10 },
+      { pass_start: '2026-10-19 14:00', detections: 90, matched: 90, unmatched: 0 },
+    ]
+    expect(unmatchedPct(skew)).toBe(10)
+  })
+
+  it('returns null rather than NaN when nothing was detected', () => {
+    expect(unmatchedPct([])).toBeNull()
+  })
+
+  it('explains an empty panel by what is stored', () => {
+    expect(radarEmptyReason({ passes: [], passes_total: 0 })).toMatch(/No radar passes/)
+    expect(radarEmptyReason({ passes: [], passes_total: 1 })).toMatch(/1 radar pass stored/)
+    expect(radarEmptyReason({ passes: [], passes_total: 3 })).toMatch(/3 radar passes stored/)
+    expect(radarEmptyReason({ passes: [1], passes_total: 3 })).toBeNull()
+  })
+
+  it('states the filter so excluded passes are never silent', () => {
+    expect(
+      radarFilterNote({ passes: [1, 2], passes_total: 74, passes_full: 17, orbit_repeat_days: 6 }),
+    ).toBe(
+      '2 of 74 passes shown: 17 cover the whole box, and only those on the same 6-day orbit repeat are comparable.',
+    )
   })
 })

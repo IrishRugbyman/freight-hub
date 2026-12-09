@@ -10,6 +10,8 @@ from fastapi import APIRouter
 from .. import cycle as _cycle
 from ..common import iso
 from ..schemas import (
+    CycleRadarPass,
+    CycleRadarResponse,
     CycleSeriesPoint,
     CycleSeriesResponse,
     CycleSignal,
@@ -64,6 +66,8 @@ def _cycle_signal_model(rs) -> CycleSignal:
         provenance=spec.provenance,
         caveat=spec.caveat,
         gap_reason=spec.gap_reason,
+        attribution=spec.attribution,
+        attribution_url=spec.attribution_url,
         spark=[round(v, 2) for v in rs.spark],
     )
 
@@ -151,4 +155,55 @@ def cycle_series(series: str = "BDI", years: int = 5):
         label=_CYCLE_SERIES_LABELS.get(key, key),
         source_label="Baltic Exchange daily fixing via akshare",
         points=points,
+    )
+
+
+_RADAR_DEFINITION = (
+    "A pass is one Sentinel-1 acquisition over the box (consecutive hourly bins with "
+    "detections). It is full coverage when its detections span at least 90% of the box in "
+    "both longitude and latitude. Ground tracks repeat every 6 days, so only full-coverage "
+    "passes on the same repeat day are comparable; those are the only ones shown."
+)
+_RADAR_CAVEAT = (
+    "Radar sees every hull in the box, not only ships: roughly two thirds of detections have "
+    "no AIS match and include small craft and anchored or coastal vessels, so this is not a "
+    "dark-fleet count. One point per pass, six days apart. Never read it as a daily line."
+)
+
+
+@router.get("/api/cycle/radar", response_model=CycleRadarResponse)
+def cycle_radar(zone: str = "hormuz"):
+    """Full-coverage, same-orbit Sentinel-1 radar passes over one zone (GFW, about 5 days behind)."""
+    from fastapi import HTTPException
+
+    label = _cycle.GFW_RADAR_ZONES.get(zone)
+    if label is None:
+        raise HTTPException(status_code=404, detail=f"no radar zone {zone!r}")
+
+    view = _cycle.gfw_radar(zone)
+    passes = [
+        CycleRadarPass(
+            pass_start=p["pass_start"].strftime("%Y-%m-%d %H:%M"),
+            detections=p["detections"],
+            matched=p["matched"],
+            unmatched=p["unmatched"],
+            unmatched_share=round(p["unmatched"] / p["detections"], 3) if p["detections"] else None,
+        )
+        for p in view.passes
+    ]
+    return CycleRadarResponse(
+        zone=zone,
+        label=label,
+        as_of=view.as_of.isoformat() if view.as_of else None,
+        lag_days=(date.today() - view.as_of).days if view.as_of else None,
+        orbit_repeat_days=6,
+        orbit_phase=view.orbit_phase,
+        passes_total=view.passes_total,
+        passes_full=view.passes_full,
+        passes=passes,
+        definition=_RADAR_DEFINITION,
+        caveat=_RADAR_CAVEAT,
+        source_label="Global Fishing Watch Sentinel-1 radar presence (public-global-sar-presence)",
+        attribution="Powered by Global Fishing Watch",
+        attribution_url="https://globalfishingwatch.org",
     )

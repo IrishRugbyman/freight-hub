@@ -1861,6 +1861,9 @@ class CycleSignal(ApiModel):
     provenance: str = ""
     caveat: str = ""
     gap_reason: str = ""
+    # Licence credit the tile must show when its data comes from a CC-licensed provider.
+    attribution: str = ""
+    attribution_url: str | None = None
     spark: list[float] = []
 
 
@@ -1888,6 +1891,40 @@ class CycleSubsector(ApiModel):
 class CycleSubsectorsResponse(ApiModel):
     as_of: str
     subsectors: list[CycleSubsector]
+
+
+class CycleRadarPass(ApiModel):
+    """One full-coverage radar pass: a discrete acquisition, not a day of a series."""
+
+    pass_start: str
+    detections: int
+    matched: int
+    unmatched: int
+    unmatched_share: float | None = None
+
+
+class CycleRadarResponse(ApiModel):
+    """Sentinel-1 radar detections over a zone, full-coverage passes on one orbit repeat only.
+
+    `passes` is empty when the fetcher has not run. Partial-footprint passes and other orbit
+    repeats are counted (`passes_total`, `passes_full`) but never returned: their counts
+    swing with how much of the box the pass covered, not with traffic.
+    """
+
+    zone: str
+    label: str
+    as_of: str | None = None
+    lag_days: int | None = None
+    orbit_repeat_days: int
+    orbit_phase: int | None = None
+    passes_total: int = 0
+    passes_full: int = 0
+    passes: list[CycleRadarPass] = []
+    definition: str
+    caveat: str
+    source_label: str
+    attribution: str
+    attribution_url: str
 
 
 class CycleSeriesPoint(ApiModel):

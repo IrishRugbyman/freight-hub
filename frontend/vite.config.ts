@@ -46,7 +46,8 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://localhost:8003',
+      // FREIGHT_API_PROXY points the dev server at a scratch API (not the live :8003).
+      '/api': process.env.FREIGHT_API_PROXY ?? 'http://localhost:8003',
     },
   },
   build: {

@@ -76,6 +76,8 @@ class SignalSpec:
     provenance: str = ""
     caveat: str = ""
     gap_reason: str = ""
+    attribution: str = ""
+    attribution_url: str | None = None
 
 
 @dataclass
@@ -421,6 +423,113 @@ def _transits(chokepoint: str, window_days: int = 14) -> Resolved:
     )
 
 
+GFW_AIS_WINDOW_DAYS = 7  # the mean the tile reports
+GFW_AIS_MIN_DAYS = 4  # fewer observed days in that window and the mean is withheld
+
+GFW_RADAR_ZONES = {"hormuz": "Strait of Hormuz"}  # zones whose radar passes are judged
+
+
+def _gfw_ais(zone: str) -> Resolved:
+    """7-day mean of GFW's daily distinct cargo MMSI in `zone`, from gfw.duckdb.
+
+    GFW satellite AIS, a different receiver network from ours, so it is never merged into
+    our own counts. `cargo` is GFW's label and lumps tankers with bulk carriers. The value
+    ends at the last day GFW has returned (about 4 days behind), and that date is the
+    signal's as-of: the lag is stated, not hidden. Days GFW returned nothing for are absent
+    rows and are not counted as zero, so the mean is over observed days only and is
+    withheld below GFW_AIS_MIN_DAYS of them.
+    """
+    from app.db import gfw_db_path, query
+
+    try:
+        df = query(
+            "SELECT day, vessels FROM gfw_ais_daily WHERE zone = ? ORDER BY day DESC LIMIT ?",
+            [zone, SPARK_POINTS],
+            db=gfw_db_path(),
+        )
+    except Exception:  # noqa: BLE001 - a dead DB must degrade to unknown, not 500
+        return Resolved(value=None)
+    if df.empty:
+        return Resolved(value=None, note="no GFW data yet")
+
+    df = df.sort_values("day")
+    days = [d.date() if hasattr(d, "date") else d for d in df["day"]]
+    counts = [float(n) for n in df["vessels"]]
+    last = days[-1]
+    window = [
+        c
+        for d, c in zip(days, counts, strict=True)
+        if d > last - timedelta(days=GFW_AIS_WINDOW_DAYS)
+    ]
+    lag = (date.today() - last).days
+    if len(window) < GFW_AIS_MIN_DAYS:
+        return Resolved(
+            value=None,
+            as_of=last,
+            note=f"only {len(window)} of the last {GFW_AIS_WINDOW_DAYS} days observed; mean withheld",
+        )
+    return Resolved(
+        value=sum(window) / len(window),
+        as_of=last,
+        note=(
+            f"{GFW_AIS_WINDOW_DAYS}-day mean of daily distinct cargo MMSI ({len(window)} days "
+            f"observed); latest day {counts[-1]:.0f} on {last.isoformat()}, {lag} days behind"
+        ),
+        spark=counts,
+    )
+
+
+@dataclass
+class RadarView:
+    """Comparable radar passes of one zone, as the board shows them."""
+
+    as_of: date | None
+    orbit_phase: int | None
+    passes_total: int
+    passes_full: int
+    passes: list[dict[str, Any]]
+
+
+def gfw_radar(zone: str, limit: int = 12) -> RadarView:
+    """Full-coverage radar passes of `zone` on the dominant 6-day orbit repeat, newest last.
+
+    Everything else (partial footprints, other orbit repeats) is counted but not returned:
+    their detection counts swing 19-166 with how much of the box the pass covered, which is
+    not traffic. Only same-orbit, full-coverage passes are comparable, and they are returned
+    as discrete passes, never a daily series. A missing DB or table is an empty view.
+    """
+    from app.db import gfw_db_path, query
+
+    df = query(
+        "SELECT pass_start, detections, matched, unmatched, full_coverage, orbit_phase "
+        "FROM gfw_sar_pass WHERE zone = ? ORDER BY pass_start",
+        [zone],
+        db=gfw_db_path(),
+    )
+    if df.empty:
+        return RadarView(None, None, 0, 0, [])
+
+    full = df[df["full_coverage"].astype(bool)]
+    if full.empty:
+        return RadarView(df["pass_start"].iloc[-1].date(), None, len(df), 0, [])
+
+    phases = full["orbit_phase"].value_counts()
+    top = phases[phases == phases.max()].index
+    # Ties go to the phase of the most recent full pass.
+    phase = int(full[full["orbit_phase"].isin(top)].iloc[-1]["orbit_phase"])
+    comparable = full[full["orbit_phase"] == phase].tail(limit)
+    passes = [
+        {
+            "pass_start": r.pass_start.to_pydatetime(),
+            "detections": int(r.detections),
+            "matched": int(r.matched),
+            "unmatched": int(r.unmatched),
+        }
+        for r in comparable.itertuples()
+    ]
+    return RadarView(df["pass_start"].iloc[-1].date(), phase, len(df), len(full), passes)
+
+
 DEFAULT_RESOLVERS: dict[str, Callable[[], Resolved]] = {
     "baltic:BDI": lambda: _baltic("BDI"),
     "baltic:BDTI": lambda: _baltic("BDTI"),
@@ -430,6 +539,7 @@ DEFAULT_RESOLVERS: dict[str, Callable[[], Resolved]] = {
     "baltic:BCI_OVER_BPI": lambda: _baltic_ratio("BCI", "BPI"),
     "transits:suez": lambda: _transits("suez"),
     "transits:hormuz": lambda: _transits("hormuz"),
+    "gfw:hormuz_ais": lambda: _gfw_ais("hormuz"),
     "fleet_age:tanker": lambda: _fleet_age_over_20("tanker"),
     "fleet_age:bulk": lambda: _fleet_age_over_20("bulk"),
 }

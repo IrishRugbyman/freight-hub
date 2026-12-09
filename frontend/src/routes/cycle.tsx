@@ -28,6 +28,7 @@ import {
   stateStyle,
   tierBadge,
 } from '@/lib/cycle'
+import { GfwAttribution, GfwRadarCard } from './cycle/-GfwRadarCard'
 
 export const Route = createFileRoute('/cycle')({ component: CyclePage })
 
@@ -160,6 +161,12 @@ function SignalCard({ signal }: { signal: CycleSignal }) {
             <span>{signal.source_label}</span>
           )}
         </div>
+
+        {signal.attribution && (
+          <p className="text-[11px] text-muted-foreground">
+            <GfwAttribution label={signal.attribution} url={signal.attribution_url} />
+          </p>
+        )}
       </CardContent>
     </Card>
   )
@@ -347,6 +354,8 @@ function CyclePage() {
         </div>
       </div>
 
+      <GfwRadarCard />
+
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">What this board cannot tell you</CardTitle>
@@ -375,6 +384,13 @@ function CyclePage() {
               cannot see scrappings, only how much of the fleet has reached scrapping age - and only
               across the vessels our enrichment crawlers have reached, which is roughly a quarter of
               what we track and is crawl-order, not a random sample.
+            </li>
+            <li>
+              <span className="text-foreground">Hormuz is read from someone else&apos;s satellites:</span>{' '}
+              our own terrestrial AIS has no receiver inside the Gulf, so the strait tile and the
+              radar panel come from Global Fishing Watch, about 4 days behind. Its{' '}
+              <code>cargo</code> class lumps tankers with bulk carriers, and it is a separate series
+              that is never added to our own counts.
             </li>
             <li>
               <span className="text-foreground">Any &quot;versus 2023&quot; transit comparison:</span>{' '}

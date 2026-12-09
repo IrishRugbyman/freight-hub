@@ -2136,6 +2136,153 @@
         "title": "CrudeSegmentRow",
         "type": "object"
       },
+      "CycleRadarPass": {
+        "description": "One full-coverage radar pass: a discrete acquisition, not a day of a series.",
+        "properties": {
+          "detections": {
+            "title": "Detections",
+            "type": "integer"
+          },
+          "matched": {
+            "title": "Matched",
+            "type": "integer"
+          },
+          "pass_start": {
+            "title": "Pass Start",
+            "type": "string"
+          },
+          "unmatched": {
+            "title": "Unmatched",
+            "type": "integer"
+          },
+          "unmatched_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unmatched Share"
+          }
+        },
+        "required": [
+          "pass_start",
+          "detections",
+          "matched",
+          "unmatched",
+          "unmatched_share"
+        ],
+        "title": "CycleRadarPass",
+        "type": "object"
+      },
+      "CycleRadarResponse": {
+        "description": "Sentinel-1 radar detections over a zone, full-coverage passes on one orbit repeat only.\n\n`passes` is empty when the fetcher has not run. Partial-footprint passes and other orbit\nrepeats are counted (`passes_total`, `passes_full`) but never returned: their counts\nswing with how much of the box the pass covered, not with traffic.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "attribution": {
+            "title": "Attribution",
+            "type": "string"
+          },
+          "attribution_url": {
+            "title": "Attribution Url",
+            "type": "string"
+          },
+          "caveat": {
+            "title": "Caveat",
+            "type": "string"
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lag_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lag Days"
+          },
+          "orbit_phase": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orbit Phase"
+          },
+          "orbit_repeat_days": {
+            "title": "Orbit Repeat Days",
+            "type": "integer"
+          },
+          "passes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CycleRadarPass"
+            },
+            "title": "Passes",
+            "type": "array"
+          },
+          "passes_full": {
+            "default": 0,
+            "title": "Passes Full",
+            "type": "integer"
+          },
+          "passes_total": {
+            "default": 0,
+            "title": "Passes Total",
+            "type": "integer"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "zone": {
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "label",
+          "as_of",
+          "lag_days",
+          "orbit_repeat_days",
+          "orbit_phase",
+          "passes_total",
+          "passes_full",
+          "passes",
+          "definition",
+          "caveat",
+          "source_label",
+          "attribution",
+          "attribution_url"
+        ],
+        "title": "CycleRadarResponse",
+        "type": "object"
+      },
       "CycleSeriesPoint": {
         "properties": {
           "date": {
@@ -2199,6 +2346,22 @@
               }
             ],
             "title": "As Of"
+          },
+          "attribution": {
+            "default": "",
+            "title": "Attribution",
+            "type": "string"
+          },
+          "attribution_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution Url"
           },
           "category": {
             "title": "Category",
@@ -2367,6 +2530,8 @@
           "provenance",
           "caveat",
           "gap_reason",
+          "attribution",
+          "attribution_url",
           "spark"
         ],
         "title": "CycleSignal",
@@ -14569,6 +14734,47 @@
           }
         },
         "summary": "Chokepoints"
+      }
+    },
+    "/api/cycle/radar": {
+      "get": {
+        "description": "Full-coverage, same-orbit Sentinel-1 radar passes over one zone (GFW, about 5 days behind).",
+        "operationId": "cycle_radar_api_cycle_radar_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "zone",
+            "required": false,
+            "schema": {
+              "default": "hormuz",
+              "title": "Zone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CycleRadarResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cycle Radar"
       }
     },
     "/api/cycle/series": {

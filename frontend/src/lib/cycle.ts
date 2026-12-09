@@ -137,3 +137,66 @@ export function sparkPath(values: number[], width: number, height: number): stri
     })
     .join(' ')
 }
+
+// ---------------------------------------------------------------------------
+// Global Fishing Watch radar passes (Hormuz)
+// ---------------------------------------------------------------------------
+//
+// The radar count is only comparable for full-coverage passes on one 6-day orbit repeat, so the
+// backend returns exactly those. The page draws them as separate bars on a category axis, never
+// as a line over time: a line would invite reading the gaps between passes as data.
+
+export interface RadarPassLike {
+  pass_start: string
+  detections: number
+  matched: number
+  unmatched: number
+}
+
+export interface RadarBar {
+  label: string
+  matched: number
+  unmatched: number
+  total: number
+}
+
+/** "2026-10-19 14:00" -> "10-19". Category label of one pass. */
+export function passLabel(passStart: string): string {
+  return passStart.slice(5, 10)
+}
+
+export function radarBars(passes: RadarPassLike[]): RadarBar[] {
+  return passes.map((p) => ({
+    label: passLabel(p.pass_start),
+    matched: p.matched,
+    unmatched: p.unmatched,
+    total: p.detections,
+  }))
+}
+
+/** Share of detections with no AIS match, pooled over all passes, as a whole-number percentage. */
+export function unmatchedPct(passes: RadarPassLike[]): number | null {
+  const total = passes.reduce((a, p) => a + p.detections, 0)
+  if (total === 0) return null
+  return Math.round((passes.reduce((a, p) => a + p.unmatched, 0) / total) * 100)
+}
+
+/** Why the radar panel is empty, in the reader's terms. Null when there is something to draw. */
+export function radarEmptyReason(r: { passes: unknown[]; passes_total: number }): string | null {
+  if (r.passes.length > 0) return null
+  if (r.passes_total === 0) return 'No radar passes are stored yet.'
+  return `${r.passes_total} radar pass${r.passes_total === 1 ? '' : 'es'} stored, none covering the whole box on a repeating orbit.`
+}
+
+/** One line saying how many passes were kept out and why, so the filter is never silent. */
+export function radarFilterNote(r: {
+  passes: unknown[]
+  passes_total: number
+  passes_full: number
+  orbit_repeat_days: number
+}): string {
+  return (
+    `${r.passes.length} of ${r.passes_total} passes shown: ${r.passes_full} cover the whole box, ` +
+    `and only those on the same ${r.orbit_repeat_days}-day orbit repeat are comparable.`
+  )
+}

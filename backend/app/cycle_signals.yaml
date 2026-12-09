@@ -28,7 +28,7 @@
 #   none       qualitative threshold; state comes from `manual_state`
 
 meta:
-  updated: 2026-07-26
+  updated: 2026-11-02
   warn_band_pct: 15.0   # within this % of the threshold -> "approaching"
 
 subsectors:
@@ -67,8 +67,10 @@ subsectors:
     headline_signal: bdti
     orderbook_signal: tanker_orderbook
     coverage_note: >-
-      BDTI/BCTI are live daily fixings. Gulf transits are a published gap - the AIS
-      feed has no receiver coverage inside Hormuz.
+      BDTI/BCTI are live daily fixings. Our own terrestrial AIS has no receiver coverage
+      inside Hormuz, so the strait is read from Global Fishing Watch satellite AIS instead:
+      cargo vessels (tankers and bulk carriers lumped) per day, about 4 days behind, a
+      separate series that is never merged into our own counts.
 
 signals:
   # ---------------------------------------------------------------- container
@@ -366,24 +368,35 @@ signals:
       history before 2026-06-09. It cannot be compared to a 2023 baseline and is not
       the same measure as the widely quoted "Suez transits down x% vs 2023".
 
-  - id: hormuz_transits
+  - id: hormuz_gfw_presence
     subsector: tanker
     category: event
-    label: Hormuz transits
-    tier: missing
+    label: Hormuz cargo vessels in the strait (GFW satellite AIS)
+    tier: live
     unit: per_day
-    threshold_value: null
-    threshold_label: A recovery in Gulf outbound transits would end the closure premium
-    direction: none
+    resolver: gfw:hormuz_ais
+    direction: above
+    threshold_value: 107.0
+    threshold_label: >-
+      7-day mean back above 107 vessels/day (80% of the 133.5/day mean of 2025-09-15 to
+      2025-10-30, measured with this same GFW query) = traffic has recovered and the closure
+      premium has lost its cause
     manual_state: unknown
-    expected_lag: Freight rates lag transit volumes by 2-6 weeks
+    expected_lag: Freight rates lag transit volumes by 2-6 weeks; this count itself runs about 4 days behind
     falsifier: >-
-      Rates stay bid after transits recover, meaning the premium was never about the
-      strait.
-    source_label: Not observable from our feed
-    source_url: null
-    gap_reason: >-
-      Hormuz is a configured chokepoint but has zero transit events: the free
-      terrestrial AIS feed has no receiver coverage inside the Gulf. This is a
-      permanent gap in the data source, not a configuration bug, and no amount of
-      collector tuning fixes it.
+      Rates stay bid after the 7-day mean is back above the threshold, meaning the premium was
+      never about the strait. Equally, the count is wrong as a traffic read if it recovers only
+      because ships resumed broadcasting AIS (a jamming or switch-off artefact), which radar
+      detections of the same box would show as unmatched craft rising with no matching rise
+      in identified vessels.
+    source_label: Global Fishing Watch satellite AIS (public-global-presence), distinct cargo MMSI
+    source_url: https://globalfishingwatch.org
+    attribution: Powered by Global Fishing Watch
+    attribution_url: https://globalfishingwatch.org
+    review_interval_days: 7
+    caveat: >-
+      GFW's satellite AIS, a different receiver network from ours, and never added to our own
+      counts (our terrestrial feed still sees nothing inside the Gulf). Its `cargo` class lumps
+      tankers with bulk carriers; the split is not available. The latest days are revised as GFW
+      backfills. The 2025 reference is the same product in a different year, so a gap to it also
+      carries any change in satellite coverage or AIS behaviour, not only in traffic. CC BY-NC 4.0.

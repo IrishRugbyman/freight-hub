@@ -1,0 +1,42 @@
+# freight-gfw -- DAILY Global Fishing Watch pull (satellite AIS + Sentinel-1 radar presence).
+#
+# registry/fetch_gfw.py is the sole writer of data/gfw.duckdb; the API reads it read-only for
+# the Hormuz tile on /cycle. Zones: registry/gfw_zones.yaml. Each run re-pulls the trailing 10
+# days (GFW backfills late) and the first run backfills 120 days, about a dozen requests per
+# zone against a 50k/day quota. Requests are serial (one /4wings/report at a time).
+#
+# Needs GFW_API_TOKEN in backend/.env (EnvironmentFile below). The token is read by the
+# fetcher only; it is never logged, stored or served.
+#
+# Install (NOT installed by the commit that added it):
+#   sudo cp ~/quant/freight/backend/freight-gfw.service ~/quant/freight/backend/freight-gfw.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now freight-gfw.timer
+# Check:
+#   systemctl list-timers 'freight-gfw*'      # NOT only `status`: see freight-analytics.service
+#   journalctl -u freight-gfw.service -n 50 --no-pager
+# Plan without fetching:
+#   cd ~/quant/freight/backend && .venv/bin/python -m registry.fetch_gfw --dry-run
+
+[Unit]
+Description=Freight Global Fishing Watch presence fetcher (Hormuz, Bab-el-Mandeb, Suez)
+After=network-online.target
+Wants=network-online.target
+
+# ~/CLAUDE.md: every batch unit carries this. A failed pull is silent otherwise: the API keeps
+# serving the last good gfw.duckdb and the Hormuz tile just goes stale.
+OnFailure=alert-email@%N.service
+
+[Service]
+Type=oneshot
+User=lbzgiu
+WorkingDirectory=/home/lbzgiu/quant/freight/backend
+EnvironmentFile=-/home/lbzgiu/quant/freight/backend/.env
+ExecStart=/home/lbzgiu/quant/freight/backend/.venv/bin/python -m registry.fetch_gfw
+StandardOutput=journal
+StandardError=journal
+
+# A chunk is a few MB of JSON parsed in memory. The cap is for the day something goes wrong, so
+# a cgroup OOM kills only this job.
+MemoryAccounting=yes
+MemoryMax=768M

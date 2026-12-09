@@ -1466,6 +1466,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cycle/radar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cycle Radar
+         * @description Full-coverage, same-orbit Sentinel-1 radar passes over one zone (GFW, about 5 days behind).
+         */
+        get: operations["cycle_radar_api_cycle_radar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cycle/series": {
         parameters: {
             query?: never;
@@ -2715,6 +2735,69 @@ export interface components {
             /** Unknown Count */
             unknown_count: number;
         };
+        /**
+         * CycleRadarPass
+         * @description One full-coverage radar pass: a discrete acquisition, not a day of a series.
+         */
+        CycleRadarPass: {
+            /** Detections */
+            detections: number;
+            /** Matched */
+            matched: number;
+            /** Pass Start */
+            pass_start: string;
+            /** Unmatched */
+            unmatched: number;
+            /** Unmatched Share */
+            unmatched_share: number | null;
+        };
+        /**
+         * CycleRadarResponse
+         * @description Sentinel-1 radar detections over a zone, full-coverage passes on one orbit repeat only.
+         *
+         *     `passes` is empty when the fetcher has not run. Partial-footprint passes and other orbit
+         *     repeats are counted (`passes_total`, `passes_full`) but never returned: their counts
+         *     swing with how much of the box the pass covered, not with traffic.
+         */
+        CycleRadarResponse: {
+            /** As Of */
+            as_of: string | null;
+            /** Attribution */
+            attribution: string;
+            /** Attribution Url */
+            attribution_url: string;
+            /** Caveat */
+            caveat: string;
+            /** Definition */
+            definition: string;
+            /** Label */
+            label: string;
+            /** Lag Days */
+            lag_days: number | null;
+            /** Orbit Phase */
+            orbit_phase: number | null;
+            /** Orbit Repeat Days */
+            orbit_repeat_days: number;
+            /**
+             * Passes
+             * @default []
+             */
+            passes: components["schemas"]["CycleRadarPass"][];
+            /**
+             * Passes Full
+             * @default 0
+             */
+            passes_full: number;
+            /**
+             * Passes Total
+             * @default 0
+             */
+            passes_total: number;
+            /** Source Label */
+            source_label: string;
+            /** Zone */
+            zone: string;
+        };
         /** CycleSeriesPoint */
         CycleSeriesPoint: {
             /** Date */
@@ -2748,6 +2831,13 @@ export interface components {
         CycleSignal: {
             /** As Of */
             as_of: string | null;
+            /**
+             * Attribution
+             * @default
+             */
+            attribution: string;
+            /** Attribution Url */
+            attribution_url: string | null;
             /** Category */
             category: string;
             /**
@@ -7214,6 +7304,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChokepointCount"][];
+                };
+            };
+        };
+    };
+    cycle_radar_api_cycle_radar_get: {
+        parameters: {
+            query?: {
+                zone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CycleRadarResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
