@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 
 _MST_DB = Path(__file__).resolve().parents[1] / "data" / "mst.duckdb"
 _DEFAULT_AIS_DB = Path(
-    os.environ.get("AIS_POSITIONS_DB", "~/quant/shared/market-data/data/ais_positions.duckdb")
+    os.environ.get("AIS_POSITIONS_DB", "~/quant/market-data/data/ais_positions.duckdb")
 ).expanduser()
 
 # Polite, IP-rate-limited scraping. Keep the cap modest and the sleep generous - same

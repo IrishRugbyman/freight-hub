@@ -54,7 +54,7 @@ log = logging.getLogger(__name__)
 # Paths (env-overridable for tests)
 # ---------------------------------------------------------------------------
 
-_DEFAULT_AIS_DB = "~/quant/shared/market-data/data/ais_positions.duckdb"
+_DEFAULT_AIS_DB = "~/quant/market-data/data/ais_positions.duckdb"
 _DEFAULT_ANALYTICS_DB = Path(__file__).resolve().parents[1] / "data" / "freight_analytics.duckdb"
 
 AIS_DB = Path(os.environ.get("AIS_POSITIONS_DB", _DEFAULT_AIS_DB)).expanduser()

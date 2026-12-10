@@ -24,7 +24,7 @@ import duckdb
 
 log = logging.getLogger(__name__)
 
-_DEFAULT_AIS_DB = "~/quant/shared/market-data/data/ais_positions.duckdb"
+_DEFAULT_AIS_DB = "~/quant/market-data/data/ais_positions.duckdb"
 _DEFAULT_ANALYTICS_DB = Path(__file__).resolve().parents[1] / "data" / "freight_analytics.duckdb"
 _DEFAULT_REGISTRY_DB = Path(__file__).resolve().parents[1] / "data" / "vessel_registry.duckdb"
 _DEFAULT_MST_DB = Path(__file__).resolve().parents[1] / "data" / "mst.duckdb"

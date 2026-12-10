@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 _REGISTRY_DB = Path(__file__).resolve().parents[1] / "data" / "vessel_registry.duckdb"
 _DEFAULT_AIS_DB = Path(
-    os.environ.get("AIS_POSITIONS_DB", "~/quant/shared/market-data/data/ais_positions.duckdb")
+    os.environ.get("AIS_POSITIONS_DB", "~/quant/market-data/data/ais_positions.duckdb")
 ).expanduser()
 
 # Equasis enforces a per-account consultation quota; exceeding it locks the
