@@ -22,6 +22,34 @@ positions and counts. The one real model (ETA: at 24-48 h to ports, 13.7 h media
 naive, out of time, on the labels of 2026-11-09) is buried in `/analytics`, two pages are frozen, and the supply nowcast is not on the site.
 Same arc as energy ROADMAP Phases 90-93, sharing its forecast ledger.
 
+## Phase 10 - Derived job footprint (priority: next, before any new ETA phase)
+
+10.1 (per-stage memory tracing) and 10.2 (scoring copies) done 2026-12-10, see CHANGELOG. What
+they showed: 7c's process peaks at ~2.3 GB on its own; the nightly cgroup reaching its 5 GiB cap
+(2026-12-10: peak = cap, 209 MB swapped) is mostly page cache from re-reading the whole 5 GB AIS
+history in 7b (~35 min) and 7c (~16 min) every night. Both re-reads grow with calendar time
+(7c 860 s on 11-30, 1038 s on 12-09), so the remaining work is to stop re-reading what has not changed.
+
+- [ ] **10.3 Incremental label mining (7b).** `mine_arrivals` deletes every arrival and re-mines
+      from `_HISTORY_FLOOR` nightly (`eta_labels.py:648`), though it takes `history_since`. Re-mine
+      only from the last mined day minus a lookback that covers the longest open episode, deleting
+      arrivals from that point on. Three traps: open stop episodes span slice edges (the miner already
+      carries them across chunks; seed its state from the lookback), the laden flag uses each vessel's
+      all-history max draught, which moves (decide: freeze at mining time, or re-flag cheaply in SQL),
+      and any change to the arrival rules needs a full re-mine: keep `--full-remine`, and store a
+      label-rules version in `meta_watermark` that forces one when it changes. Test: incremental output
+      frame-identical to a full re-mine over a seeded multi-day world (the `test_eta_mine_chunking.py`
+      pattern).
+- [ ] **10.4 Incremental samples (7c).** Same shape: rebuild `eta_samples` only for arrivals that
+      10.3 added or changed, keep the rest. The two whole-table finalisers (`_backfill_route_methods`,
+      `_refresh_dest_queue`) already run in SQL on persisted rows and stay global. Scoring still reads
+      the full table; with 10.2 done it is the only full-size frame.
+- [ ] **10.5 Verify and document.** Two nights of journal after 10.3-10.4: the per-stage
+      `peak RSS` lines and `MemoryPeak`, against the 2026-12-10 CHANGELOG figures. Then CHANGELOG
+      and the batch-jobs section of `backend/CLAUDE.md`.
+- [ ] **Read the first traced night (2026-12-11 03:20).** Confirm the 7b peak RSS and that 7c's
+      matches the scratch measurement (~2.3 GB); if 7b dominates, its fix comes before 10.4.
+
 ## Phase 7 - Credibility fixes [COMPLETE 2026-10-29]
 
 ## Phase 8 - ETA as the headline, scored live

@@ -34,6 +34,7 @@ import numpy as np
 import pandas as pd
 
 from analytics import eta_backtest as bt
+from analytics import memtrace
 from analytics.eta_labels import ANALYTICS_DB, _default_ais_query, haversine_nm
 from analytics.eta_physics import IntervalModel
 from analytics.eta_routing import GRID_DEG as ROUTE_CACHE_GRID
@@ -418,8 +419,12 @@ def score_baselines(
     """
     if samples.empty:
         return pd.DataFrame()
-    train, test = bt.voyage_split(samples, test_frac=_TEST_FRAC, seed=_SPLIT_SEED)
-    interval = IntervalModel().fit(train)
+    # The split as a mask, each half copied only while it is used: holding train and
+    # test beside `samples` was one more full copy of the scoring frame, and it stayed
+    # alive through the ML scoring below.
+    is_test = bt.voyage_test_mask(samples, test_frac=_TEST_FRAC, seed=_SPLIT_SEED)
+    with memtrace.stage("7c.3 interval fit", log):
+        interval = IntervalModel().fit(samples[~is_test])
 
     # One shared run_ts across all three models so the scoreboard's "latest run"
     # query returns them together (microsecond-truncated now() can land on
@@ -431,9 +436,12 @@ def score_baselines(
     # Vectorized path: single numpy pass per model instead of per-row Python loops.
     # Returns (agg_metrics_df, per_target_list) in one shot; ~100x faster on 500k+
     # test samples than the previous row-by-row scoring approach.
-    naive, by_tgt_naive = bt.score_vectorized(test, "naive", run_ts)
-    route, _ = bt.score_vectorized(test, "naive+route", run_ts)
-    physics, by_tgt_physics = bt.score_vectorized(test, "physics_v1", run_ts, interval=interval)
+    with memtrace.stage("7c.4 baseline scoring", log):
+        test = samples[is_test]
+        naive, by_tgt_naive = bt.score_vectorized(test, "naive", run_ts)
+        route, _ = bt.score_vectorized(test, "naive+route", run_ts)
+        physics, by_tgt_physics = bt.score_vectorized(test, "physics_v1", run_ts, interval=interval)
+        del test
 
     for metrics, name in ((naive, "naive"), (route, "naive+route"), (physics, "physics_v1")):
         if not metrics.empty:
@@ -450,7 +458,8 @@ def score_baselines(
     # No-op when no ML artifact has been promoted (physics-only serving).
     from analytics.eta_ml import score_and_write_ml
 
-    ml = score_and_write_ml(conn, samples, run_ts)
+    with memtrace.stage("7c.5 ml scoring", log):
+        ml = score_and_write_ml(conn, samples, run_ts)
 
     return pd.concat([naive, route, physics, ml], ignore_index=True)
 
@@ -493,7 +502,8 @@ def run_in_conn(
     ``baselines/*.csv`` reference snapshots; the standalone entry passes ``True``.
     """
     conn.execute(ETA_SAMPLES_SCHEMA)
-    samples = _stream_samples(conn, ais_query)
+    with memtrace.stage("7c.1 build + persist samples", log):
+        samples = _stream_samples(conn, ais_query)
     metrics = score_baselines(conn, samples, export_csv=export_csv)
     _log_long_haul_improvement(conn, samples)
     return metrics
@@ -621,8 +631,9 @@ def _stream_samples(conn: duckdb.DuckDBPyConnection, ais_query) -> pd.DataFrame:
         _apply_dest_queue(keep)
     n = conn.execute("SELECT count(*) FROM eta_samples").fetchone()[0]
     log.info("persisted %d eta_samples", n)
-    samples = _concat_columns(chunks)
-    _release_heap()
+    with memtrace.stage("7c.2 concat scoring frame", log):
+        samples = _concat_columns(chunks)
+        _release_heap()
     return samples
 
 

@@ -28,6 +28,7 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from . import memtrace
 from .brief import BRIEF_SCHEMA
 from .brief import run_stage as run_brief_stage
 from .detect import (
@@ -454,7 +455,8 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         from .eta_labels import run_in_conn as _eta_run
 
-        _eta_run(conn, _ais_query)
+        with memtrace.stage("7b eta_labels", log):
+            _eta_run(conn, _ais_query)
     except Exception as exc:
         log.warning("ETA label mining failed, skipping: %s", exc, exc_info=True)
 
@@ -466,7 +468,8 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         from .destination_labels import run_in_conn as _dest_labels_run
 
-        _dest_labels_run(conn)
+        with memtrace.stage("7b2 destination_labels", log):
+            _dest_labels_run(conn)
     except Exception as exc:
         log.warning("destination label mining failed, skipping: %s", exc, exc_info=True)
 
@@ -479,9 +482,8 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         from .eta_samples import run_in_conn as _eta_samples_run
 
-        _t0 = time.perf_counter()
-        _eta_samples_run(conn, _ais_query)
-        log.info("7c eta_samples: %.1fs", time.perf_counter() - _t0)
+        with memtrace.stage("7c eta_samples", log):
+            _eta_samples_run(conn, _ais_query)
     except Exception as exc:
         log.warning("ETA sample build failed, skipping: %s", exc, exc_info=True)
 
@@ -494,9 +496,8 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         from .eta_serving import run_in_conn as _eta_serving_run
 
-        _t0 = time.perf_counter()
-        _eta_serving_run(conn, _ais_query)
-        log.info("7d eta_serving: %.1fs", time.perf_counter() - _t0)
+        with memtrace.stage("7d eta_serving", log):
+            _eta_serving_run(conn, _ais_query)
     except Exception as exc:
         log.warning("ETA serving scorer failed, skipping: %s", exc, exc_info=True)
 
@@ -508,9 +509,8 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         from .destination_serving import run_in_conn as _dest_serving_run
 
-        _t0 = time.perf_counter()
-        _dest_serving_run(conn, _ais_query)
-        log.info("7f destination_serving: %.1fs", time.perf_counter() - _t0)
+        with memtrace.stage("7f destination_serving", log):
+            _dest_serving_run(conn, _ais_query)
     except Exception as exc:
         log.warning("destination serving scorer failed, skipping: %s", exc, exc_info=True)
 
@@ -523,9 +523,8 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         from .eta_drift import run_in_conn as _eta_drift_run
 
-        _t0 = time.perf_counter()
-        _eta_drift_run(conn)
-        log.info("7e eta_drift: %.1fs", time.perf_counter() - _t0)
+        with memtrace.stage("7e eta_drift", log):
+            _eta_drift_run(conn)
     except Exception as exc:
         log.warning("ETA drift watch failed, skipping: %s", exc, exc_info=True)
 
@@ -537,9 +536,8 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         from .eta_ledger import run_scoring_in_conn as _eta_ledger_score
 
-        _t0 = time.perf_counter()
-        _eta_ledger_score(conn, _ais_query)
-        log.info("7g eta_ledger scoring: %.1fs", time.perf_counter() - _t0)
+        with memtrace.stage("7g eta_ledger scoring", log):
+            _eta_ledger_score(conn, _ais_query)
     except Exception as exc:
         log.warning("ETA ledger scoring failed, skipping: %s", exc, exc_info=True)
 

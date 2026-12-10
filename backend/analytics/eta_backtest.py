@@ -372,6 +372,26 @@ def voyage_split(samples: pd.DataFrame, test_frac: float = 1.0, seed: int = 0):
     return samples[~is_test], samples[is_test]
 
 
+def voyage_test_mask(samples: pd.DataFrame, test_frac: float, seed: int = 0) -> np.ndarray:
+    """Boolean row mask of `voyage_split`'s test half, without materialising either half.
+
+    A caller that holds a large frame can fit on ``samples[~mask]`` and score on
+    ``samples[mask]`` one after the other, so only one half is ever copied at a time.
+    Same voyages, same seed, same rows as `voyage_split`, which keeps its own copy of
+    the draw so the test pinning the two together has an independent reference.
+    """
+    if samples.empty:
+        return np.zeros(0, dtype=bool)
+    if test_frac >= 1.0:
+        return np.ones(len(samples), dtype=bool)
+    vids = np.array(sorted(samples["voyage_id"].unique()))
+    rng = np.random.default_rng(seed)
+    rng.shuffle(vids)
+    n_test = int(round(len(vids) * test_frac))
+    test_ids = set(vids[:n_test].tolist())
+    return samples["voyage_id"].isin(test_ids).to_numpy()
+
+
 def _metric_rows(scored: pd.DataFrame, model: str, run_ts: datetime) -> list[dict]:
     """Aggregate signed/abs error into the lead-bucket x target-type table.
 
@@ -588,6 +608,11 @@ def write_metrics_by_target(conn: duckdb.DuckDBPyConnection, metrics: list[dict]
     )
 
 
+# Columns `_metric_rows` / `_metric_rows_by_target` read from a scored frame, besides the
+# pred_h / err_h / covered that scoring adds.
+_METRIC_COLS = ("target_id", "target_type", "remaining_h")
+
+
 def score_vectorized(
     samples: pd.DataFrame,
     model: str,
@@ -631,11 +656,14 @@ def score_vectorized(
     else:
         raise ValueError(f"score_vectorized: unknown model '{model}'")
 
-    scored = samples.copy()
-    scored["pred_h"] = pred_h
-    scored = scored[np.isfinite(scored["pred_h"])].copy()
-    if scored.empty:
+    # Only the finite rows, and only the columns the metric tables read: copying the
+    # whole frame first held a second full-width copy of the test half per model.
+    finite = np.isfinite(pred_h)
+    if not finite.any():
         return pd.DataFrame(), []
+    keep_cols = [c for c in _METRIC_COLS if c in samples.columns]
+    scored = samples.loc[finite, keep_cols].copy()
+    scored["pred_h"] = pred_h[finite]
 
     scored["err_h"] = scored["pred_h"] - scored["remaining_h"]
 

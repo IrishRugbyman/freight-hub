@@ -296,6 +296,31 @@ def time_voyage_split(
     )
 
 
+def time_voyage_parts(
+    samples: pd.DataFrame,
+    fracs: tuple[float, float, float] = (0.60, 0.15, 0.25),
+) -> np.ndarray:
+    """Per-row part of `time_voyage_split` (0 train, 1 calib, 2 test, -1 none), copying no rows.
+
+    For a caller that needs one part of a large frame: ``samples[parts == 2]`` copies
+    the test quarter alone, where `time_voyage_split` copies all three parts. The split
+    keeps its own copy of the ordering, so the test pinning the two is independent.
+    """
+    if samples.empty:
+        return np.zeros(0, dtype=np.int8)
+    order = samples.groupby("voyage_id")["arrival_ts"].min().sort_values().index.to_numpy()
+    n = len(order)
+    i_train = int(round(n * fracs[0]))
+    i_calib = int(round(n * (fracs[0] + fracs[1])))
+    vid = samples["voyage_id"]
+    # -1 = in no part (a null voyage_id never enters the groupby, so no split held it).
+    parts = np.full(len(samples), -1, dtype=np.int8)
+    parts[vid.isin(set(order[:i_train].tolist())).to_numpy()] = 0
+    parts[vid.isin(set(order[i_train:i_calib].tolist())).to_numpy()] = 1
+    parts[vid.isin(set(order[i_calib:].tolist())).to_numpy()] = 2
+    return parts
+
+
 # ---------------------------------------------------------------------------
 # Training + prediction
 # ---------------------------------------------------------------------------
@@ -874,7 +899,8 @@ def score_and_write_ml(
     model = ETAModel.load()
     if model is None or not model.fitted:
         return pd.DataFrame()
-    _, _, test = time_voyage_split(samples)
+    # Only the test quarter is scored; time_voyage_split would also copy train and calib.
+    test = samples[time_voyage_parts(samples) == 2]
     if test.empty:
         return pd.DataFrame()
     # The same routing serving applies: each row takes the target its physics

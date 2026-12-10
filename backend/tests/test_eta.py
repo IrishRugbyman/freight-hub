@@ -781,7 +781,9 @@ def test_score_baselines_csv_export_gated(monkeypatch):
 
     # Non-empty sentinel; the scoring pipeline is stubbed so its content is irrelevant.
     samples = pd.DataFrame({"x": [1, 2, 3]})
-    monkeypatch.setattr(bt, "voyage_split", lambda s, test_frac, seed: (s, s))
+    monkeypatch.setattr(
+        bt, "voyage_test_mask", lambda s, test_frac, seed: np.array([True, False, True])
+    )
 
     class _DummyInterval:
         fitted = True

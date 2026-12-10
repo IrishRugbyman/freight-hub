@@ -4,6 +4,50 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-10 - Derived job: per-stage memory tracing, stage 7c scores without full-frame copies (Phase 10.1-10.2)
+
+**Why.** `freight-analytics-derived` reached its cap on the 03:20 run: `MemoryPeak` 5368709120 bytes
+(= `MemoryMax=5G`), 209 MB swapped, success at 04:13:49. Sampled every 5 s against the log, the
+cgroup was at 4.2 GB in label mining (7b, 03:21-03:56), 4.7-5.37 GB in the 7c build loop (cap at
+04:08:23) and 5.1-5.2 GB in 7c scoring. Stage times keep growing with history: 7c 860 s on 11-30,
+1038 s on 12-09; total CPU 1h34 to 1h55.
+
+**10.1 Measure.** `analytics/memtrace.py`: `stage(name, log)` logs seconds and the block's own peak
+RSS (`VmHWM`, reset through `/proc/self/clear_refs`), folding the mark into every open stage so a
+nested stage does not erase its parent's peak. Every derived stage (7b to 7g) and the 7c sub-steps
+(7c.1 build + persist, 7c.2 concat, 7c.3 interval fit, 7c.4 baseline scoring, 7c.5 ML scoring) log
+one line.
+
+**10.2 Scoring copies removed.** `score_baselines` held the train and test halves beside the full
+scoring frame and kept them alive through ML scoring; `score_and_write_ml` copied all three parts
+of `time_voyage_split` to use the test quarter; `score_vectorized` copied the whole test half per
+model before filtering. Now: `eta_backtest.voyage_test_mask` and `eta_ml.time_voyage_parts` return
+masks (the old split functions are kept unchanged, as the independent reference in tests), each half
+is copied only while used, and `score_vectorized` keeps only the finite rows and the three columns
+the metric tables read (`_METRIC_COLS`).
+
+**Measured** (7c alone, scratch copy of the 04:13 DB, transient system unit with `MemoryMax=5G`,
+same DuckDB tuning as production):
+
+| | Old code (HEAD) | New code |
+|---|---|---|
+| 7c without ML scoring, process peak | 2695 MB | 2194 MB (set by the build loop) |
+| Baseline scoring step, process peak | in the 2695 MB | 1881 MB |
+| ML scoring step, process peak | not measured (the worktree has no model artifact, so it skipped) | 2331 MB |
+| 7c wall time | 787 s without ML | 977 s, of which ML 198 s |
+
+New-code scoreboard output equals the old code's on real data: all 132 `eta_model_metrics` and 156
+`eta_metrics_by_target` rows of the 04:09 run, across naive, naive+route, physics_v1 and ml.
+Tests: `tests/test_eta_scoring_memory.py` (row-by-row harness as the oracle for all three baseline
+models with a live interval; masks against the old splits, null voyage ids included; memtrace
+nesting); each was shown to fail under a mutation. Suite: 1118 passed.
+
+**What this changed in the diagnosis.** In isolation 7c's process never exceeds ~2.3 GB; the 5 GB
+the nightly cgroup shows is mostly page cache from reading the 5 GB AIS file through 7b and 7c, which
+the cgroup counts. Hitting the cap means reclaim (and, tonight, 209 MB of swap), not an imminent
+anonymous-memory OOM. The growth that matters is the full-history re-read in 7b and 7c: Phase
+10.3-10.4.
+
 ## 2026-11-09 (later) - E1 finished on the new labels; port coordinates rebuilt; reported destinations enter the ledger
 
 **E1 result.** The 03:20 pass rebuilt the labels, then both retrains, a derived pass and `eta_oot` ran

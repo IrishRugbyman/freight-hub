@@ -116,7 +116,9 @@ write an older journal cursor into its `state.json` and `systemctl start` it.
 
 **The analytics job is split hourly/daily and the split is load-bearing.** The hourly pass
 runs the incremental detectors only (6m31s, 962 MB); the daily one adds the full-history
-ETA/destination stages 7b-7f (42 min CPU, 4.0-4.1 GB against a 5 GB cap). Run as one job
+ETA/destination stages 7b-7g (~55 min wall, 1h55 CPU on 2026-12-10; the cgroup reaches its
+5 GB cap, mostly page cache, while 7c's process peaks near 2.3 GB: each stage logs its own
+`peak RSS` line through `analytics/memtrace.py`; see ROADMAP Phase 10). Run as one job
 on an hourly timer it ran back to back and the box was never idle. Do not fold them back
 together, and do not move the derived stages onto a shorter cadence without re-measuring:
 each run overwrites the last, so only their final state matters.
