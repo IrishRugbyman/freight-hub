@@ -25,7 +25,8 @@ Scoring (`run_scoring_in_conn`, a stage after the arrivals are mined)
     * Expiry: an ETA must be met by `issued_at + expires_after_h`, with
       `expires_after_h = p50 + max(p50, 24)`. A call with no arrival by then is scored
       `{"status": "no_arrival"}` and kept, never deleted; a vessel that does reach the target,
-      but later, is the same status with `reason = "arrival_after_deadline"`. Expiry waits
+      but later, is the same status with `reason = "arrival_after_deadline"`, and one not
+      heard again before its predicted arrival has `reason = "signal_lost"`. Expiry waits
       for the AIS store to have data through the deadline, so a collector outage cannot
       expire a call that simply could not be observed.
 
@@ -227,12 +228,16 @@ def score_pending(
     arrivals: pd.DataFrame,
     now: datetime,
     data_through: datetime | None,
+    last_heard: dict[int, datetime] | None = None,
 ) -> list[dict]:
     """Outcome updates for the pending calls that can be settled now (pure).
 
     ``pending``: ledger rows (issued_at, subject, target, prediction, target_observable_after,
     ledger_id). ``arrivals``: mmsi, target_id, arrival_ts (naive UTC, as mined).
     ``data_through``: the latest AIS snapshot time, bounding what "no arrival" can mean.
+    ``last_heard``: the newest AIS position time per mmsi. A call whose vessel went silent
+    before its predicted arrival expires as `signal_lost`, since nobody was listening when it
+    should have arrived; `none_mined` then means it was heard and did not arrive.
     Calls that can be neither scored nor expired yet are left out and stay pending.
     """
     if pending.empty:
@@ -282,7 +287,10 @@ def score_pending(
                 outcome["reason"] = "arrival_after_deadline"
                 outcome["arrival_ts"] = _iso(hit)
             else:
-                outcome["reason"] = "none_mined"
+                heard = (last_heard or {}).get(int(r["subject"]))
+                due = issued + timedelta(hours=float(pred["p50_h"]))
+                lost = last_heard is not None and (heard is None or _utc(heard) < due)
+                outcome["reason"] = "signal_lost" if lost else "none_mined"
             updates.append({"ledger_id": int(r["ledger_id"]), "outcome": outcome, "score": None})
     return updates
 
@@ -309,6 +317,17 @@ def _mine_reported_destinations(conn, ais_query, pend: pd.DataFrame, now: dateti
         )
     except Exception as exc:  # noqa: BLE001 - the ledger must never break the batch job
         log.warning("forecast ledger: destination mining skipped: %s", exc, exc_info=True)
+
+
+def _last_heard(ais_query, pend: pd.DataFrame) -> dict[int, datetime]:
+    """Newest received position time per pending vessel, since the oldest pending call."""
+    since = _utc(pend["issued_at"].min()).replace(tzinfo=None)
+    df = ais_query(
+        "SELECT mmsi, max(pos_ts) AS heard_ts FROM ais_snapshots "
+        "WHERE snapshot_ts >= ? AND mmsi IN (SELECT UNNEST(?::BIGINT[])) GROUP BY mmsi",
+        [since, sorted({int(s) for s in pend["subject"]})],
+    )
+    return {int(r.mmsi): r.heard_ts for r in df.itertuples() if pd.notna(r.heard_ts)}
 
 
 def run_scoring_in_conn(
@@ -341,7 +360,7 @@ def run_scoring_in_conn(
         data_through = (
             None if hi is None or hi.empty or pd.isna(hi["hi"].iloc[0]) else _utc(hi["hi"].iloc[0])
         )
-        updates = score_pending(pend, arrivals, now, data_through)
+        updates = score_pending(pend, arrivals, now, data_through, _last_heard(ais_query, pend))
         ledger.record_outcomes(updates)
         out["scored"] = sum(1 for u in updates if u["outcome"]["status"] == "arrived")
         out["expired"] = len(updates) - out["scored"]

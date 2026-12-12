@@ -90,7 +90,9 @@ def _fake_ais_query():
         "sog DOUBLE, cog DOUBLE, heading DOUBLE, kind VARCHAR, segment VARCHAR, "
         "region VARCHAR, imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
     )
-    mem.execute("CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE)")
+    mem.execute(
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
+    )
     # 7001: VLCC ~90 nm south of Suez, steering due north (toward the gate).
     # 7002: anchored (sog 0.1) - must be excluded.
     # 7003: fast vessel pointing south (away from both targets) - bearing-gated out.
@@ -146,8 +148,12 @@ def _fake_ais_query():
         ],
     )
     mem.executemany(
-        "INSERT INTO ais_snapshots VALUES (?,?,?)",
-        [(_NOW - timedelta(hours=1), 7001, 12.0), (_NOW, 7001, 12.0)],
+        "INSERT INTO ais_snapshots VALUES (?,?,?,?)",
+        [(_NOW - timedelta(hours=1), 7001, 12.0, None), (_NOW, 7001, 12.0, _NOW)],
+    )
+
+    mem.execute(
+        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts FROM live_positions"
     )
 
     def q(sql: str, params=None):
@@ -193,7 +199,9 @@ def test_build_predictions_scores_resolved_destination(tmp_path):
         "sog DOUBLE, cog DOUBLE, heading DOUBLE, kind VARCHAR, segment VARCHAR, region VARCHAR, "
         "imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
     )
-    mem.execute("CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE)")
+    mem.execute(
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
+    )
     # Vessel ~130 nm south of Port Said, steaming north; AIS destination "PORT SAID".
     mem.execute(
         "INSERT INTO live_positions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -213,6 +221,10 @@ def test_build_predictions_scores_resolved_destination(tmp_path):
             _NOW,
             "PORT SAID",
         ],
+    )
+
+    mem.execute(
+        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts FROM live_positions"
     )
 
     def q(sql, params=None):
@@ -247,7 +259,9 @@ def test_destination_change_is_hysteresis_gated(tmp_path):
         "sog DOUBLE, cog DOUBLE, heading DOUBLE, kind VARCHAR, segment VARCHAR, region VARCHAR, "
         "imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
     )
-    mem.execute("CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE)")
+    mem.execute(
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
+    )
 
     def seed_dest(dest: str) -> None:
         mem.execute("DELETE FROM live_positions")
@@ -270,6 +284,12 @@ def test_destination_change_is_hysteresis_gated(tmp_path):
                 dest,
             ],
         )
+
+    # Heard at every hourly build below.
+    mem.executemany(
+        "INSERT INTO ais_snapshots VALUES (?, 8001, 12.0, ?)",
+        [(_NOW + timedelta(hours=h),) * 2 for h in range(5)],
+    )
 
     def q(sql, params=None):
         return mem.execute(sql, params or []).df()
@@ -328,7 +348,9 @@ def test_build_predictions_caps_absurd_long_eta(tmp_path):
         "sog DOUBLE, cog DOUBLE, heading DOUBLE, kind VARCHAR, segment VARCHAR, "
         "region VARCHAR, imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
     )
-    mem.execute("CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE)")
+    mem.execute(
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
+    )
     # ~1.2 kn, far south of Suez heading north: effective speed floors at 2 kn but
     # the sea-route distance over hundreds of nm still implies a >2-week ETA.
     mem.execute(
@@ -349,6 +371,10 @@ def test_build_predictions_caps_absurd_long_eta(tmp_path):
             20.0,
             _NOW,
         ),
+    )
+
+    mem.execute(
+        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts FROM live_positions"
     )
 
     def q(sql, params=None):
@@ -593,3 +619,28 @@ def test_eta_upcoming_sorted_ascending(eta_client):
     body = r.json()
     remaining = [row["remaining_h"] for row in body["rows"]]
     assert remaining == sorted(remaining)
+
+
+@pytest.mark.parametrize(
+    ("snapshot_age_h", "signal_age_h", "served"),
+    [
+        (0.1, 0.5, True),
+        (0.1, 5.0, False),  # silent, but still re-stamped by the collector at every write
+        (None, None, False),  # left in live_positions by a collector restart
+    ],
+)
+def test_build_predictions_needs_a_real_signal_not_a_fresh_stamp(
+    tmp_path, snapshot_age_h, signal_age_h, served
+):
+    conn = duckdb.connect(str(tmp_path / "an.duckdb"))
+    _seed_targets(conn)
+    _seed_samples(conn)
+    q = _fake_ais_query()  # every live_positions row is stamped _NOW
+    q("DELETE FROM ais_snapshots")
+    if snapshot_age_h is not None:
+        q(
+            "INSERT INTO ais_snapshots VALUES (?, 7001, 12.0, ?)",
+            [_NOW - timedelta(hours=snapshot_age_h), _NOW - timedelta(hours=signal_age_h)],
+        )
+    preds = build_predictions(conn, q, now=_NOW)
+    assert (7001 in set(preds["mmsi"])) is served

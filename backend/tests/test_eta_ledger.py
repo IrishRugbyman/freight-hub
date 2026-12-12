@@ -349,11 +349,17 @@ def test_run_scoring_in_conn_settles_arrivals_and_expires_the_rest(conn):
         "INSERT INTO eta_arrivals VALUES (1, 'cp:suez', ?, 1.0, 'tanker', true, ?)",
         [T0 + timedelta(hours=20), T0 + timedelta(hours=15)],
     )
-    ais = lambda sql, params=None: pd.DataFrame({"hi": [NOW.replace(tzinfo=None)]})  # noqa: E731
+
+    def ais(sql, params=None):
+        if "pos_ts" in sql:  # vessel 2 fell silent two hours after its ETA was issued
+            return pd.DataFrame({"mmsi": [2], "heard_ts": [T0 + timedelta(hours=2)]})
+        return pd.DataFrame({"hi": [NOW.replace(tzinfo=None)]})
+
     out = EL.run_scoring_in_conn(conn, ais, now=NOW, ledger=ledger)
     assert out == {"pending": 3, "scored": 1, "expired": 1}  # vessel 3 is too recent: pending
     by_id = {o["ledger_id"]: o for o in ledger.outcomes}
     assert sorted(o["outcome"]["status"] for o in by_id.values()) == ["arrived", "no_arrival"]
+    assert [o["outcome"].get("reason") for o in by_id.values()].count("signal_lost") == 1
     # a second pass sees only what is left
     again = EL.run_scoring_in_conn(conn, ais, now=NOW, ledger=ledger)
     assert again == {"pending": 1, "scored": 0, "expired": 0}
@@ -370,3 +376,14 @@ def test_log_issued_etas_skips_a_seeded_target_with_no_observed_arrival(conn):
     assert EL.log_issued_etas(conn, preds, ledger.log_forecasts) == 1
     (row,) = ledger.rows.values()
     assert row["target"] == "cp:suez"
+
+
+@pytest.mark.parametrize(
+    ("heard_h", "reason"),
+    [(None, "signal_lost"), (3, "signal_lost"), (500, "none_mined")],
+)
+def test_expired_call_says_whether_the_vessel_was_still_heard(heard_h, reason):
+    last = {} if heard_h is None else {111: T0 + timedelta(hours=heard_h)}
+    (u,) = EL.score_pending(_pending(), _arrivals(), NOW, LATE, last)
+    assert u["outcome"]["status"] == "no_arrival"
+    assert u["outcome"]["reason"] == reason

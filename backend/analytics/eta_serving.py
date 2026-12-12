@@ -49,14 +49,19 @@ from analytics.eta_backtest import _MIN_SOG_KN, lead_buckets
 from analytics.eta_labels import (
     ANALYTICS_DB,
     _default_ais_query,
-    haversine_nm,
-    haversine_nm_vec,
 )
 from analytics.eta_ledger import PHYSICS_MODEL_VERSION, log_issued_etas
 from analytics.eta_ml import ETAModel, serving_choice
 from analytics.eta_physics import IntervalModel, physics_p50, vectorized_physics_p50
 from analytics.eta_routing import RouteCache, snap_cell
-from quant_lib.freight import effective_speed, physics_eta, queue_wait, service_speed
+from quant_lib.freight import (
+    effective_speed,
+    haversine_nm,
+    haversine_nm_vec,
+    physics_eta,
+    queue_wait,
+    service_speed,
+)
 from quant_lib.freight.eta import initial_bearing
 
 log = logging.getLogger(__name__)
@@ -109,6 +114,13 @@ _DEST_STATE_MAX_AGE_DAYS = 30
 # Only consider live fixes refreshed within this window (mirrors the API's stale
 # cutoff). The collector keeps live_positions current; older rows are noise.
 _LIVE_FRESH_H = 6.0
+
+# A vessel must really have been heard this recently to get an ETA. `updated_ts` cannot say
+# so: the collector stamps every vessel in memory at each write, and leaves the rows of
+# vessels it forgot at a restart (nightly at 02:30, for the backup). Until 2026-12-12 only
+# the filter above applied, and 71% of the ledger's calls were issued from positions more
+# than an hour old: median error 1.3 h under an hour, 12.4 h past six.
+_HEARD_WITHIN_H = 1.0
 
 # Trailing-speed lookback for the effective-speed fallback (only used when the
 # instantaneous SOG is missing/zero, which underway vessels are not - kept for
@@ -208,7 +220,7 @@ def _load_targets(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
 
 
 def _load_live(ais_query, now: datetime) -> pd.DataFrame:
-    """Latest live fix per vessel, fresh and underway, with laden/trailing speed."""
+    """Latest live fix per vessel, heard within `_HEARD_WITHIN_H` and underway."""
     since = now - timedelta(hours=_LIVE_FRESH_H)
     live = ais_query(
         "SELECT mmsi, name, lat, lon, sog, cog, heading, kind, segment, "
@@ -220,6 +232,14 @@ def _load_live(ais_query, now: datetime) -> pd.DataFrame:
         return pd.DataFrame()
     live = live.copy()
     live["sog"] = pd.to_numeric(live["sog"], errors="coerce")
+    heard_since = now - timedelta(hours=_HEARD_WITHIN_H)
+    heard = ais_query(
+        "SELECT mmsi FROM ais_snapshots WHERE snapshot_ts >= ? AND pos_ts >= ? GROUP BY mmsi",
+        [heard_since, heard_since],
+    )
+    n_listed = len(live)
+    live = live[live["mmsi"].isin(heard["mmsi"] if heard is not None and len(heard) else [])]
+    log.info("live vessels: %d listed, %d heard within %g h", n_listed, len(live), _HEARD_WITHIN_H)
     ocean = live[live["sog"] >= _MIN_SOG_KN]
     return ocean[ocean["segment"] != "Small"] if "segment" in ocean.columns else ocean
 

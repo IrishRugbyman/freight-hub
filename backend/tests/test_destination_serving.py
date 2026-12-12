@@ -97,7 +97,9 @@ def _fake_ais_query(dest: str | None = None):
         "sog DOUBLE, cog DOUBLE, heading DOUBLE, kind VARCHAR, segment VARCHAR, "
         "region VARCHAR, imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
     )
-    mem.execute("CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE)")
+    mem.execute(
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
+    )
     mem.execute(
         "INSERT INTO live_positions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
@@ -116,6 +118,10 @@ def _fake_ais_query(dest: str | None = None):
             _NOW,
             dest,
         ],
+    )
+
+    mem.execute(
+        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts FROM live_positions"
     )
 
     def q(sql: str, params=None):
@@ -206,7 +212,7 @@ def test_build_destination_predictions_wires_live_trailing_speed(tmp_path, monke
     conn = duckdb.connect(str(tmp_path / "an.duckdb"))
     _seed_targets(conn)
     ais_query = _fake_ais_query()
-    ais_query("INSERT INTO ais_snapshots VALUES (?, 7001, 8.0)", [_NOW])
+    ais_query("INSERT INTO ais_snapshots VALUES (?, 7001, 8.0, ?)", [_NOW, _NOW])
     preds = build_destination_predictions(conn, ais_query, now=_NOW)
     assert not preds.empty  # ran to completion with a real ais_snapshots row present
 

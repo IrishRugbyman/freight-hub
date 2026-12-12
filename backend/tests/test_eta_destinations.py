@@ -236,6 +236,8 @@ def test_run_scoring_scores_a_reported_destination_from_its_own_arrivals(conn):
     def ais(sql, params=None):
         if "max(snapshot_ts)" in sql:
             return pd.DataFrame({"hi": [NOW]})
+        if "max(pos_ts)" in sql:
+            return pd.DataFrame({"mmsi": [111], "heard_ts": [NOW]})
         return _ais(track)(sql, params)
 
     out = Ledger.run_scoring_in_conn(conn, ais, now=NOW, ledger=ledger)
