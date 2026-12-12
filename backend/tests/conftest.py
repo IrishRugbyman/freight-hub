@@ -61,9 +61,10 @@ def setup_pg_vessels(monkeypatch, rows: list[dict]) -> None:
             c.close()
             return pd.DataFrame(data, columns=col_names)
         except Exception:
+            # Like the real pg_query: a bad query is a failure, not an empty registry.
             with contextlib.suppress(Exception):
                 conn.rollback()
-            return pd.DataFrame()
+            raise
 
     monkeypatch.setattr("app.db.pg_query", _patched)
     # Connection is closed when garbage-collected at end of test.
@@ -596,17 +597,12 @@ _STATIC_DIR = Path(__file__).parent.parent / "app" / "static"
 
 
 @pytest.fixture
-def static_routes_json():
-    """Seed the routes static JSON with a minimal fixture, restore afterwards."""
-    path = _STATIC_DIR / "routes_default.json"
-    original = path.read_bytes() if path.exists() else None
-    _STATIC_DIR.mkdir(exist_ok=True)
+def routes_snapshot(tmp_path, monkeypatch):
+    """Point the API at a temp route-matrix snapshot holding a minimal fixture."""
+    path = tmp_path / "routes.json"
     path.write_text(json.dumps(_ROUTES_FIXTURE))
-    yield path
-    if original is not None:
-        path.write_bytes(original)
-    else:
-        path.unlink(missing_ok=True)
+    monkeypatch.setenv("ROUTES_SNAPSHOT", str(path))
+    return path
 
 
 @pytest.fixture

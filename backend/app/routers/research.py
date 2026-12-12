@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 from datetime import date, timedelta
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from loaders.freight import load_ais_dispersion
 
-from ..runner_dispersion import run_dispersion_default
-from ..runner_routes import routes_cached
+from .. import db
 from ..schemas import (
     AisDispersionRow,
     DispersionResponse,
@@ -18,41 +16,27 @@ from ..schemas import (
 )
 
 router = APIRouter()
-log = logging.getLogger(__name__)
 
-
-_STATIC = Path(__file__).resolve().parent.parent / "static"  # app/static
-_STATIC_ROUTES = _STATIC / "routes_default.json"
-_STATIC_DISPERSION = _STATIC / "dispersion_default.json"
-
-
-def _serve_cached(static_path: Path, compute_fn, schema_class):
-    if static_path.exists():
-        return schema_class.model_validate_json(static_path.read_text())
-    return compute_fn()
+_DISPERSION = Path(__file__).resolve().parents[1] / "static" / "dispersion_default.json"
 
 
 @router.get("/api/routes", response_model=RoutesResponse)
 def routes():
-    """Transport-arb route matrix, computed live (6 h cache).
+    """Transport-arb route matrix, frozen every 6 h by ``analytics.snapshot_routes``.
 
-    Falls back to the last precomputed snapshot only if the compute fails; that snapshot
-    carries its own ``as_of``/``prices_as_of``, so the page shows its age rather than
-    passing it off as today's.
+    The snapshot carries its own ``as_of`` and ``prices_as_of``, so a batch that stopped
+    running shows as an ageing page, never as today's matrix.
     """
-    try:
-        return routes_cached()
-    except Exception:
-        log.exception("routes compute failed; serving the static snapshot")
-        if _STATIC_ROUTES.exists():
-            return RoutesResponse.model_validate_json(_STATIC_ROUTES.read_text())
-        raise
+    path = db.routes_snapshot_path()
+    if not path.exists():
+        raise HTTPException(status_code=503, detail="route matrix not computed yet")
+    return RoutesResponse.model_validate_json(path.read_text())
 
 
 @router.get("/api/dispersion", response_model=DispersionResponse)
 def dispersion():
-    """Freight-dispersion backtest results (precomputed, static JSON fallback)."""
-    return _serve_cached(_STATIC_DISPERSION, run_dispersion_default, DispersionResponse)
+    """Freight-dispersion backtest results (a dated archive, committed as static JSON)."""
+    return DispersionResponse.model_validate_json(_DISPERSION.read_text())
 
 
 @router.get("/api/dispersion/live", response_model=list[AisDispersionRow])

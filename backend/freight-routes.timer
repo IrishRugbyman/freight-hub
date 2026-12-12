@@ -1,0 +1,13 @@
+# freight-routes.timer -- every 6 h. Oil settles and the Baltic indices fix once a day, so
+# the matrix stays within a day of its inputs. :40 is clear of the hourly analytics pass.
+
+[Unit]
+Description=Refresh the freight route matrix every 6 hours
+# NO Requires= here (see ~/ops/fix-timer-requires.sh).
+
+[Timer]
+OnCalendar=*-*-* 00/6:40:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

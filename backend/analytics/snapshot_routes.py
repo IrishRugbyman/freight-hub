@@ -1,8 +1,23 @@
+"""Freeze the transport-arb route matrix for the API.
+
+Runs the research project's pipeline on its default config and writes ``data/routes.json``,
+which ``/api/routes`` serves as is. ``freight-routes.timer`` runs it every 6 h: oil settles
+and the Baltic indices fix once a day, so the matrix stays within a day of its inputs. A
+failed run exits non-zero (email) and leaves the previous snapshot, whose ``as_of`` shows
+its age on the page.
+
+Run:
+    python -m analytics.snapshot_routes
+"""
+
 from __future__ import annotations
 
 import math
 import sys
-import time
+
+from app.common import write_atomic
+from app.db import routes_snapshot_path
+from app.schemas import ArbMatrixCell, FreightIndexInfo, RouteResult, RoutesResponse
 
 from .project_paths import project_dir
 
@@ -10,34 +25,18 @@ _TA_SRC = project_dir("transport-arb") / "src"
 if str(_TA_SRC) not in sys.path:
     sys.path.insert(0, str(_TA_SRC))
 
-from transport_arb.config import TransportArbConfig
-from transport_arb.pipeline import run_once
-
-from .schemas import ArbMatrixCell, FreightIndexInfo, RouteResult, RoutesResponse
+from transport_arb.config import TransportArbConfig  # noqa: E402
+from transport_arb.pipeline import run_once  # noqa: E402
 
 _CONFIG = project_dir("transport-arb") / "configs" / "crude_v1.json"
-
-# Oil settles once a day and the Baltic indices fix once a day, so 6 h keeps the matrix
-# within a day of its inputs without recomputing (~1.6 s of PG reads) on every request.
-ROUTES_TTL_S = 6 * 3600
-_cache: tuple[float, RoutesResponse] | None = None
 
 
 def _clean(v: float) -> float:
     return round(v, 3) if not math.isnan(v) else 0.0
 
 
-def routes_cached(now: float | None = None) -> RoutesResponse:
-    """The route matrix, recomputed at most once per ``ROUTES_TTL_S``."""
-    global _cache
-    now = time.monotonic() if now is None else now
-    if _cache is None or now - _cache[0] >= ROUTES_TTL_S:
-        _cache = (now, run_routes_default())
-    return _cache[1]
-
-
-def run_routes_default() -> RoutesResponse:
-    """Run the transport-arb route matrix on its default config (uncached)."""
+def compute_routes() -> RoutesResponse:
+    """Run the transport-arb route matrix on its default config."""
     cfg = TransportArbConfig.from_json(_CONFIG)
     r = run_once(cfg)
 
@@ -120,3 +119,17 @@ def run_routes_default() -> RoutesResponse:
         matrix_origins=origins_seen,
         matrix_destinations=dests_seen,
     )
+
+
+def main() -> None:
+    """Compute the matrix and replace the served snapshot."""
+    result = compute_routes()
+    if not result.routes:
+        raise RuntimeError("transport-arb returned no routes; keeping the previous snapshot")
+    path = routes_snapshot_path()
+    write_atomic(path, result.model_dump_json())
+    print(f"wrote {path}: {len(result.routes)} routes, prices as of {result.prices_as_of}")
+
+
+if __name__ == "__main__":
+    main()

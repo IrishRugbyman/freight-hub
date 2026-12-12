@@ -1,9 +1,21 @@
+"""Freeze the Capesize dispersion backtest for the API.
+
+Writes ``app/static/dispersion_default.json``, which is committed: the inputs are a one-off
+licensed extract ending 2025-12-15, so the result only changes when the code or the response
+schema does. Run it by hand then.
+
+Run:
+    python -m analytics.snapshot_dispersion
+"""
+
 from __future__ import annotations
 
 import sys
-from functools import lru_cache
+from pathlib import Path
 
 import pandas as pd
+from app.common import write_atomic
+from app.schemas import DispersionPoint, DispersionResponse, DispersionStats
 
 from .project_paths import project_dir
 
@@ -11,24 +23,20 @@ _FD_SRC = project_dir("freight-dispersion") / "src"
 if str(_FD_SRC) not in sys.path:
     sys.path.insert(0, str(_FD_SRC))
 
-from freight_dispersion.config import DispersionConfig
-from freight_dispersion.data import load_merged
-from freight_dispersion.signals import build_signals, select_position
+from freight_dispersion.config import DispersionConfig  # noqa: E402
+from freight_dispersion.data import load_merged  # noqa: E402
+from freight_dispersion.signals import build_signals, select_position  # noqa: E402
 
-from quant_lib.backtest import compute_pnl, summary_stats
-
-from .schemas import DispersionPoint, DispersionResponse, DispersionStats
+from quant_lib.backtest import compute_pnl, summary_stats  # noqa: E402
 
 _CONFIG = project_dir("freight-dispersion") / "configs" / "dispersion_meanrev.json"
 
 
-@lru_cache(maxsize=1)
-def run_dispersion_default() -> DispersionResponse:
-    """Run the Capesize dispersion backtest on its default config.
+_OUT = Path(__file__).resolve().parents[1] / "app" / "static" / "dispersion_default.json"
 
-    Memoised for the process lifetime; ``precompute_freight.py`` writes the result to
-    ``app/static/`` so the API normally never calls this.
-    """
+
+def compute_dispersion() -> DispersionResponse:
+    """Run the Capesize dispersion backtest on its default config."""
     cfg = DispersionConfig.from_json(_CONFIG)
     df = load_merged(cfg.start_date, cfg.end_date)
     df = build_signals(df, cfg)
@@ -64,3 +72,8 @@ def run_dispersion_default() -> DispersionResponse:
         price_5tc=_pts(df["price_5tc"], 0),
         avg_dispersion=_pts(df["avg_dispersion"], 4),
     )
+
+
+if __name__ == "__main__":
+    write_atomic(_OUT, compute_dispersion().model_dump_json())
+    print(f"wrote {_OUT}")

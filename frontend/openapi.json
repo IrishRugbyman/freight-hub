@@ -14707,7 +14707,7 @@
     },
     "/api/dispersion": {
       "get": {
-        "description": "Freight-dispersion backtest results (precomputed, static JSON fallback).",
+        "description": "Freight-dispersion backtest results (a dated archive, committed as static JSON).",
         "operationId": "dispersion_api_dispersion_get",
         "responses": {
           "200": {
@@ -15836,7 +15836,7 @@
     },
     "/api/routes": {
       "get": {
-        "description": "Transport-arb route matrix, computed live (6 h cache).\n\nFalls back to the last precomputed snapshot only if the compute fails; that snapshot\ncarries its own ``as_of``/``prices_as_of``, so the page shows its age rather than\npassing it off as today's.",
+        "description": "Transport-arb route matrix, frozen every 6 h by ``analytics.snapshot_routes``.\n\nThe snapshot carries its own ``as_of`` and ``prices_as_of``, so a batch that stopped\nrunning shows as an ageing page, never as today's matrix.",
         "operationId": "routes_api_routes_get",
         "responses": {
           "200": {

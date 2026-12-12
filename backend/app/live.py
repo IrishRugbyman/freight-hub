@@ -6,6 +6,7 @@ once reads one consistent frame instead of racing the collector's write lock.
 
 from __future__ import annotations
 
+import logging
 import threading as _threading
 from datetime import UTC, datetime, timedelta
 
@@ -14,9 +15,12 @@ from ais.regions import REGIONS
 
 from . import db
 from .common import fresh_cutoff, iso, visible_cutoff
+from .errors import PgUnavailable
 from .schemas import (
     FeedStatus,
 )
+
+log = logging.getLogger(__name__)
 
 # In-process cache for the full live_positions DataFrame.
 # The AIS collector writes every ~150s holding a brief write lock. When the
@@ -141,13 +145,18 @@ def live_visible():
             # garbled AIS static data), and a duplicate makes the .map() below raise.
             # One row per MMSI: a valid 7-digit IMO first, then an Equasis-verified
             # row, then the most recently updated.
-            reg = db.pg_query(
-                "SELECT DISTINCT ON (mmsi) mmsi, imo, COALESCE(ship_name, ais_name) AS name "
-                "FROM vessels WHERE mmsi = ANY(%s) "
-                "ORDER BY mmsi, (imo BETWEEN 1000000 AND 9999999) DESC, "
-                "fetch_ok IS TRUE DESC, updated_at DESC NULLS LAST",
-                [mmsi_list],
-            )
+            try:
+                reg = db.pg_query(
+                    "SELECT DISTINCT ON (mmsi) mmsi, imo, COALESCE(ship_name, ais_name) AS name "
+                    "FROM vessels WHERE mmsi = ANY(%s) "
+                    "ORDER BY mmsi, (imo BETWEEN 1000000 AND 9999999) DESC, "
+                    "fetch_ok IS TRUE DESC, updated_at DESC NULLS LAST",
+                    [mmsi_list],
+                )
+            except PgUnavailable as exc:
+                # Positions are the map and come from DuckDB; only names are lost here.
+                log.warning("registry unavailable, dark vessels served unnamed: %s", exc)
+                reg = pd.DataFrame()
             if not reg.empty:
                 reg = reg.set_index("mmsi")
                 ghost_df["name"] = ghost_df["mmsi"].map(reg["name"])

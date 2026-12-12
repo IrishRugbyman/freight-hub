@@ -68,13 +68,15 @@ Use `fresh_cutoff()` / `visible_cutoff()` from `app/common.py` rather than re-de
 - `slowapi` limiter, 240/minute per IP, 429 JSON body.
 - GZip above 2048 bytes (the vessels payload is 1.5 MB+ raw).
 - CORS is an explicit allow-list: `https://freight.lbzgiu.xyz` + `http://localhost:5173`, GET only.
-- `/api/routes` is computed live through `runner_routes.routes_cached()` (6 h in-process
-  TTL, ~1.6 s of PG reads) and falls back to `app/static/routes_default.json` only if the
-  compute raises. `/api/dispersion` serves `app/static/dispersion_default.json` via
-  `_serve_cached()`: its inputs are a one-off licensed extract ending 2025-12-15, so it
-  cannot be refreshed and the page labels it a research archive. Regenerate both
-  snapshots with `.venv/bin/python precompute_freight.py` after a schema change, or the
-  fallback stops validating.
+- **The API serves frozen results and imports no research code** (a test pins it).
+  `/api/routes` reads `data/routes.json`, written every 6 h by `analytics/snapshot_routes.py`
+  (`freight-routes.timer`); missing file = 503. `/api/dispersion` reads the committed
+  `app/static/dispersion_default.json`: its inputs are a one-off licensed extract ending
+  2025-12-15, so rerun `python -m analytics.snapshot_dispersion` only after a schema change.
+- **A PostgreSQL outage is an error, not an empty registry.** `db.pg_query()` raises
+  `PgUnavailable` (503 through `app.main`) when the server is unreachable, and lets any other
+  SQL error through as a 500. The one endpoint family that survives an outage is the map:
+  `live_visible()` catches it and serves dark vessels unnamed.
 - **Lock fallbacks are age-capped.** `live_all()` / `live_visible()` substitute a cached
   frame for a locked read only while it is under `_LIVE_STALE_MAX_S` (300 s) old; past
   that they return empty, so a long lock reads as no data, never as old data.
@@ -94,7 +96,8 @@ Use `fresh_cutoff()` / `visible_cutoff()` from `app/common.py` rather than re-de
 | `freight-analytics.timer` | hourly, `--skip-derived` | `data/freight_analytics.duckdb` | 3G |
 | `freight-analytics-derived.timer` | 03:20 daily, full pass | `data/freight_analytics.duckdb` | 5G |
 | `freight-registry.timer` | 04:30 daily | `data/vessel_registry.duckdb` + PG `vessels` | - |
-| `freight-mst.timer` | 05:00 daily | `data/mst.duckdb` | - |
+| `freight-mst.timer` | 05:00 daily, **blocked (403), no data since 2026-09-26** | `data/mst.duckdb` | - |
+| `freight-routes.timer` | every 6 h at :40 | `data/routes.json` | 1G |
 | `freight-eta-retrain.timer` | Sun 01:10, gated | `analytics/models/eta_*` | 4G |
 | `freight-dest-retrain.timer` | Sat 02:20, gated | `analytics/models/dest_*` | 6G |
 | `freight-api-errors.timer` | every 5 min | `/var/lib/freight-api-errors/state.json` | - |
@@ -296,7 +299,8 @@ Fixtures all live in `tests/conftest.py`; add to it rather than seeding a DuckDB
 - `client_with_snaps` - adds `ais_snapshots` history
 - `analytics_client` - adds a seeded `freight_analytics.duckdb` (transits, anchorages, density,
   vessel_state, events, eta targets/arrivals)
-- `static_routes_json` / `static_dispersion_json` - seed and restore the static JSON
+- `routes_snapshot` - points `ROUTES_SNAPSHOT` at a temp route matrix
+- `static_dispersion_json` - seeds and restores the committed dispersion JSON
 - `fleet` - builds collector-shaped `ais_snapshots` frames (heard tracks, carried-forward tails,
   bystander crowds) for the gap / loiter detector tests
 - `single_threaded_lightgbm` (autouse for `test_eta*` / `test_destination*`) - patches
@@ -320,8 +324,12 @@ governs production analysis inputs, not test fixtures.
 
 - `scripts/pipelines/*.py` are one-shot scripts, not part of the service. They are run by
   hand and some hit slow external sources.
-- `app/freight_api.egg-info/` is build output from the editable install; ignore it.
 - `data/*.duckdb` and `.env` are local state. Nothing in `data/` is reproducible from git alone -
   it comes back by running the batch jobs.
-- `runner_*.py` reach into `research/` projects through `project_paths.project_dir(slug)`, which
+- `analytics/snapshot_*.py` reach into `research/` projects through `project_paths.project_dir(slug)`, which
   validates the slug against a fixed set. Add new research projects to `_SLUGS` there.
+- **`live_positions.updated_ts` is the collector's write time, not the age of the position.** It
+  re-stamps every vessel in memory on each write, and a restart (nightly at 02:30, for the
+  backup) leaves the rows of vessels it has forgotten. The true time is `ais_snapshots.pos_ts`.
+  Anything that extrapolates from a position must check `pos_ts`, as `eta_serving._load_live` does.
+- Great-circle distance comes from `quant_lib.freight` (`haversine_nm`, `haversine_km`, `_vec`).

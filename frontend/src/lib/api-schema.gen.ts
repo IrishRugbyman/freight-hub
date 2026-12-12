@@ -1539,7 +1539,7 @@ export interface paths {
         };
         /**
          * Dispersion
-         * @description Freight-dispersion backtest results (precomputed, static JSON fallback).
+         * @description Freight-dispersion backtest results (a dated archive, committed as static JSON).
          */
         get: operations["dispersion_api_dispersion_get"];
         put?: never;
@@ -1874,11 +1874,10 @@ export interface paths {
         };
         /**
          * Routes
-         * @description Transport-arb route matrix, computed live (6 h cache).
+         * @description Transport-arb route matrix, frozen every 6 h by ``analytics.snapshot_routes``.
          *
-         *     Falls back to the last precomputed snapshot only if the compute fails; that snapshot
-         *     carries its own ``as_of``/``prices_as_of``, so the page shows its age rather than
-         *     passing it off as today's.
+         *     The snapshot carries its own ``as_of`` and ``prices_as_of``, so a batch that stopped
+         *     running shows as an ageing page, never as today's matrix.
          */
         get: operations["routes_api_routes_get"];
         put?: never;

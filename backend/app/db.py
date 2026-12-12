@@ -22,12 +22,15 @@ from pathlib import Path
 
 import duckdb
 
+from .errors import PgUnavailable
+
 log = logging.getLogger(__name__)
 
 _DEFAULT_AIS_DB = "~/quant/market-data/data/ais_positions.duckdb"
 _DEFAULT_ANALYTICS_DB = Path(__file__).resolve().parents[1] / "data" / "freight_analytics.duckdb"
 _DEFAULT_REGISTRY_DB = Path(__file__).resolve().parents[1] / "data" / "vessel_registry.duckdb"
 _DEFAULT_MST_DB = Path(__file__).resolve().parents[1] / "data" / "mst.duckdb"
+_DEFAULT_ROUTES_SNAPSHOT = Path(__file__).resolve().parents[1] / "data" / "routes.json"
 
 _PG_DSN = os.environ.get("DATABASE_URL", "postgresql:///market_data")
 
@@ -110,6 +113,14 @@ def query(sql: str, params: list | None = None, retries: int = 30, db: Path | No
     return pd.DataFrame()
 
 
+def routes_snapshot_path() -> Path:
+    """Path of the frozen route matrix (overridable via ROUTES_SNAPSHOT).
+
+    Written by ``analytics.snapshot_routes``, served by ``/api/routes``.
+    """
+    return Path(os.environ.get("ROUTES_SNAPSHOT", str(_DEFAULT_ROUTES_SNAPSHOT)))
+
+
 def pg_query(sql: str, params: list | None = None):
     """Run a read query against PostgreSQL market_data, returning a DataFrame.
 
@@ -117,7 +128,13 @@ def pg_query(sql: str, params: list | None = None):
     = ANY(%s) with a Python list as the single parameter, e.g.:
         pg_query("SELECT ... WHERE imo = ANY(%s)", [[1, 2, 3]])
 
-    Returns an empty DataFrame on any error (connection failure, missing table, etc.).
+    An empty DataFrame means the query matched nothing. Failures raise, because an empty
+    frame reads as "no high-risk vessels": before 2026-12-12 every error was swallowed.
+
+    Raises:
+        PgUnavailable: The server cannot be reached or dropped the connection. ``app.main``
+            turns it into a 503.
+        psycopg2.Error: Anything else (bad SQL, missing column), which is a bug: a 500.
     """
     import pandas as pd
     import psycopg2
@@ -132,5 +149,5 @@ def pg_query(sql: str, params: list | None = None):
             return pd.DataFrame(rows, columns=cols)
         finally:
             conn.close()
-    except Exception:
-        return pd.DataFrame()
+    except (psycopg2.OperationalError, psycopg2.InterfaceError) as exc:
+        raise PgUnavailable(str(exc).strip()) from exc

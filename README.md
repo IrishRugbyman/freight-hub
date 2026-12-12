@@ -139,8 +139,8 @@ cd frontend && npm run build   # tsc -b + vite build -> dist/ (nginx serves this
 
 Two backtest projects live in `research/` and are wired to forthcoming tabs in the frontend:
 
-- **`research/transport-arb/`** - Forward-adjusted crude/products transport arbitrage matrix across 8 routes. Runner: `backend/app/runner_routes.py`. Target tab: `/routes`.
-- **`research/freight-dispersion/`** - Capesize 5TC FFA vs fleet geographic dispersion backtest. Runner: `backend/app/runner_dispersion.py`. Target tab: `/dispersion`.
+- **`research/transport-arb/`** - Forward-adjusted crude/products transport arbitrage matrix across 8 routes. Frozen by `backend/analytics/snapshot_routes.py`. Target tab: `/routes`.
+- **`research/freight-dispersion/`** - Capesize 5TC FFA vs fleet geographic dispersion backtest. Frozen by `backend/analytics/snapshot_dispersion.py`. Target tab: `/dispersion`.
 
 Each has its own uv venv symlinked from `~/data/`.
 
