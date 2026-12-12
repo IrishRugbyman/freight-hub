@@ -490,7 +490,8 @@ export interface paths {
          *     logs each ETA before it can have arrived and scores it once the vessel gets there, so
          *     this is out-of-sample by construction and cannot be backfilled. Median error, bias
          *     and interval coverage are published per slice only from `min_n` arrivals on; a slice
-         *     below that shows its counts and nothing else. An unreadable ledger returns
+         *     below that shows its counts and nothing else. Only calls whose vessel had been heard
+         *     within the hour at issue count; `n_excluded` is how many did not. An unreadable ledger returns
          *     `available: false`, never an error. Cached for ten minutes: the ledger moves hourly.
          */
         get: operations["analytics_eta_ledger_api_analytics_eta_ledger_get"];
@@ -3173,6 +3174,11 @@ export interface components {
             min_n: number;
             /** N Arrived */
             n_arrived: number;
+            /**
+             * N Excluded
+             * @default 0
+             */
+            n_excluded: number;
             /** N Expired */
             n_expired: number;
             /** N Issued */
@@ -3182,6 +3188,8 @@ export interface components {
             /** Nominal Coverage */
             nominal_coverage: number;
             overall: components["schemas"]["EtaLedgerCell"] | null;
+            /** Signal Rule From */
+            signal_rule_from: string | null;
             /** Started At */
             started_at: string | null;
         };

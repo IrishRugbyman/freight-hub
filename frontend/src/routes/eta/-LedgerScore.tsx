@@ -138,6 +138,14 @@ function Body({ data }: { data: EtaLedgerResponse }) {
         A port the crew reported and a port guessed from the vessel's heading are different claims,
         so they are scored apart and the headline below is reported destinations only.
       </p>
+      {data.n_excluded > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Only calls for a vessel heard within the hour before issue are counted. That became a
+          condition for issuing an ETA on {formatUtc(data.signal_rule_from)}; the{' '}
+          {data.n_excluded.toLocaleString()} earlier calls made from an older position are left out,
+          whether they turned out right or wrong.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Issued" value={data.n_issued.toLocaleString()} />
         <Stat label="Scored on arrival" value={data.n_arrived.toLocaleString()} />

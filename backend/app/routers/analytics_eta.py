@@ -770,10 +770,14 @@ def analytics_eta_live(
 # -- the live ledger -------------------------------------------------------
 
 _LEDGER_PROJECT = "freight"
-# The published record starts here. Before it a port "arrival" was any closest approach
-# inside the ring, so ships passing a port scored as arrivals, and calls were logged for
-# targets outside AIS coverage. Those rows stay in the immutable ledger, uncounted.
-_LEDGER_EPOCH = datetime(2026, 11, 9, 6, 0, tzinfo=UTC)
+# The published record starts on 2026-11-09. Before that a port "arrival" was any closest
+# approach inside the ring, so ships passing a port scored as arrivals, and calls were logged
+# for targets outside AIS coverage. Since the moment below, a vessel must also have been heard
+# within the hour to get an ETA. Calls issued between the two count only if they met that rule
+# at issue: the committed list written by `analytics.eta_ledger_heard`, whose dates a test pins
+# to this one. Every other row stays in the immutable ledger, uncounted.
+_SIGNAL_RULE_FROM = datetime(2026, 12, 12, 11, 23, tzinfo=UTC)
+_STATIC_HEARD = Path(__file__).resolve().parents[1] / "static" / "eta_ledger_heard.json"
 _NOMINAL_COVERAGE = 0.80
 # Arrivals a slice needs before its error figures are shown. Calls are hourly re-issues of
 # a few thousand approaches, so a handful of arrivals say nothing about a median.
@@ -816,15 +820,26 @@ def _ledger_cell(key: str, rows: list[dict], n_issued: int | None, n_expired: in
     )
 
 
+def _heard_calls() -> tuple[list[int], int]:
+    """(ledger ids of the pre-rule calls that met the signal rule, how many did not)."""
+    raw = json.loads(_STATIC_HEARD.read_text())
+    ids = raw["ledger_ids"]
+    return ids, int(raw["n_calls"]) - len(ids)
+
+
 def summarise_ledger(
-    counts: pd.DataFrame, scored: pd.DataFrame, type_counts: pd.DataFrame | None = None
+    counts: pd.DataFrame,
+    scored: pd.DataFrame,
+    type_counts: pd.DataFrame | None = None,
+    n_excluded: int = 0,
 ) -> EtaLedgerResponse:
     """The ledger's live score from `ledger_counts` and `load_scored` frames (pure).
 
     Arrived calls carry a score; expired ones (`no_arrival`) are counted, never scored.
     Slices: what the call forecasts (`call_kind`), the lead bucket it was issued in, the
     target type, the serving model. ``type_counts`` (`ledger_counts_by_field` on
-    `target_type`) gives the calls logged per kind.
+    `target_type`) gives the calls logged per kind. ``n_excluded``: calls left out because
+    the vessel had not been heard within the hour when they were issued.
     """
     now = datetime.now(UTC).replace(tzinfo=None, microsecond=0).isoformat()
     has = not counts.empty
@@ -893,6 +908,8 @@ def summarise_ledger(
         n_pending=max(0, n_issued - n_scored),
         n_arrived=max(0, n_scored - n_expired_all),
         n_expired=n_expired_all,
+        n_excluded=n_excluded,
+        signal_rule_from=_SIGNAL_RULE_FROM.replace(tzinfo=None).isoformat(),
         nominal_coverage=_NOMINAL_COVERAGE,
         min_n=_LEDGER_MIN_N,
         overall=_ledger_cell("all", recs, n_issued, n_expired_all) if n_issued else None,
@@ -911,7 +928,8 @@ def analytics_eta_ledger():
     logs each ETA before it can have arrived and scores it once the vessel gets there, so
     this is out-of-sample by construction and cannot be backfilled. Median error, bias
     and interval coverage are published per slice only from `min_n` arrivals on; a slice
-    below that shows its counts and nothing else. An unreadable ledger returns
+    below that shows its counts and nothing else. Only calls whose vessel had been heard
+    within the hour at issue count; `n_excluded` is how many did not. An unreadable ledger returns
     `available: false`, never an error. Cached for ten minutes: the ledger moves hourly.
     """
     global _ledger_cache
@@ -920,18 +938,18 @@ def analytics_eta_ledger():
         return _ledger_cache[1]
     try:
         ledger = _ledger()
-        counts = ledger.ledger_counts(_LEDGER_PROJECT, since=_LEDGER_EPOCH)
+        heard, n_excluded = _heard_calls()
+        window = {"since": _SIGNAL_RULE_FROM, "include_ids": heard}
+        counts = ledger.ledger_counts(_LEDGER_PROJECT, **window)
         scored = (
-            ledger.load_scored(_LEDGER_PROJECT, since=_LEDGER_EPOCH)
-            if not counts.empty
-            else pd.DataFrame()
+            ledger.load_scored(_LEDGER_PROJECT, **window) if not counts.empty else pd.DataFrame()
         )
         type_counts = (
-            ledger.ledger_counts_by_field(_LEDGER_PROJECT, "target_type", since=_LEDGER_EPOCH)
+            ledger.ledger_counts_by_field(_LEDGER_PROJECT, "target_type", **window)
             if not counts.empty
             else pd.DataFrame()
         )
-        out = summarise_ledger(counts, scored, type_counts)
+        out = summarise_ledger(counts, scored, type_counts, n_excluded)
     except Exception:
         log.warning("eta-ledger: ledger unreadable", exc_info=True)
         return EtaLedgerResponse(

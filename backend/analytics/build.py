@@ -332,6 +332,41 @@ def run(
         raise
 
 
+def run_deferred_serving() -> bool:
+    """Issue the ETAs an earlier pass deferred, if any and if the feed is back.
+
+    A process of its own (`--serve-deferred`, the hourly unit's second command): stage 7d loads
+    the whole sample history to fit its interval, and on top of the hourly pass's snapshot
+    window that ran past the unit's 3 GB (rehearsed 2026-12-12). Returns whether it served.
+    """
+    if not ANALYTICS_DB.exists():
+        return False
+    conn = duckdb.connect(str(ANALYTICS_DB), read_only=True)
+    try:
+        if not _serving_deferred(conn):
+            return False
+    finally:
+        conn.close()
+
+    from .eta_serving import feed_is_live
+
+    if not feed_is_live(_ais_query):
+        log.info("ETA serving still deferred")
+        return False
+    log.info("AIS feed is back: issuing the deferred ETAs")
+    conn = _open_analytics_scratch()
+    try:
+        _run_serving_stages(conn)
+        served = not _serving_deferred(conn)
+    except Exception:
+        conn.close()
+        _ANALYTICS_NEW.unlink(missing_ok=True)
+        raise
+    conn.close()
+    _commit_scratch()
+    return served
+
+
 _AIS_EVENT_SQL = (
     "INSERT OR REPLACE INTO ais_events "
     "(event_id, type, mmsi, mmsi2, start_ts, end_ts, lat, lon, "
@@ -436,6 +471,88 @@ def _store_loiters(
     _insert_events(conn, upserts)
 
 
+#: `meta_watermark` key set while ETA serving waits for the AIS feed to come back.
+_SERVING_DEFERRED_KEY = "eta_serving_deferred"
+#: How long predictions are kept while the feed is down, counted from their issue.
+_KEEP_PREDICTIONS_H = 48
+
+
+def _serving_deferred(conn: duckdb.DuckDBPyConnection) -> bool:
+    """Whether an earlier pass found the feed silent and left ETA serving to a later one."""
+    return (
+        conn.execute(
+            "SELECT 1 FROM meta_watermark WHERE key = ?", [_SERVING_DEFERRED_KEY]
+        ).fetchone()
+        is not None
+    )
+
+
+def _defer_serving(conn: duckdb.DuckDBPyConnection) -> None:
+    """Leave serving to a later pass, keeping the predictions that are not too old."""
+    from .destination_serving import DEST_PREDICTIONS_SCHEMA
+    from .eta_serving import ETA_PREDICTIONS_SCHEMA
+
+    now = datetime.now(UTC).replace(tzinfo=None)
+    conn.execute(ETA_PREDICTIONS_SCHEMA)
+    conn.execute(DEST_PREDICTIONS_SCHEMA)
+    for table in ("eta_predictions", "destination_predictions"):
+        conn.execute(
+            f"DELETE FROM {table} WHERE as_of < ?", [now - timedelta(hours=_KEEP_PREDICTIONS_H)]
+        )
+    conn.execute(
+        "INSERT OR IGNORE INTO meta_watermark (key, ts) VALUES (?, ?)", [_SERVING_DEFERRED_KEY, now]
+    )
+    kept = conn.execute("SELECT count(*) FROM eta_predictions").fetchone()[0]
+    log.warning("ETA serving deferred until the feed is back: %d ETAs kept", kept)
+
+
+def _run_serving_stages(conn: duckdb.DuckDBPyConnection) -> None:
+    """Stages 7d and 7f, or a deferral when the AIS feed is down.
+
+    aisstream sometimes refuses the collector for hours after the 02:30 backup restart (3 of
+    33 nights to 2026-12-12). Serving then has no vessel to score and would empty both tables
+    until the next night. Instead the last predictions stay, and `run_deferred_serving`
+    issues new ones after the first hourly pass that finds the feed back.
+    """
+    from .eta_serving import feed_is_live
+
+    try:
+        if not feed_is_live(_ais_query):
+            _defer_serving(conn)
+            return
+    except Exception as exc:
+        log.warning("AIS feed check failed, serving skipped: %s", exc, exc_info=True)
+        return
+
+    # ------------------------------------------------------------------
+    # 7d. ETA serving (True ETA Phase E): score every live underway vessel to
+    # its resolvable targets (physics ETA + calibrated interval, fallback chain
+    # ml->physics->naive) into eta_predictions, the live snapshot the API serves.
+    # Fits its interval on the eta_samples just rebuilt in 7c.
+    # ------------------------------------------------------------------
+    try:
+        from .eta_serving import run_in_conn as _eta_serving_run
+
+        with memtrace.stage("7d eta_serving", log):
+            _eta_serving_run(conn, _ais_query)
+        conn.execute("DELETE FROM meta_watermark WHERE key = ?", [_SERVING_DEFERRED_KEY])
+    except Exception as exc:
+        log.warning("ETA serving scorer failed, skipping: %s", exc, exc_info=True)
+
+    # ------------------------------------------------------------------
+    # 7f. Destination predictor serving: score every live underway vessel's
+    # candidate destinations (geometric + resolved reported dest) and persist the
+    # ranked top-k into destination_predictions. Depends on 7b2's fresh priors.
+    # ------------------------------------------------------------------
+    try:
+        from .destination_serving import run_in_conn as _dest_serving_run
+
+        with memtrace.stage("7f destination_serving", log):
+            _dest_serving_run(conn, _ais_query)
+    except Exception as exc:
+        log.warning("destination serving scorer failed, skipping: %s", exc, exc_info=True)
+
+
 def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     """Run the ETA + destination stages (7b-7e) that read the FULL AIS history.
 
@@ -487,32 +604,7 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     except Exception as exc:
         log.warning("ETA sample build failed, skipping: %s", exc, exc_info=True)
 
-    # ------------------------------------------------------------------
-    # 7d. ETA serving (True ETA Phase E): score every live underway vessel to
-    # its resolvable targets (physics ETA + calibrated interval, fallback chain
-    # ml->physics->naive) into eta_predictions, the live snapshot the API serves.
-    # Fits its interval on the eta_samples just rebuilt in 7c.
-    # ------------------------------------------------------------------
-    try:
-        from .eta_serving import run_in_conn as _eta_serving_run
-
-        with memtrace.stage("7d eta_serving", log):
-            _eta_serving_run(conn, _ais_query)
-    except Exception as exc:
-        log.warning("ETA serving scorer failed, skipping: %s", exc, exc_info=True)
-
-    # ------------------------------------------------------------------
-    # 7f. Destination predictor serving: score every live underway vessel's
-    # candidate destinations (geometric + resolved reported dest) and persist the
-    # ranked top-k into destination_predictions. Depends on 7b2's fresh priors.
-    # ------------------------------------------------------------------
-    try:
-        from .destination_serving import run_in_conn as _dest_serving_run
-
-        with memtrace.stage("7f destination_serving", log):
-            _dest_serving_run(conn, _ais_query)
-    except Exception as exc:
-        log.warning("destination serving scorer failed, skipping: %s", exc, exc_info=True)
+    _run_serving_stages(conn)
 
     # ------------------------------------------------------------------
     # 7e. ETA drift watch (True ETA Phase G): compare the champion's just-scored
@@ -896,9 +988,20 @@ if __name__ == "__main__":
             "only their final state matters, so intermediate catch-up passes can skip them."
         ),
     )
-    args = parser.parse_args()
-    run(
-        reset=args.reset,
-        max_window_hours=args.max_window_hours,
-        skip_derived=args.skip_derived,
+    parser.add_argument(
+        "--serve-deferred",
+        action="store_true",
+        help=(
+            "Only issue the ETAs that a pass deferred because the AIS feed was down, if it is "
+            "back. Does nothing otherwise. Runs after each hourly pass."
+        ),
     )
+    args = parser.parse_args()
+    if args.serve_deferred:
+        run_deferred_serving()
+    else:
+        run(
+            reset=args.reset,
+            max_window_hours=args.max_window_hours,
+            skip_derived=args.skip_derived,
+        )

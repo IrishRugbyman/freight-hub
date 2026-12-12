@@ -17,8 +17,8 @@ right about when it gets there, and measured live against the baselines a scepti
 - **Out of time, the model wins beyond 24 h and loses below 12 h.** At 24-48 h to ports it is 13.7 h
   against 26.9 h naive, at 6-12 h 5.2 h against 3.7 h.
 - **The published live record restarted at `_LEDGER_EPOCH`** and needs weeks of arrivals.
-- **Most of that record is from before the 2026-12-12 signal fix:** 71% of its calls were issued from
-  positions over an hour old (CHANGELOG). Decide whether to restart the epoch at the fix.
+- **The published record counts only calls for ships heard within the hour at issue.** The
+  2026-12-12 signal rule was applied to the earlier calls instead of restarting the record.
 - **ETAs are issued once a day**, in the 03:20 derived pass, not hourly.
 
 ## What the literature and vendors allow us to claim
@@ -38,7 +38,8 @@ Reviewed 2026-11-09, 10 papers (7 in full text) and the main vendors. Vendor fig
 - No synthetic data. Fixtures inside tests only.
 - Out-of-time splits only, grouped by voyage. A random split is never quoted.
 - Every accuracy figure sits beside its baseline on the same calls and the share of calls that arrived.
-- Ledger rows are never edited. A definition change restarts the published record.
+- Ledger rows are never edited. A definition change restarts the published record, unless the new
+  definition reads only what was known at issue: then it is applied to the earlier calls.
 - The API writes nothing. New tables come from the batch job.
 
 Phase E1 - Clean ground truth [COMPLETE 2026-11-09]
@@ -69,7 +70,7 @@ Built: call kinds, reported-destination mining and logging, the `/eta` split. Re
       by-predicted rows are not comparable across models.
 - [ ] Quantify the arrival-only bias: compare model and naive error across arrival-rate strata.
 
-**Decision gate, 30 days after the E1 epoch:** a model cell that does not beat the best baseline,
+**Decision gate, due since 2026-12-09 (30 days after the E1 epoch):** a model cell that does not beat the best baseline,
 with an interval excluding zero, is switched to that baseline. A retired cell can return only by
 passing the same test.
 
@@ -101,7 +102,7 @@ figure, so this is where the project can contribute something new.*
 
 *Goal: measure label quality with data the miner did not produce.*
 
-- [ ] **Blocked:** MyShipTracking answers 403, no data since 2026-09-26. Labels after that date need another
+- [ ] **Blocked:** MyShipTracking answers 403, no data since 2026-09-26, timer off. Labels after that date need another
       source (GFW port visits below), so settle that before the next item.
 - [ ] Publish the MyShipTracking precision and recall per target as a recurring check, and use it to
       separate anchorage from berth and flag weak ports (Dunkerque LNG, Algeciras).

@@ -122,6 +122,12 @@ _LIVE_FRESH_H = 6.0
 # than an hour old: median error 1.3 h under an hour, 12.4 h past six.
 _HEARD_WITHIN_H = 1.0
 
+# Vessels that must be heard within `_HEARD_WITHIN_H` before ETAs are issued at all. After a
+# feed outage the count climbs from about 600 to 1,750, 2,400 and 2,800 at 10-minute steps,
+# and a normal night has over 3,000 at issue time (2026-11-10 to 12-12). Under this floor
+# the feed is down or still filling, and issuing would replace the fleet's ETAs with a few.
+FEED_MIN_HEARD = 2000
+
 # Trailing-speed lookback for the effective-speed fallback (only used when the
 # instantaneous SOG is missing/zero, which underway vessels are not - kept for
 # parity with the offline feature and robustness on momentary dropouts).
@@ -219,6 +225,26 @@ def _load_targets(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     ).df()
 
 
+def _heard_mmsis(ais_query, now: datetime) -> set[int]:
+    """Vessels with an AIS position received within `_HEARD_WITHIN_H` before ``now``."""
+    since = now - timedelta(hours=_HEARD_WITHIN_H)
+    heard = ais_query(
+        "SELECT mmsi FROM ais_snapshots "
+        "WHERE snapshot_ts >= ? AND snapshot_ts <= ? AND pos_ts >= ? GROUP BY mmsi",
+        [since, now, since],
+    )
+    return set() if heard is None or heard.empty else {int(m) for m in heard["mmsi"]}
+
+
+def feed_is_live(ais_query, now: datetime | None = None) -> bool:
+    """Whether enough of the fleet is being heard to issue ETAs (see `FEED_MIN_HEARD`)."""
+    now = now or datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+    n = len(_heard_mmsis(ais_query, now))
+    if n < FEED_MIN_HEARD:
+        log.warning("AIS feed not live: %d vessels heard, %d needed", n, FEED_MIN_HEARD)
+    return n >= FEED_MIN_HEARD
+
+
 def _load_live(ais_query, now: datetime) -> pd.DataFrame:
     """Latest live fix per vessel, heard within `_HEARD_WITHIN_H` and underway."""
     since = now - timedelta(hours=_LIVE_FRESH_H)
@@ -232,13 +258,8 @@ def _load_live(ais_query, now: datetime) -> pd.DataFrame:
         return pd.DataFrame()
     live = live.copy()
     live["sog"] = pd.to_numeric(live["sog"], errors="coerce")
-    heard_since = now - timedelta(hours=_HEARD_WITHIN_H)
-    heard = ais_query(
-        "SELECT mmsi FROM ais_snapshots WHERE snapshot_ts >= ? AND pos_ts >= ? GROUP BY mmsi",
-        [heard_since, heard_since],
-    )
     n_listed = len(live)
-    live = live[live["mmsi"].isin(heard["mmsi"] if heard is not None and len(heard) else [])]
+    live = live[live["mmsi"].isin(_heard_mmsis(ais_query, now))]
     log.info("live vessels: %d listed, %d heard within %g h", n_listed, len(live), _HEARD_WITHIN_H)
     ocean = live[live["sog"] >= _MIN_SOG_KN]
     return ocean[ocean["segment"] != "Small"] if "segment" in ocean.columns else ocean

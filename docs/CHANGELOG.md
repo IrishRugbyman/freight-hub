@@ -4,6 +4,38 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-12 - The ETA record is filtered by the signal rule, and a feed outage no longer blanks the ETAs
+
+**Filtered, not restarted.** The one-hour signal rule reads only what was known at issue, so it was
+replayed on every call since the 2026-11-09 epoch: 16,988 of 58,625 met it
+(`app/static/eta_ledger_heard.json`, written once by `analytics.eta_ledger_heard`). The API counts
+those plus every call issued since the rule. The ledger is unchanged; the page states the 41,637
+calls left out. On three nights (11-30, 12-01, 12-08) no ship had been heard, so all their calls go.
+
+Fresh calls, median error in hours, 95% interval of the difference resampled by ship (400 draws):
+
+| | Arrived | Model | Naive | Model minus naive |
+|---|---|---|---|---|
+| All | 3,417 | 1.30 | 1.21 | +0.02 to +0.17 |
+| Guessed port | 1,326 | 1.78 | 1.92 | -0.28 to 0.00 |
+| Guessed port, 24-48 h | 101 | 11.5 | 18.9 | -13.5 to -2.0 |
+| Passage, 0-6 h | 1,045 | 0.40 | 0.31 | +0.05 to +0.13 |
+| Reported destination | 578 | 3.82 | 3.67 | -0.34 to +0.68 |
+
+Many cells were read at once, uncorrected. The entry below gave 1.3 h against 1.2 h for all fresh
+calls; on guessed ports alone the model is level or better.
+
+**Feed outages.** On those three nights aisstream refused the collector for 160 to 730 min after the
+02:30 backup restart. With the signal rule, the 03:20 pass would then have emptied `eta_predictions`
+and `destination_predictions` until the next night. Now it keeps them and defers (`backend/CLAUDE.md`,
+batch jobs). First version ran the catch-up inside the hourly pass: killed at 3 GB in rehearsal,
+because 7d loads all of `eta_samples` on top of the snapshot window. As its own process: 17 s,
+1.8 GB peak. Rehearsed on a copy of the live DB with the ledger write stubbed; not yet seen on a
+real outage.
+
+**MyShipTracking timer off**, by decision: the site refuses every request. `mst.duckdb` cannot be
+rebuilt while that lasts.
+
 ## 2026-12-12 - Cleanup after the quant reorg, and why 87% of live ETA calls expired
 
 **ETAs were issued for ships nobody was hearing.** 46,998 of the 53,895 calls settled since the

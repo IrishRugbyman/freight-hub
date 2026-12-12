@@ -93,10 +93,10 @@ Use `fresh_cutoff()` / `visible_cutoff()` from `app/common.py` rather than re-de
 | Unit | Cadence | Writes | MemoryMax |
 |---|---|---|---|
 | `freight-api.service` | always on, `:8003`, `Restart=always` | nothing | - |
-| `freight-analytics.timer` | hourly, `--skip-derived` | `data/freight_analytics.duckdb` | 3G |
+| `freight-analytics.timer` | hourly, `--skip-derived`, then `--serve-deferred` | `data/freight_analytics.duckdb` | 3G |
 | `freight-analytics-derived.timer` | 03:20 daily, full pass | `data/freight_analytics.duckdb` | 5G |
 | `freight-registry.timer` | 04:30 daily | `data/vessel_registry.duckdb` + PG `vessels` | - |
-| `freight-mst.timer` | 05:00 daily, **blocked (403), no data since 2026-09-26** | `data/mst.duckdb` | - |
+| `freight-mst.timer` | **off since 2026-12-12**: the site answers 403, no data since 2026-09-26. Back on: `sudo systemctl enable --now ~/quant/freight/backend/freight-mst.timer` | `data/mst.duckdb` | - |
 | `freight-routes.timer` | every 6 h at :40 | `data/routes.json` | 1G |
 | `freight-eta-retrain.timer` | Sun 01:10, gated | `analytics/models/eta_*` | 4G |
 | `freight-dest-retrain.timer` | Sat 02:20, gated | `analytics/models/dest_*` | 6G |
@@ -125,6 +125,11 @@ ETA/destination stages 7b-7g (~55 min wall, 1h55 CPU on 2026-12-10; the cgroup r
 on an hourly timer it ran back to back and the box was never idle. Do not fold them back
 together, and do not move the derived stages onto a shorter cadence without re-measuring:
 each run overwrites the last, so only their final state matters.
+
+**When the AIS feed is down at 03:20** (under `eta_serving.FEED_MIN_HEARD` vessels heard in the
+hour), the pass keeps the last ETAs (48 h at most), sets `eta_serving_deferred` in
+`meta_watermark`, and `--serve-deferred` issues new ones after the first hourly pass that finds the
+feed back. It must stay its own process: inside the hourly pass it ran past the 3 GB cap.
 
 **Check `systemctl list-timers 'freight-*'`, never only the service status.** Until
 2026-08-16 each timer carried `Requires=` on its service, so stopping a hand-run job also stopped

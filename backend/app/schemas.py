@@ -1630,6 +1630,8 @@ class EtaLedgerResponse(ApiModel):
     n_pending: int  # issued, not yet arrived or expired
     n_arrived: int
     n_expired: int
+    n_excluded: int = 0  # calls not counted: vessel not heard within the hour at issue
+    signal_rule_from: str | None = None  # when that became a condition for issuing an ETA
     nominal_coverage: float  # the interval's design coverage
     min_n: int  # arrivals a slice needs before its error figures are published
     overall: EtaLedgerCell | None

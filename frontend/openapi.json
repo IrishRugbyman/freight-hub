@@ -3487,6 +3487,11 @@
             "title": "N Arrived",
             "type": "integer"
           },
+          "n_excluded": {
+            "default": 0,
+            "title": "N Excluded",
+            "type": "integer"
+          },
           "n_expired": {
             "title": "N Expired",
             "type": "integer"
@@ -3513,6 +3518,17 @@
               }
             ]
           },
+          "signal_rule_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Rule From"
+          },
           "started_at": {
             "anyOf": [
               {
@@ -3533,6 +3549,8 @@
           "n_pending",
           "n_arrived",
           "n_expired",
+          "n_excluded",
+          "signal_rule_from",
           "nominal_coverage",
           "min_n",
           "overall",
@@ -12695,7 +12713,7 @@
     },
     "/api/analytics/eta-ledger": {
       "get": {
-        "description": "Live accuracy of every ETA the hub has issued, from the forecast ledger.\n\nThe ledger (PG `market_data.forecast_ledger`, read through the market-data loader)\nlogs each ETA before it can have arrived and scores it once the vessel gets there, so\nthis is out-of-sample by construction and cannot be backfilled. Median error, bias\nand interval coverage are published per slice only from `min_n` arrivals on; a slice\nbelow that shows its counts and nothing else. An unreadable ledger returns\n`available: false`, never an error. Cached for ten minutes: the ledger moves hourly.",
+        "description": "Live accuracy of every ETA the hub has issued, from the forecast ledger.\n\nThe ledger (PG `market_data.forecast_ledger`, read through the market-data loader)\nlogs each ETA before it can have arrived and scores it once the vessel gets there, so\nthis is out-of-sample by construction and cannot be backfilled. Median error, bias\nand interval coverage are published per slice only from `min_n` arrivals on; a slice\nbelow that shows its counts and nothing else. Only calls whose vessel had been heard\nwithin the hour at issue count; `n_excluded` is how many did not. An unreadable ledger returns\n`available: false`, never an error. Cached for ten minutes: the ledger moves hourly.",
         "operationId": "analytics_eta_ledger_api_analytics_eta_ledger_get",
         "responses": {
           "200": {

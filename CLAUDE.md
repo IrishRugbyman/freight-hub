@@ -99,7 +99,7 @@ registry/crawl.py     → Equasis      → vessel_registry.duckdb + PG vessels  
                         quota: NEVER raise the cap/rate (locks the account 7 days).
                         Served by GET /api/vessels/{imo}/equasis. See memory equasis-integration.
 
-registry/crawl_mst.py → MyShipTracking → mst.duckdb                          (05:00 daily)
+registry/crawl_mst.py → MyShipTracking → mst.duckdb   (timer OFF since 2026-12-12: 403s, frozen at 2026-09-26)
                         MOVEMENT data Equasis/AIS lack: voyage history (immutable trips:
                         origin/dest/dates/distance/draught), port calls, live dest/ETA/draught.
                         Page is server-rendered → httpx + BeautifulSoup (app/myshiptracking.py),

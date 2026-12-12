@@ -228,37 +228,81 @@ class _FakeLedger:
         self._scored = pd.DataFrame() if scored is None else scored
         self.calls = 0
 
-    def ledger_counts(self, project, *, since=None):
+    def _check(self, since, include_ids):
+        # Calls since the signal rule, plus the listed earlier ones that met it.
+        assert since == analytics_eta._SIGNAL_RULE_FROM
+        assert include_ids == [11, 12]
+
+    def ledger_counts(self, project, *, since=None, include_ids=None):
         self.calls += 1
-        assert since == analytics_eta._LEDGER_EPOCH
+        self._check(since, include_ids)
         if self._boom:
             raise RuntimeError("pg down")
         assert project == "freight"
         return self._counts
 
-    def load_scored(self, project, *, since=None):
-        assert since == analytics_eta._LEDGER_EPOCH
+    def load_scored(self, project, *, since=None, include_ids=None):
+        self._check(since, include_ids)
         return self._scored
 
-    def ledger_counts_by_field(self, project, field, *, since=None):
-        assert (field, since) == ("target_type", analytics_eta._LEDGER_EPOCH)
+    def ledger_counts_by_field(self, project, field, *, since=None, include_ids=None):
+        self._check(since, include_ids)
+        assert field == "target_type"
         return pd.DataFrame({"value": ["destination", "port"], "n_logged": [7, 5]})
 
 
+@pytest.fixture
+def _heard_list(tmp_path, monkeypatch):
+    """A list of two earlier calls that met the signal rule, out of seven issued."""
+    f = tmp_path / "heard.json"
+    f.write_text(json.dumps({"n_calls": 7, "ledger_ids": [11, 12]}))
+    monkeypatch.setattr(analytics_eta, "_STATIC_HEARD", f)
+
+
+_with_heard_list = pytest.mark.usefixtures("_heard_list")
+
+
+@_with_heard_list
 def test_eta_ledger_endpoint_empty_ledger(empty_client, monkeypatch):
     monkeypatch.setattr(analytics_eta, "_ledger", lambda: _FakeLedger(_counts()))
     body = empty_client.get("/api/analytics/eta-ledger").json()
     assert body["available"] is True and body["started_at"] is None
     assert body["n_issued"] == 0 and body["overall"] is None
     assert body["nominal_coverage"] == 0.8 and body["min_n"] == 30
+    assert body["n_excluded"] == 5  # 7 earlier calls, 2 of them heard
+    assert body["signal_rule_from"] == "2026-12-12T11:23:00"
 
 
+def test_eta_ledger_endpoint_without_the_heard_list_shows_nothing(
+    empty_client, monkeypatch, tmp_path
+):
+    # Publishing every call, or only the new ones, would both misstate the record.
+    monkeypatch.setattr(analytics_eta, "_STATIC_HEARD", tmp_path / "missing.json")
+    monkeypatch.setattr(analytics_eta, "_ledger", lambda: _FakeLedger(_counts()))
+    assert empty_client.get("/api/analytics/eta-ledger").json()["available"] is False
+
+
+def test_committed_heard_list_matches_the_rule_it_was_built_for():
+    from analytics import eta_ledger_heard as heard
+    from analytics.eta_serving import _HEARD_WITHIN_H
+
+    raw = json.loads(analytics_eta._STATIC_HEARD.read_text())
+    assert analytics_eta._SIGNAL_RULE_FROM == heard.SIGNAL_RULE_FROM
+    assert datetime.fromisoformat(raw["until"]) == heard.SIGNAL_RULE_FROM
+    assert datetime.fromisoformat(raw["from"]) == heard.LEDGER_EPOCH
+    assert raw["heard_within_h"] == _HEARD_WITHIN_H
+    ids = raw["ledger_ids"]
+    assert ids == sorted(set(ids)) and 0 < len(ids) < raw["n_calls"]
+
+
+@_with_heard_list
 def test_eta_ledger_endpoint_unreadable_ledger_is_not_an_error(empty_client, monkeypatch):
     monkeypatch.setattr(analytics_eta, "_ledger", lambda: _FakeLedger(None, boom=True))
     r = empty_client.get("/api/analytics/eta-ledger")
     assert r.status_code == 200 and r.json()["available"] is False
 
 
+@_with_heard_list
 def test_eta_ledger_endpoint_caches_between_requests(empty_client, monkeypatch):
     fake = _FakeLedger(_counts(("eta-physics", "0-6h", 4, 0, 0, _T0)))
     monkeypatch.setattr(analytics_eta, "_ledger", lambda: fake)
