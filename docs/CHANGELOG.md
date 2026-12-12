@@ -4,6 +4,43 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-12 - Cleanup after the quant reorg, and why 87% of live ETA calls expired
+
+**ETAs were issued for ships nobody was hearing.** 46,998 of the 53,895 calls settled since the
+2026-11-09 epoch expired without an arrival. `eta_serving` kept vessels whose `updated_ts` was
+under 6 h old, but the collector re-stamps every vessel in memory at each write, and its nightly
+02:30 restart (backup) leaves the rows of the vessels it forgot. Signal age at issue, from
+`ais_snapshots.pos_ts`, over the whole record:
+
+| Last heard before issue | Calls | Arrived | Median error | Naive |
+|---|---|---|---|---|
+| under 1 h | 15,629 | 21.9% | 1.3 h | 1.2 h |
+| 1-6 h | 17,488 | 13.1% | 4.0 h | 3.1 h |
+| over 6 h | 20,653 | 5.6% | 12.4 h | 11.3 h |
+
+71% of calls came from positions over an hour old. Fix: a vessel needs a `pos_ts` within 1 h
+(`_HEARD_WITHIN_H`) to get an ETA or a destination prediction. At 11:17 UTC that kept 3,976 of 5,172
+listed vessels. Expired calls now say `signal_lost` when the vessel was not heard again before its
+predicted arrival, apart from `none_mined`.
+
+**What the fix does not change.** With a fresh signal, passages arrive 72% of the time, reported
+destinations 25%, candidate ports 12%. A candidate is the nearest target ahead, up to a few per
+ship, so most are wrong by construction (ETA roadmap E5). On fresh calls the model does not beat
+naive overall (1.3 h against 1.2 h).
+
+**The MyShipTracking crawl has stored nothing since 2026-09-26.** Every run still in the journal (from
+2026-11-21) got only 403s, each counted as a skipped vessel, and the job exited 0. A 403 or 429 is now a block, three in a row stop
+the run, and a run that stores nothing exits 1, so `OnFailure` emails. Checked live: 3 requests,
+exit 1, alert fired. The block itself stands; `mst.duckdb` is frozen at 2026-09-26.
+
+**Cleanup.**
+- One great-circle distance, `quant_lib.freight.geo`, replaces 16 copies. Against the old functions
+  on 7,698 live vessels and 5 targets: identical, except `detect` in metres (1e-8 m).
+- `pg_query` raises instead of returning an empty frame: 503 on an outage, 500 on bad SQL.
+- `/api/routes` serves `data/routes.json` from `freight-routes.timer` instead of running
+  transport-arb in the API. The snapshot equalled the live computation field for field.
+- `egg-info` untracked, transport-arb has a venv again, merged branch `eta-port-call-labels` deleted.
+
 ## 2026-12-10 - Derived job: per-stage memory tracing, stage 7c scores without full-frame copies (Phase 10.1-10.2)
 
 **Why.** `freight-analytics-derived` reached its cap on the 03:20 run: `MemoryPeak` 5368709120 bytes

@@ -16,7 +16,7 @@ Standalone freight/maritime web app, live at **https://freight.lbzgiu.xyz**. Fir
 centre of the site is a **live vessel tracker** (interactive Leaflet map of tankers +
 bulk carriers from AIS), with Analytics, Fleet, Events, Pipelines, Cycle, Routes and
 Dispersion pages beside it. Routes and Dispersion are fed by the research projects in
-`research/` (see below): Routes is computed live, Dispersion is a dated research archive. Separate from
+`research/` (see below): Routes is recomputed every 6 h by a batch job, Dispersion is a dated research archive. Separate from
 quant-portfolio because it is a *live* app, not the static precompute showcase.
 
 ## Freight Cycle board (`/cycle`)
@@ -45,9 +45,9 @@ Freight-domain backtests co-located here for eventual wiring into the Routes/Dis
 Each is a standalone Python project with its own venv (symlinked from `~/data/`).
 
 - **`research/transport-arb/`** - Forward-adjusted crude/products transport arbitrage matrix (8 routes).
-  Runner: `backend/app/runner_routes.py`. Target tab: `/routes`.
+  Frozen by `backend/analytics/snapshot_routes.py` every 6 h. Target tab: `/routes`.
 - **`research/freight-dispersion/`** - Capesize 5TC FFA vs fleet geographic dispersion backtest.
-  Runner: `backend/app/runner_dispersion.py`. Target tab: `/dispersion`.
+  Frozen by `backend/analytics/snapshot_dispersion.py` (by hand). Target tab: `/dispersion`.
 - **`research/supply-nowcast/`** - Probabilistic seaborne supply nowcast from the AIS collector's own
   store: a two-stage cascade `P(destination zone) x P(arrival day | zone)` weighted by carrying
   capacity, plus a floating-storage curve (storage vs in-movement, at 5 and 10 days) and a Suez-queue
@@ -62,7 +62,7 @@ Each is a standalone Python project with its own venv (symlinked from `~/data/`)
   out of every denominator, and vessel class is re-derived from `length_m`, never read from the
   stored `segment` column (pre-calibration for tankers across the whole history).
 
-`uv.lock` paths point one level deeper than `research/` projects elsewhere: `../../../shared/`.
+`uv.lock` paths point one level deeper than `research/` projects elsewhere: `../../../quant-lib`, `../../../market-data`.
 
 ## Stack
 
@@ -127,7 +127,7 @@ npm run build      # tsc -b && vite build -> dist/ (nginx root)
 
 - `backend/freight-api.service` → systemd (`:8003`). `sudo systemctl restart freight-api` after backend changes.
 - `nginx-freight.conf` → symlinked into sites-enabled; TLS via certbot (already issued). After a frontend change just `npm run build` (dist is the nginx root, no reload).
-- Cloudflare A record `freight.lbzgiu.xyz` → 178.104.244.177 (orange-cloud; certbot HTTP-01 passed through the proxy fine).
+- Cloudflare A record `freight.lbzgiu.xyz` → 46.62.129.153 (orange-cloud; certbot HTTP-01 passed through the proxy fine).
 
 ## Conventions
 

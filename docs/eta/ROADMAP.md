@@ -17,6 +17,8 @@ right about when it gets there, and measured live against the baselines a scepti
 - **Out of time, the model wins beyond 24 h and loses below 12 h.** At 24-48 h to ports it is 13.7 h
   against 26.9 h naive, at 6-12 h 5.2 h against 3.7 h.
 - **The published live record restarted at `_LEDGER_EPOCH`** and needs weeks of arrivals.
+- **Most of that record is from before the 2026-12-12 signal fix:** 71% of its calls were issued from
+  positions over an hour old (CHANGELOG). Decide whether to restart the epoch at the fix.
 - **ETAs are issued once a day**, in the 03:20 derived pass, not hourly.
 
 ## What the literature and vendors allow us to claim
@@ -99,6 +101,8 @@ figure, so this is where the project can contribute something new.*
 
 *Goal: measure label quality with data the miner did not produce.*
 
+- [ ] **Blocked:** MyShipTracking answers 403, no data since 2026-09-26. Labels after that date need another
+      source (GFW port visits below), so settle that before the next item.
 - [ ] Publish the MyShipTracking precision and recall per target as a recurring check, and use it to
       separate anchorage from berth and flag weak ports (Dunkerque LNG, Algeciras).
 - [ ] Do the same with GFW port visits once Phase 5 of `docs/ROADMAP.md` has the fetcher.

@@ -57,6 +57,13 @@ history in 7b (~35 min) and 7c (~16 min) every night. Both re-reads grow with ca
 Moved to [`eta/ROADMAP.md`](eta/ROADMAP.md), phases E1-E7. If the API's ledger read gets
 slow at volume, add a SQL aggregate loader in market-data instead of pulling every scored row.
 
+## Live map: real position age
+
+- [ ] The map, fleet and port pages age vessels by `live_positions.updated_ts`, which is the collector's
+      write time, so a silent ship reads as current for hours. On 2026-12-12 at 11:11, 1,112 of 5,154
+      vessels had not been heard for over an hour. Add `pos_ts` to `live_positions` (market-data
+      collector) and base `fresh_cutoff` / `stale` / `age_minutes` on it.
+
 ## Phase 9 - Daily brief and live signals
 
 Remaining: tune `analytics/brief_alerts.yaml` from the first weeks of digests, plus the two items below.
