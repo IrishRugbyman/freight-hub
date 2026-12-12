@@ -936,6 +936,8 @@ requires-dist = [
     { name = "holidays", specifier = ">=0.97" },
     { name = "holidays", marker = "extra == 'all'", specifier = ">=0.97" },
     { name = "holidays", marker = "extra == 'features'", specifier = ">=0.97" },
+    { name = "lightgbm", marker = "extra == 'all'", specifier = ">=4.5" },
+    { name = "lightgbm", marker = "extra == 'gbm'", specifier = ">=4.5" },
     { name = "numpy", specifier = ">=2.4,<3" },
     { name = "pandas", specifier = ">=3.0,<4" },
     { name = "pulp", marker = "extra == 'all'", specifier = ">=2.7" },
@@ -947,10 +949,12 @@ requires-dist = [
     { name = "scikit-learn", marker = "extra == 'ml'", specifier = ">=1.8,<2" },
     { name = "scipy", marker = "extra == 'all'", specifier = ">=1.17,<2" },
     { name = "scipy", marker = "extra == 'stats'", specifier = ">=1.17,<2" },
+    { name = "shap", marker = "extra == 'all'", specifier = ">=0.48" },
+    { name = "shap", marker = "extra == 'explain'", specifier = ">=0.48" },
     { name = "statsmodels", marker = "extra == 'all'", specifier = ">=0.14" },
     { name = "statsmodels", marker = "extra == 'stationarity'", specifier = ">=0.14" },
 ]
-provides-extras = ["ml", "stats", "features", "vol", "opt", "stationarity", "all", "dev"]
+provides-extras = ["ml", "stats", "features", "vol", "opt", "stationarity", "gbm", "explain", "all", "dev"]
 
 [[package]]
 name = "rapidfuzz"
