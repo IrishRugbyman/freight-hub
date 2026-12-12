@@ -320,6 +320,9 @@ def parse(html: str, mmsi: int | None = None) -> VesselSnapshot:
 def fetch_html(mmsi: int | str, imo: int | str = "", *, client: httpx.Client | None = None) -> str:
     """GET the vessel page for an MMSI (and optional IMO); raises on HTTP errors.
 
+    A 403 or 429 is the site refusing us, not a problem with one vessel, so it raises
+    MyShipTrackingBlocked like a bot-wall page does.
+
     Uses ``client`` when given, otherwise a short-lived client that is closed afterwards.
     """
     url = _VESSEL_URL.format(mmsi=mmsi, imo=imo)
@@ -327,6 +330,8 @@ def fetch_html(mmsi: int | str, imo: int | str = "", *, client: httpx.Client | N
     client = client or httpx.Client(follow_redirects=True, timeout=30, headers={"User-Agent": _UA})
     try:
         r = client.get(url)
+        if r.status_code in (403, 429):
+            raise MyShipTrackingBlocked(f"myshiptracking answered {r.status_code} for mmsi={mmsi}")
         r.raise_for_status()
         return r.text
     finally:

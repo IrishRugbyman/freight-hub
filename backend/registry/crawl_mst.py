@@ -27,6 +27,7 @@ import argparse
 import logging
 import os
 import random
+import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,6 +50,9 @@ _MAX_PER_RUN = 80
 _SLEEP_MIN = 4.0
 _SLEEP_MAX = 8.0
 _REFRESH_DAYS = 7
+# Refusals in a row before the run gives up. One can be a single odd page; three is the site
+# refusing us, and asking 77 more times a day does not help.
+_MAX_BLOCK_STREAK = 3
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS mst_voyages (
@@ -182,12 +186,19 @@ def run(
     mst_path: Path | None = None,
     limit: int = _MAX_PER_RUN,
     dry_run: bool = False,
-) -> None:
+) -> bool:
     """One crawl pass: scrape MyShipTracking for up to ``limit`` live-fleet MMSIs.
 
     Only ship MMSIs (MID 2-7) are considered, ordered by ``priority_order``. Immutable
-    voyages are written once; live state is overwritten. Aborts the run on a block page.
-    ``dry_run`` logs the plan without fetching.
+    voyages are written once; live state is overwritten. Aborts after
+    ``_MAX_BLOCK_STREAK`` refusals in a row (403, 429 or a bot-wall page). ``dry_run`` logs
+    the plan without fetching.
+
+    Returns:
+        Whether the crawl is healthy: False when the site blocked the run or when no
+        candidate at all could be stored. The caller exits non-zero on False so the unit's
+        ``OnFailure`` email fires: nothing was stored from 2026-09-26 to 2026-12-12, every 403
+        counted as a skipped vessel, and the job reported success throughout.
     """
     ais_path = ais_path or _DEFAULT_AIS_DB
     mst_path = mst_path or _MST_DB
@@ -203,7 +214,7 @@ def run(
     )
     if live_df.empty:
         logger.info("No MMSIs in live_positions (DB locked or empty)")
-        return
+        return True
     live_mmsis = sorted(int(m) for m in live_df["mmsi"].tolist())
     logger.info("Found %d distinct live MMSIs", len(live_mmsis))
 
@@ -220,7 +231,7 @@ def run(
     candidates = priority_order(live_mmsis, state_df, now, limit)
     logger.info("Crawl plan: %d candidates (limit %d), dry_run=%s", len(candidates), limit, dry_run)
 
-    n_ok = n_skip = tot_v = tot_c = 0
+    n_ok = n_skip = tot_v = tot_c = block_streak = 0
     blocked = False
     for mmsi in candidates:
         if dry_run:
@@ -228,16 +239,23 @@ def run(
             continue
         try:
             snap = get_vessel(mmsi, use_cache=False)
-        except MyShipTrackingBlocked:
-            logger.error("myshiptracking BLOCKED - aborting after %d ok / %d skipped", n_ok, n_skip)
-            blocked = True
-            break
+        except MyShipTrackingBlocked as exc:
+            n_skip += 1
+            block_streak += 1
+            logger.warning("%s", exc)
+            if block_streak >= _MAX_BLOCK_STREAK:
+                logger.error("BLOCKED - aborting after %d ok / %d skipped", n_ok, n_skip)
+                blocked = True
+                break
+            time.sleep(random.uniform(_SLEEP_MIN, _SLEEP_MAX))
+            continue
         except Exception as exc:
             logger.warning("mmsi=%d scrape failed: %s", mmsi, exc)
             n_skip += 1
             time.sleep(random.uniform(_SLEEP_MIN, _SLEEP_MAX))
             continue
 
+        block_streak = 0
         if snap is None:
             n_skip += 1
         else:
@@ -259,6 +277,9 @@ def run(
         tot_c,
         len(candidates),
     )
+    if dry_run or not candidates:
+        return True
+    return not blocked and n_ok > 0
 
 
 if __name__ == "__main__":
@@ -274,4 +295,5 @@ if __name__ == "__main__":
     )
     ap.add_argument("--dry-run", action="store_true", help="Print candidates without scraping")
     args = ap.parse_args()
-    run(limit=args.limit, dry_run=args.dry_run)
+    if not run(limit=args.limit, dry_run=args.dry_run):
+        sys.exit(1)

@@ -183,3 +183,58 @@ def test_priority_never_scraped_first():
     # 100 is fresh -> excluded; 200, 300 never scraped -> included
     assert 100 not in order
     assert set(order) == {200, 300}
+
+
+# --------------------------------------------------------------------------- #
+# crawl outcome: a refused crawl must not report success
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def crawl(tmp_path, monkeypatch):
+    """Run a crawl over ten live MMSIs with ``get_vessel`` replaced by ``answer``."""
+    ais = tmp_path / "ais.duckdb"
+    c = duckdb.connect(str(ais))
+    c.execute("CREATE TABLE live_positions AS SELECT 241281000 + i AS mmsi FROM range(10) t(i)")
+    c.close()
+    monkeypatch.setattr(cm.time, "sleep", lambda _s: None)
+
+    def _run(answer):
+        asked = []
+
+        def fake(mmsi, **_kw):
+            asked.append(mmsi)
+            result = answer(len(asked))
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        monkeypatch.setattr(cm, "get_vessel", fake)
+        return cm.run(ais_path=ais, mst_path=tmp_path / "mst.duckdb"), len(asked)
+
+    return _run
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_fetch_html_refusal_status_is_a_block(status):
+    import httpx
+
+    transport = httpx.MockTransport(lambda _req: httpx.Response(status))
+    with httpx.Client(transport=transport) as c, pytest.raises(mst.MyShipTrackingBlocked):
+        mst.fetch_html(241281000, client=c)
+
+
+def test_crawl_blocked_stops_after_three_refusals_and_is_unhealthy(crawl):
+    healthy, asked = crawl(lambda _n: mst.MyShipTrackingBlocked("403"))
+    assert healthy is False
+    assert asked == 3
+
+
+def test_crawl_isolated_refusals_do_not_stop_the_run(crawl, snap):
+    healthy, asked = crawl(lambda n: mst.MyShipTrackingBlocked("403") if n % 3 else snap)
+    assert healthy is True
+    assert asked == 10
+
+
+def test_crawl_storing_nothing_is_unhealthy_whatever_the_error(crawl):
+    healthy, asked = crawl(lambda _n: ValueError("page layout changed"))
+    assert healthy is False
+    assert asked == 10
