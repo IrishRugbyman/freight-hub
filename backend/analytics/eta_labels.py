@@ -35,6 +35,7 @@ from app.ports import EUR_TERMINALS, LNG_EU_TERMINALS, US_LNG_LOADING_TERMINALS
 
 from analytics.detect import laden_status
 from analytics.zones import ANCHORAGE_ZONES
+from quant_lib.freight import EARTH_RADIUS_NM, haversine_nm, haversine_nm_vec
 
 log = logging.getLogger(__name__)
 
@@ -110,7 +111,6 @@ _PORT_MIN_DWELL_H = 2.0  # a shorter stop is not a call
 _PORT_MIN_STOP_FIXES = 2  # heard stopped at least this many times
 _STOP_SPELL_GAP_H = 6.0  # silence longer than this between heard fixes ends a spell
 
-_R_NM = 3440.065  # Earth radius in nautical miles
 
 # ---------------------------------------------------------------------------
 # Schema (Phase A tables). All in freight_analytics.duckdb.
@@ -157,26 +157,6 @@ CREATE TABLE IF NOT EXISTS eta_model_metrics (
 # ---------------------------------------------------------------------------
 # Geometry helpers
 # ---------------------------------------------------------------------------
-
-
-def haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Great-circle distance in nautical miles (scalar)."""
-    phi1, phi2 = np.radians(lat1), np.radians(lat2)
-    dphi = np.radians(lat2 - lat1)
-    dlam = np.radians(lon2 - lon1)
-    a = np.sin(dphi / 2) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2) ** 2
-    return float(2 * _R_NM * np.arcsin(np.minimum(1.0, np.sqrt(a))))
-
-
-def haversine_nm_vec(lats, lons, lat0: float, lon0: float) -> np.ndarray:
-    """Vectorised great-circle distance (nm) from many points to one centroid."""
-    lats = np.asarray(lats, dtype=float)
-    lons = np.asarray(lons, dtype=float)
-    phi1, phi2 = np.radians(lats), np.radians(lat0)
-    dphi = np.radians(lat0 - lats)
-    dlam = np.radians(lon0 - lons)
-    a = np.sin(dphi / 2) ** 2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlam / 2) ** 2
-    return 2 * _R_NM * np.arcsin(np.minimum(1.0, np.sqrt(a)))
 
 
 def _bbox_centroid(bbox: list[list[float]]) -> tuple[float, float]:
@@ -593,7 +573,7 @@ def _ring_chunk(ais_query, target: dict, lo: datetime, hi: datetime) -> pd.DataF
         "    AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?"
         ") WHERE d <= ? ORDER BY mmsi, snapshot_ts",
         [
-            _R_NM,
+            EARTH_RADIUS_NM,
             lat0,
             lat0,
             lon0,

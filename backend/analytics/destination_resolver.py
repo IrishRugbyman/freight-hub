@@ -27,7 +27,6 @@ ports it lacks entirely stay unresolved - the honest outcome, not a fabricated p
 from __future__ import annotations
 
 import csv
-import math
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -35,6 +34,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from rapidfuzz import fuzz, process
+
+from quant_lib.freight import haversine_nm
 
 _GAZETTEER = Path(__file__).resolve().parent / "data" / "unlocode_seaports.csv"
 
@@ -188,19 +189,11 @@ def _try_locode(s: str) -> str | None:
     return None
 
 
-def _haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    r = 3440.065
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp, dl = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * r * math.asin(math.sqrt(a))
-
-
 def _nearest(rows: list[tuple[str, str, float, float]], lat: float | None, lon: float | None):
     """Pick the row nearest the vessel (tiebreak for same-name ports); else the first."""
     if lat is None or lon is None or len(rows) == 1:
         return rows[0]
-    return min(rows, key=lambda r: _haversine_nm(lat, lon, r[2], r[3]))
+    return min(rows, key=lambda r: haversine_nm(lat, lon, r[2], r[3]))
 
 
 def _plausible_fuzzy(query: str, name: str, cutoff: float) -> bool:

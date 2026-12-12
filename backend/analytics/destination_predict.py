@@ -59,9 +59,10 @@ from analytics.destination_labels import (
     build_transitions,
     build_visit_freq,
 )
-from analytics.eta_labels import ANALYTICS_DB, haversine_nm, haversine_nm_vec
+from analytics.eta_labels import ANALYTICS_DB
 from analytics.eta_ml import time_voyage_split
 from analytics.eta_routing import RouteCache, snap_cell
+from quant_lib.freight import haversine_nm, haversine_nm_vec
 from quant_lib.freight.eta import initial_bearing
 
 log = logging.getLogger(__name__)

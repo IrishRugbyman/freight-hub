@@ -22,11 +22,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 from pathlib import Path
 
 import duckdb
 import psycopg2
+
+from quant_lib.freight import haversine_km
 
 DB_DEFAULT = Path(__file__).resolve().parents[2] / "data" / "freight_analytics.duckdb"
 
@@ -45,13 +46,6 @@ _TARGETS = [
     "poseidon-oil-pipeline-us",
     "sunrise-pipeline-system-us",
 ]
-
-
-def _haversine(a: list[float], b: list[float]) -> float:
-    lat1, lon1, lat2, lon2 = map(math.radians, [a[0], a[1], b[0], b[1]])
-    dlat, dlon = lat2 - lat1, lon2 - lon1
-    h = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
-    return 2 * 6371.0 * math.asin(h**0.5)
 
 
 def _load_wm_coords() -> dict[str, dict]:
@@ -116,7 +110,7 @@ def main() -> None:
         if None in (s_lat, s_lon, e_lat, e_lon):
             print(f"  SKIP {wm_id}: missing coordinates")
             continue
-        dist = _haversine([s_lat, s_lon], [e_lat, e_lon])
+        dist = haversine_km(s_lat, s_lon, e_lat, e_lon)
         if dist < 1.0:
             print(f"  SKIP {wm_id}: start==end (bad data, {dist:.1f} km)")
             continue

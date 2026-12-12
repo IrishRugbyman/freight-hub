@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import re
 import subprocess
 import time
@@ -29,6 +28,8 @@ from collections import defaultdict
 from pathlib import Path
 
 import duckdb
+
+from quant_lib.freight import haversine_km
 
 # ---------------------------------------------------------------------------
 # Config
@@ -364,20 +365,6 @@ def _jaccard(a: set, b: set) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Haversine
-# ---------------------------------------------------------------------------
-def _hav(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    R = 6371.0
-    dlat = math.radians(lat2 - lat1)
-    dlon = math.radians(lon2 - lon1)
-    a = (
-        math.sin(dlat / 2) ** 2
-        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
-    )
-    return R * 2 * math.asin(math.sqrt(a))
-
-
-# ---------------------------------------------------------------------------
 # RDP simplification
 # ---------------------------------------------------------------------------
 def _rdp(pts: list, eps: float) -> list:
@@ -392,7 +379,7 @@ def _rdp(pts: list, eps: float) -> list:
         dist = (
             abs(dy * pts[i][0] - dx * pts[i][1] + x2 * y1 - y2 * x1) / d
             if d
-            else _hav(*pts[i], *pts[0])
+            else haversine_km(*pts[i], *pts[0])
         )
         if dist > max_dist:
             max_dist, max_idx = dist, i
@@ -576,8 +563,8 @@ def greedy_chain(ways: list[list[list[float]]]) -> list[list[list[float]]]:
         best_idx = 0
         best_flip = False
         for i, way in enumerate(remaining):
-            d_s = _hav(tail[0], tail[1], way[0][0], way[0][1])
-            d_e = _hav(tail[0], tail[1], way[-1][0], way[-1][1])
+            d_s = haversine_km(tail[0], tail[1], way[0][0], way[0][1])
+            d_e = haversine_km(tail[0], tail[1], way[-1][0], way[-1][1])
             if d_s < best_dist:
                 best_dist, best_idx, best_flip = d_s, i, False
             if d_e < best_dist:
@@ -658,8 +645,10 @@ def match_osm_to_wm(
         # Sample points evenly - full scan is too slow for 10k+ point pipelines
         step = max(1, len(all_pts) // 600)
         sample = all_pts[::step]
-        d_start_min = min(_hav(pipe["start_lat"], pipe["start_lon"], p[0], p[1]) for p in sample)
-        d_end_min = min(_hav(pipe["end_lat"], pipe["end_lon"], p[0], p[1]) for p in sample)
+        d_start_min = min(
+            haversine_km(pipe["start_lat"], pipe["start_lon"], p[0], p[1]) for p in sample
+        )
+        d_end_min = min(haversine_km(pipe["end_lat"], pipe["end_lon"], p[0], p[1]) for p in sample)
         if min(d_start_min, d_end_min) > MAX_SNAP_KM_THRESHOLD:
             continue
 
@@ -763,7 +752,7 @@ def main():
             n_pts = sum(len(s) for s in simplified)
             # Estimate path length
             path_km = sum(
-                _hav(seg[i][0], seg[i][1], seg[i + 1][0], seg[i + 1][1])
+                haversine_km(seg[i][0], seg[i][1], seg[i + 1][0], seg[i + 1][1])
                 for seg in simplified
                 for i in range(len(seg) - 1)
             )

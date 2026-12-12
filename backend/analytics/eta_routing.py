@@ -34,7 +34,7 @@ from datetime import UTC, datetime
 
 import duckdb
 
-from analytics.eta_labels import haversine_nm
+from quant_lib.freight import haversine_nm
 
 log = logging.getLogger(__name__)
 

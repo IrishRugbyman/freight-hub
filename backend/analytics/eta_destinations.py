@@ -19,7 +19,8 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analytics.eta_labels import _PORT_REACH_NM, _ArrivalMiner, haversine_nm_vec
+from analytics.eta_labels import _PORT_REACH_NM, _ArrivalMiner
+from quant_lib.freight import haversine_nm_vec
 
 log = logging.getLogger(__name__)
 

@@ -30,10 +30,11 @@ import pandas as pd
 
 from analytics.destination_resolver import resolve as resolve_destination
 from analytics.destination_resolver import resolve_origin
-from analytics.eta_labels import _CHOKEPOINT_GATES, haversine_nm, haversine_nm_vec
+from analytics.eta_labels import _CHOKEPOINT_GATES
 from analytics.eta_routing import RouteCache, snap_cell
 from analytics.eta_serving import _angle_diff, _candidate_pairs
 from analytics.zones import CHOKEPOINT_AXES
+from quant_lib.freight import haversine_nm, haversine_nm_vec
 from quant_lib.freight.eta import initial_bearing
 
 # Two targets within this of each other are "the same place" - a resolved

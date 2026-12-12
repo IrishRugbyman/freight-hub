@@ -1,8 +1,8 @@
 """Read layer for True ETA predictions (Phase E).
 
 Thin, read-only access to the `eta_predictions` snapshot the analytics job
-rewrites each run (`analytics.eta_serving`). Mirrors `runner_routes` /
-`runner_dispersion`: the API never computes ETAs, it only serves the persisted
+rewrites each run (`analytics.eta_serving`). As for routes
+and dispersion, the API never computes ETAs, it only serves the persisted
 physics estimates + calibrated intervals.
 
 Two access shapes:
@@ -16,13 +16,11 @@ Two access shapes:
 
 from __future__ import annotations
 
-import math
-
 import pandas as pd
 
-from . import db
+from quant_lib.freight import haversine_nm
 
-_R_NM = 3440.065  # Earth radius (nm)
+from . import db
 
 # A persisted prediction's target must be within this of a card's resolved
 # terminal to count as "the same place". 30 nm covers the gap between a curated
@@ -36,14 +34,6 @@ _SELECT = (
     "       segment, laden "
     "FROM eta_predictions"
 )
-
-
-def _haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = math.radians(lat2 - lat1)
-    dlam = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
-    return 2 * _R_NM * math.asin(min(1.0, math.sqrt(a)))
 
 
 def _f(v) -> float | None:
@@ -161,7 +151,7 @@ def nearest_prediction(
     for p in preds:
         if p.get("target_lat") is None or p.get("target_lon") is None:
             continue
-        d = _haversine_nm(lat, lon, p["target_lat"], p["target_lon"])
+        d = haversine_nm(lat, lon, p["target_lat"], p["target_lon"])
         if d <= best_d:
             best_d = d
             best = p

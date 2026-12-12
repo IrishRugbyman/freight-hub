@@ -35,13 +35,14 @@ import pandas as pd
 
 from analytics import eta_backtest as bt
 from analytics import memtrace
-from analytics.eta_labels import ANALYTICS_DB, _default_ais_query, haversine_nm
+from analytics.eta_labels import ANALYTICS_DB, _default_ais_query
 from analytics.eta_physics import IntervalModel
 from analytics.eta_routing import GRID_DEG as ROUTE_CACHE_GRID
 from analytics.eta_routing import ROUTE_CACHE_SCHEMA, RouteCache
 from quant_lib.freight import (
     DEFAULT_SERVICE_SPEED,
     SEGMENT_SERVICE_SPEED,
+    haversine_nm,
 )
 from quant_lib.freight.eta import (
     _BALLAST_FACTOR,

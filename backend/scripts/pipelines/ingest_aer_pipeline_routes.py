@@ -28,12 +28,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 import duckdb
+
+from quant_lib.freight import haversine_km
 
 DB_DEFAULT = Path(__file__).resolve().parents[2] / "data" / "freight_analytics.duckdb"
 
@@ -115,17 +116,6 @@ _SOURCES: dict[str, dict] = {
 # ---------------------------------------------------------------------------
 
 
-def _hav(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    R = 6371.0
-    dlat = math.radians(lat2 - lat1)
-    dlon = math.radians(lon2 - lon1)
-    a = (
-        math.sin(dlat / 2) ** 2
-        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
-    )
-    return R * 2 * math.asin(math.sqrt(a))
-
-
 def _rdp(pts: list, eps: float) -> list:
     if len(pts) <= 2:
         return pts
@@ -138,7 +128,7 @@ def _rdp(pts: list, eps: float) -> list:
         if d:
             dist = abs(dy * pts[i][0] - dx * pts[i][1] + x2 * y1 - y2 * x1) / d
         else:
-            dist = _hav(*pts[i], *pts[0])
+            dist = haversine_km(*pts[i], *pts[0])
         if dist > max_dist:
             max_dist, max_idx = dist, i
     if max_dist > eps:
@@ -155,7 +145,7 @@ def _simplify_paths(
     for path in paths:
         if min_km > 0:
             raw_km = sum(
-                _hav(path[i][0], path[i][1], path[i + 1][0], path[i + 1][1])
+                haversine_km(path[i][0], path[i][1], path[i + 1][0], path[i + 1][1])
                 for i in range(len(path) - 1)
             )
             if raw_km < min_km:
@@ -168,7 +158,7 @@ def _simplify_paths(
 
 def _path_km(segments: list) -> float:
     return sum(
-        _hav(seg[i][0], seg[i][1], seg[i + 1][0], seg[i + 1][1])
+        haversine_km(seg[i][0], seg[i][1], seg[i + 1][0], seg[i + 1][1])
         for seg in segments
         for i in range(len(seg) - 1)
     )

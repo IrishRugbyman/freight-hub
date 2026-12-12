@@ -19,30 +19,18 @@ import math
 import zipfile
 from pathlib import Path
 
+from quant_lib.freight import haversine_km
+
 ANALYTICS_DB = Path(__file__).resolve().parents[2] / "data" / "freight_analytics.duckdb"
 IGGIELGN_URL = "https://zenodo.org/api/records/4767098/files/IGGIELGN.zip/content"
 TMP_DIR = Path(__file__).resolve().parents[2] / "data" / "eu_pipelines_tmp"
-
-# ---- Haversine ----
-
-
-def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    R = 6371.0
-    dlat = math.radians(lat2 - lat1)
-    dlon = math.radians(lon2 - lon1)
-    a = (
-        math.sin(dlat / 2) ** 2
-        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
-    )
-    return 2 * R * math.asin(math.sqrt(a))
-
 
 # ---- RDP simplification (same as EIA ingest) ----
 
 
 def _perp_dist(p: tuple, a: tuple, b: tuple) -> float:
     if a == b:
-        return _haversine_km(p[0], p[1], a[0], a[1])
+        return haversine_km(p[0], p[1], a[0], a[1])
     ax, ay = a[1], a[0]
     bx, by = b[1], b[0]
     px, py = p[1], p[0]
@@ -127,7 +115,7 @@ def load_iggielgn(geojson_path: Path) -> dict:
                 coords.append((la, lo))
         coords.append((lat_e, lon_e))
 
-        dist_km = param.get("length_km") or _haversine_km(lat_s, lon_s, lat_e, lon_e)
+        dist_km = param.get("length_km") or haversine_km(lat_s, lon_s, lat_e, lon_e)
 
         seg_idx = len(segments)
         segments.append({"start": si, "end": ei, "coords": coords, "km": dist_km})
@@ -391,8 +379,8 @@ def main():
 
         start_node_pt = endpoints[si]
         end_node_pt = endpoints[ei]
-        dist_to_start = _haversine_km(start[0], start[1], start_node_pt[0], start_node_pt[1])
-        dist_to_end = _haversine_km(end[0], end[1], end_node_pt[0], end_node_pt[1])
+        dist_to_start = haversine_km(start[0], start[1], start_node_pt[0], start_node_pt[1])
+        dist_to_end = haversine_km(end[0], end[1], end_node_pt[0], end_node_pt[1])
 
         # Skip if nearest nodes are very far from WM coords (data gap)
         MAX_SNAP_KM = 150

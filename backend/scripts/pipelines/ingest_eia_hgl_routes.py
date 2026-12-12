@@ -22,6 +22,8 @@ from pathlib import Path
 
 import duckdb
 
+from quant_lib.freight import haversine_km
+
 DB_DEFAULT = Path(__file__).resolve().parents[2] / "data" / "freight_analytics.duckdb"
 
 HGL_URL = (
@@ -151,23 +153,11 @@ def _group_features(
     return dict(by_key)
 
 
-# ---------------------------------------------------------------------------
-# Haversine distance (km) between two [lat,lon] points
-# ---------------------------------------------------------------------------
-def _haversine(a: list[float], b: list[float]) -> float:
-    import math
-
-    lat1, lon1, lat2, lon2 = map(math.radians, [a[0], a[1], b[0], b[1]])
-    dlat, dlon = lat2 - lat1, lon2 - lon1
-    h = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
-    return 2 * 6371.0 * math.asin(h**0.5)
-
-
 def _path_km(segs: list[list[list[float]]]) -> float:
     total = 0.0
     for seg in segs:
         for i in range(len(seg) - 1):
-            total += _haversine(seg[i], seg[i + 1])
+            total += haversine_km(*seg[i][:2], *seg[i + 1][:2])
     return total
 
 

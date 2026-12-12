@@ -25,6 +25,8 @@ import sys
 import time
 from pathlib import Path
 
+from quant_lib.freight import haversine_km
+
 ANALYTICS_DB = Path(__file__).resolve().parents[2] / "data" / "freight_analytics.duckdb"
 
 # World regions to query via Overpass (south, west, north, east)
@@ -65,26 +67,12 @@ REGIONS = [
 _OIL_GAS_FILTER = '~"gas|oil|petroleum|crude|fuel|lpg|ngl|condensate"'
 
 
-# ---- Haversine ----
-
-
-def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    R = 6371.0
-    dlat = math.radians(lat2 - lat1)
-    dlon = math.radians(lon2 - lon1)
-    a = (
-        math.sin(dlat / 2) ** 2
-        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
-    )
-    return 2 * R * math.asin(math.sqrt(a))
-
-
 # ---- RDP simplification ----
 
 
 def _perp_dist(p: tuple, a: tuple, b: tuple) -> float:
     if a == b:
-        return _haversine_km(p[0], p[1], a[0], a[1])
+        return haversine_km(p[0], p[1], a[0], a[1])
     ax, ay = a[1], a[0]
     bx, by = b[1], b[0]
     px, py = p[1], p[0]
@@ -207,7 +195,7 @@ def fetch_pipeline_ways(south: float, west: float, north: float, east: float) ->
             continue
         coords = [(g["lat"], g["lon"]) for g in geom]
         km = sum(
-            _haversine_km(coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1])
+            haversine_km(coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1])
             for i in range(len(coords) - 1)
         )
         name = e.get("tags", {}).get("name")
@@ -407,8 +395,8 @@ def route_pipelines_on_graph(graph: dict, pipes: list[dict]) -> list[dict]:
         if si is None or ei is None or si == ei:
             continue
 
-        ds = _haversine_km(start[0], start[1], endpoints[si][0], endpoints[si][1])
-        de = _haversine_km(end[0], end[1], endpoints[ei][0], endpoints[ei][1])
+        ds = haversine_km(start[0], start[1], endpoints[si][0], endpoints[si][1])
+        de = haversine_km(end[0], end[1], endpoints[ei][0], endpoints[ei][1])
 
         if ds > MAX_SNAP_KM and de > MAX_SNAP_KM:
             continue

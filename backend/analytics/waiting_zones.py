@@ -20,11 +20,11 @@ from functools import lru_cache
 
 import numpy as np
 
+from quant_lib.freight import EARTH_RADIUS_NM
+
 # Beyond a target's arrival reach, still counted as waiting for it (nm). Equals
 # eta_labels._REACH_MARGIN_NM; kept here so the API does not import a private name.
 WAITING_MARGIN_NM = 10.0
-
-_R_NM = 3440.065  # Earth radius in nautical miles
 
 
 @lru_cache(maxsize=1)
@@ -57,6 +57,6 @@ def at_known_waiting_area(lats, lons) -> np.ndarray:
         dphi = t_lat[k] - lat
         dlam = t_lon[k] - lon
         a = np.sin(dphi / 2) ** 2 + np.cos(lat) * np.cos(t_lat[k]) * np.sin(dlam / 2) ** 2
-        dist = 2 * _R_NM * np.arcsin(np.minimum(1.0, np.sqrt(a)))
+        dist = 2 * EARTH_RADIUS_NM * np.arcsin(np.minimum(1.0, np.sqrt(a)))
         inside |= dist <= t_rad[k]
     return inside

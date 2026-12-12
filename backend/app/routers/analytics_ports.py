@@ -7,11 +7,12 @@ from datetime import UTC, datetime, timedelta
 import pandas as pd
 from fastapi import APIRouter
 
+from quant_lib.freight import haversine_nm
+
 from .. import db
 from .. import runner_eta as _runner_eta
 from ..common import (
     fresh_cutoff,
-    haversine_nm,
     iso,
     laden_by_mmsi,
     str_or_none,
@@ -1033,16 +1034,6 @@ async def get_lng_inbound(horizon_h: int = 72):
     great-circle distance and current SOG. Origin is inferred from recent chokepoint
     transit history (Suez NB = Qatar, Gibraltar/Dover E laden = US Gulf, etc.).
     """
-    from math import atan2, cos, radians, sin, sqrt
-
-    def haversine_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-        R = 3440.065  # nautical miles
-        phi1, phi2 = radians(lat1), radians(lat2)
-        dphi = radians(lat2 - lat1)
-        dlambda = radians(lon2 - lon1)
-        a = sin(dphi / 2) ** 2 + cos(phi1) * cos(phi2) * sin(dlambda / 2) ** 2
-        return R * 2 * atan2(sqrt(a), sqrt(1 - a))
-
     now_dt = datetime.now(UTC).replace(tzinfo=None)
     stale_cutoff = now_dt - timedelta(hours=db.STALE_HOURS)
 

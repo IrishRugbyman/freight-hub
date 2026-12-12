@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime, timedelta
-from math import atan2, cos, radians, sin, sqrt
+from math import cos, radians, sqrt
 
 import numpy as np
 import pandas as pd
@@ -26,6 +26,8 @@ from app.reroutes import (
     flap_event_ids,
     is_real_destination_change,
 )
+
+from quant_lib.freight import haversine_km
 
 from .zones import ANCHORAGE_ZONES, CHOKEPOINT_AXES, DESIGN_DRAUGHT
 
@@ -491,16 +493,6 @@ def fleet_density_rows(df: pd.DataFrame, ts: pd.Timestamp, vessel_states: dict) 
 
 
 # --- Phase 3 helpers ---------------------------------------------------------
-
-
-def _haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Haversine distance in metres."""
-    R = 6_371_000
-    phi1, phi2 = radians(lat1), radians(lat2)
-    dphi = radians(lat2 - lat1)
-    dlam = radians(lon2 - lon1)
-    a = sin(dphi / 2) ** 2 + cos(phi1) * cos(phi2) * sin(dlam / 2) ** 2
-    return 2 * R * atan2(sqrt(a), sqrt(1 - a))
 
 
 def _event_id(type_: str, mmsi: int, start_ts: object, mmsi2: int | None = None) -> str:
@@ -1337,7 +1329,7 @@ def sts_candidates(df: pd.DataFrame) -> list[dict]:
                     if pair in checked:
                         continue
                     checked.add(pair)
-                    dist = _haversine_m(
+                    dist = 1000.0 * haversine_km(
                         float(vessels[i]["lat"]),
                         float(vessels[i]["lon"]),
                         float(vessels[j]["lat"]),
@@ -1626,7 +1618,7 @@ def gps_spoof_events(df: pd.DataFrame) -> list[dict]:
 
             if (lat[i - 1] == 0.0 and lon[i - 1] == 0.0) or (lat[i] == 0.0 and lon[i] == 0.0):
                 continue  # (0, 0) is AIS "no position", not a place a vessel jumped to
-            jump_km = _haversine_m(lat[i - 1], lon[i - 1], lat[i], lon[i]) / 1000.0
+            jump_km = haversine_km(lat[i - 1], lon[i - 1], lat[i], lon[i])
             if jump_km < _SPOOF_JUMP_KM:
                 continue
 

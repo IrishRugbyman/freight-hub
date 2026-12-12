@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pandas as pd
 from fastapi import APIRouter
 
-from quant_lib.freight import flag_from_mmsi, to_iso2
+from quant_lib.freight import flag_from_mmsi, haversine_km_vec, to_iso2
 
 from .. import db
 from ..common import fresh_cutoff, iso, str_or_none, valid_imo
@@ -1017,16 +1017,9 @@ def analytics_sts_proximity(max_dist_m: float = 2000, max_sog: float = 3.0):
         )
 
     df = df.reset_index(drop=True)
-    R = 6_371_000.0
-    lats = np.radians(df["lat"].values.astype(float))
-    lons = np.radians(df["lon"].values.astype(float))
-    dlat = lats[:, None] - lats[None, :]
-    dlon = lons[:, None] - lons[None, :]
-    a = (
-        np.sin(dlat / 2) ** 2
-        + np.cos(lats[:, None]) * np.cos(lats[None, :]) * np.sin(dlon / 2) ** 2
-    )
-    dists = 2 * R * np.arcsin(np.sqrt(np.clip(a, 0, 1)))
+    lats = df["lat"].to_numpy(dtype=float)
+    lons = df["lon"].to_numpy(dtype=float)
+    dists = 1000.0 * haversine_km_vec(lats[:, None], lons[:, None], lats[None, :], lons[None, :])
     mask = np.triu(dists < d_m, k=1)
     ii, jj = np.nonzero(mask)
 

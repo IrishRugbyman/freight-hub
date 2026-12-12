@@ -32,8 +32,8 @@ from analytics.eta_labels import (
     ANALYTICS_DB,
     ETA_SCHEMA,
     _default_ais_query,
-    haversine_nm_vec,
 )
+from quant_lib.freight import haversine_nm_vec
 
 log = logging.getLogger(__name__)
 
