@@ -174,7 +174,7 @@ export function EuropeanInboundCard() {
             <CardTitle className="text-sm">European Supply Intelligence</CardTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Inbound vessel arrivals at European import terminals with cargo origin inference from transit history.
-              ETA is the calibrated physics estimate (sea-route distance + speed + canal staging) where resolvable, else naive; hover for the 80% band and the vs-naive delta.
+              The ETA is distance over speed, or a model where it has beaten that on live calls; hover for the range that held 80% of recent arrivals.
             </p>
           </div>
           <div className="flex items-center gap-2">

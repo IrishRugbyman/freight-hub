@@ -1641,6 +1641,35 @@ class EtaLedgerResponse(ApiModel):
     by_model: list[EtaLedgerCell]
 
 
+class EtaGateCase(ApiModel):
+    """One (call kind, lead) case: which estimate is served there, and the test behind it."""
+
+    call_kind: str  # 'candidate' | 'passage' | 'reported_destination'
+    lead: str  # lead bucket of distance / speed at issue
+    served: str  # 'model' | 'naive' | 'none' (no arrival time published)
+    n: int  # arrived live calls
+    n_vessels: int | None = None
+    model_med_abs_err_h: float | None = None
+    naive_med_abs_err_h: float | None = None
+    mean_diff_h: float | None = None  # mean of |model error| - |naive error| on the same calls
+    ci_lo: float | None = None
+    ci_hi: float | None = None
+    p_holm: float | None = None  # one-sided, corrected over every case tested; None if untested
+
+
+class EtaGateResponse(ApiModel):
+    """The decision in force: where the model chain is served, and where distance / speed is."""
+
+    decided_on: str
+    calls_from: str
+    calls_until: str
+    n_calls: int
+    min_arrivals: int
+    alpha: float
+    vague_from_h: float  # no arrival time is published from this lead on
+    cases: list[EtaGateCase]
+
+
 class EtaOotSpan(ApiModel):
     first_arrival: str | None
     last_arrival: str | None

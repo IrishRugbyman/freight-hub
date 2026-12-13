@@ -2,7 +2,7 @@
 import React from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useEtaLive, type EtaLiveRow } from '@/lib/api'
-import { etaMethodBadgeClass, etaUrgencyClass, formatEtaHours } from '@/lib/eta'
+import { etaMethodBadgeClass, etaUrgencyClass, formatEtaHours, isVagueEta, VAGUE_LABEL } from '@/lib/eta'
 import { etaMethodLabel, etaTargetLabel } from '@/lib/etaPage'
 import { formatUtc } from '@/lib/time'
 import { ChartSkeleton, EmptyState, useGoToTracker } from '../analytics/-analyticsShared'
@@ -18,6 +18,7 @@ const METHODS = [
   ['all', 'Any model'],
   ['ml', 'ML'],
   ['physics', 'Physics'],
+  ['naive', 'Distance / speed'],
 ] as const
 
 function Pills<T extends string>({
@@ -51,7 +52,7 @@ function Pills<T extends string>({
 }
 
 function Band({ row }: { row: EtaLiveRow }) {
-  if (row.remaining_p10_h == null || row.remaining_p90_h == null) {
+  if (isVagueEta(row.eta_naive_h) || row.remaining_p10_h == null || row.remaining_p90_h == null) {
     return <span className="text-muted-foreground/60">-</span>
   }
   return (
@@ -75,10 +76,10 @@ export function LiveEtasCard() {
         <div>
           <CardTitle className="text-base">Live predictions</CardTitle>
           <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
-            The ETAs being served now, soonest first. Each is a P50 arrival with an 80% interval
-            (P10 to P90) and the model that earned the cell it falls in: ML where it beat physics
-            out of sample, physics everywhere else. Remaining time is counted from the clock, not
-            from when the prediction was issued.
+            The ETAs being served now, soonest first, each with the range that held 80% of recent
+            arrivals like it. The estimate is distance over speed, except in the cases where a model
+            has beaten that on live calls. More than two days out no time is given, because nothing
+            we have is good enough. Remaining time is counted from the clock, not from issue.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -110,11 +111,11 @@ export function LiveEtasCard() {
                   <tr className="border-b border-border text-left text-muted-foreground">
                     <th className="py-1.5 pr-3 font-medium">Vessel</th>
                     <th className="py-1.5 pr-3 font-medium">Target</th>
-                    <th className="py-1.5 pr-3 text-right font-medium">P50 in</th>
-                    <th className="py-1.5 pr-3 font-medium">Interval (P10 to P90)</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Arrives in</th>
+                    <th className="py-1.5 pr-3 font-medium">80% range</th>
                     <th className="py-1.5 pr-3 font-medium">Arrives</th>
                     <th className="py-1.5 pr-3 font-medium">Lead</th>
-                    <th className="py-1.5 font-medium">Model</th>
+                    <th className="py-1.5 font-medium">Estimate</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -146,19 +147,19 @@ export function LiveEtasCard() {
                         )}
                       </td>
                       <td className={`py-1.5 pr-3 text-right font-semibold ${etaUrgencyClass(r.remaining_p50_h)}`}>
-                        {formatEtaHours(r.remaining_p50_h)}
+                        {isVagueEta(r.eta_naive_h) ? VAGUE_LABEL : formatEtaHours(r.remaining_p50_h)}
                       </td>
                       <td className="py-1.5 pr-3">
                         <Band row={r} />
                       </td>
-                      <td className="py-1.5 pr-3 text-muted-foreground">{formatUtc(r.eta_arrival_ts)}</td>
+                      <td className="py-1.5 pr-3 text-muted-foreground">{isVagueEta(r.eta_naive_h) ? '-' : formatUtc(r.eta_arrival_ts)}</td>
                       <td className="py-1.5 pr-3 text-muted-foreground">{r.lead_bucket}</td>
                       <td className="py-1.5">
-                        <span
+                        {!isVagueEta(r.eta_naive_h) && <span
                           className={`rounded border px-1 py-px text-[9px] font-semibold uppercase leading-none ${etaMethodBadgeClass(r.method)}`}
                         >
                           {etaMethodLabel(r.method)}
-                        </span>
+                        </span>}
                       </td>
                     </tr>
                   ))}

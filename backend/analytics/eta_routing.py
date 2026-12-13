@@ -58,9 +58,18 @@ CREATE TABLE IF NOT EXISTS eta_route_cache (
     route_dist_nm  DOUBLE,
     method         VARCHAR,            -- 'searoute' | 'gc'
     computed_ts    TIMESTAMP,
+    target_lat     DOUBLE,             -- the coordinates the distance was routed to
+    target_lon     DOUBLE,
     PRIMARY KEY (from_cell, target_id)
 );
+ALTER TABLE eta_route_cache ADD COLUMN IF NOT EXISTS target_lat DOUBLE;
+ALTER TABLE eta_route_cache ADD COLUMN IF NOT EXISTS target_lon DOUBLE;
 """
+
+# A cached distance is reused only for the coordinates it was routed to, within this many
+# degrees. The key alone is not enough: when the port table was rebuilt on 2026-11-09 the
+# `dest:` ids kept their old distances, and a ship 16 nm off Gibraltar was served 2,614 nm.
+_SAME_TARGET_DEG = 0.01
 
 
 # ---------------------------------------------------------------------------
@@ -186,8 +195,8 @@ class RouteCache:
         """Load the on-disk cache, detecting whether `conn` can be written to."""
         self._conn = conn
         self._grid = grid
-        self._cache: dict[tuple[str, str], tuple[float, str]] = {}
-        self._dirty: list[tuple[str, str, float, str]] = []
+        self._cache: dict[tuple[str, str], tuple[float, str, float | None, float | None]] = {}
+        self._dirty: list[tuple[str, str, float, str, float, float]] = []
         self.hits = 0
         self.misses = 0
         self.written = 0
@@ -198,28 +207,46 @@ class RouteCache:
             # Attached read-only: keep serving lookups, just never persist.
             self.read_only = True
             log.info("route cache: read-only connection, memoizing in memory only")
+        base = "SELECT from_cell, target_id, route_dist_nm, method"
         try:
-            rows = conn.execute(
-                "SELECT from_cell, target_id, route_dist_nm, method FROM eta_route_cache"
-            ).fetchall()
+            rows = conn.execute(f"{base}, target_lat, target_lon FROM eta_route_cache").fetchall()
+        except duckdb.BinderException:  # read-only, and not yet migrated by a writer
+            rows = conn.execute(f"{base}, NULL, NULL FROM eta_route_cache").fetchall()
         except duckdb.CatalogException:
             rows = []  # table not created yet (read-only against a cold DB)
-        for from_cell, target_id, dist, method in rows:
-            self._cache[(from_cell, target_id)] = (float(dist), method)
+        for from_cell, target_id, dist, method, tlat, tlon in rows:
+            self._cache[(from_cell, target_id)] = (float(dist), method, tlat, tlon)
+
+    @staticmethod
+    def _routed_to(entry: tuple, target: dict) -> bool:
+        """Whether a cached entry was routed to the target's present coordinates.
+
+        Rows older than the coordinate columns carry none. The mined targets never moved, so
+        theirs are trusted (a 2026-12-13 sample of 1,000 all matched); a reported destination's
+        are not, and get routed again.
+        """
+        _, _, tlat, tlon = entry
+        if tlat is None or tlon is None:
+            return not str(target["target_id"]).startswith("dest:")
+        return (
+            abs(tlat - target["lat"]) <= _SAME_TARGET_DEG
+            and abs(tlon - target["lon"]) <= _SAME_TARGET_DEG
+        )
 
     def distance(self, lat: float, lon: float, target: dict) -> tuple[float, str]:
         """Sea-route distance (nm) + method from a fix to a target, memoized."""
         key = (cell_key(lat, lon, self._grid), target["target_id"])
         cached = self._cache.get(key)
-        if cached is not None:
+        if cached is not None and self._routed_to(cached, target):
             self.hits += 1
-            return cached
+            return cached[0], cached[1]
         self.misses += 1
         clat, clon = snap_cell(lat, lon, self._grid)
         nm, method = _route_once(clat, clon, target)
-        self._cache[key] = (nm, method)
+        tlat, tlon = float(target["lat"]), float(target["lon"])
+        self._cache[key] = (nm, method, tlat, tlon)
         if not self.read_only:
-            self._dirty.append((key[0], key[1], nm, method))
+            self._dirty.append((key[0], key[1], nm, method, tlat, tlon))
             if len(self._dirty) >= self._FLUSH_EVERY:
                 self.flush()
         return nm, method
@@ -234,8 +261,9 @@ class RouteCache:
         now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
         self._conn.executemany(
             "INSERT OR REPLACE INTO eta_route_cache "
-            "(from_cell, target_id, route_dist_nm, method, computed_ts) VALUES (?, ?, ?, ?, ?)",
-            [(c, t, d, m, now) for (c, t, d, m) in self._dirty],
+            "(from_cell, target_id, route_dist_nm, method, computed_ts, target_lat, target_lon) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [(c, t, d, m, now, tlat, tlon) for (c, t, d, m, tlat, tlon) in self._dirty],
         )
         n = len(self._dirty)
         self.written += n

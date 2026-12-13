@@ -1,9 +1,22 @@
 // True ETA presentation logic (pure, no React, unit-tested).
 //
-// The backend serves a physics ETA (P50) with a calibrated [P10, P90] band and a
-// method label, plus the honest naive (great-circle / SOG) baseline. This module
-// turns those raw fields into the strings + flags the EtaChip renders, and owns
-// the urgency color ramp so it is defined once.
+// The backend serves one estimate per call: distance / speed, or the model where it beat
+// that on live calls, with an 80% interval taken from recent arrivals. This module turns
+// those raw fields into the strings + flags the EtaChip renders, and owns the urgency
+// color ramp so it is defined once.
+
+/**
+ * Lead, by distance / speed, from which no arrival time is shown. Out there every estimate we
+ * have is a day or more off in the median, so a time would claim more than we know.
+ */
+export const VAGUE_FROM_H = 48
+export const VAGUE_LABEL = '2+ days'
+
+export function isVagueEta(naiveH: number | null | undefined): boolean {
+  return naiveH != null && naiveH >= VAGUE_FROM_H
+}
+
+const METHOD_WORDS: Record<string, string> = { ml: 'ML', physics: 'Physics', naive: 'Distance / speed' }
 
 export interface TrueEta {
   eta_true_h: number | null
@@ -30,8 +43,7 @@ export function etaUrgencyClass(h: number | null | undefined): string {
   return 'text-muted-foreground'
 }
 
-// Method badge styling. 'physics' is the shipping champion; 'ml' is reserved for
-// the gated learned model; 'naive' marks a degraded fallback (no calibrated band).
+// Method badge styling, by what served the row.
 export const ETA_METHOD_BADGE: Record<string, string> = {
   ml: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
   physics: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
@@ -67,32 +79,37 @@ export function resolveEta(v: TrueEta, fallbackH: number | null | undefined): Et
   const hasTrue = trueH != null && Number.isFinite(trueH)
   const primaryH = hasTrue ? trueH : (fallbackH ?? null)
 
+  const vague = isVagueEta(v.eta_naive_h ?? fallbackH)
+
   let bandLabel: string | null = null
-  if (hasTrue && v.eta_low_h != null && v.eta_high_h != null) {
+  if (hasTrue && !vague && v.eta_low_h != null && v.eta_high_h != null) {
     bandLabel = `${formatEtaHours(v.eta_low_h)}-${formatEtaHours(v.eta_high_h)}`
   }
 
   const deltaH = hasTrue && naiveH != null ? (trueH as number) - naiveH : null
 
   let tooltip: string
-  if (hasTrue) {
-    const parts = [`${v.eta_method ?? 'physics'} ETA ${formatEtaHours(trueH)}`]
-    if (bandLabel) parts.push(`(${bandLabel} 80% band)`)
-    if (naiveH != null) {
+  if (vague) {
+    tooltip = 'More than two days out: no estimate we have is good enough to give a time'
+  } else if (hasTrue) {
+    const method = v.eta_method ?? 'physics'
+    const parts = [`${METHOD_WORDS[method] ?? method}: ${formatEtaHours(trueH)}`]
+    if (bandLabel) parts.push(`(80% of recent arrivals took ${bandLabel})`)
+    if (naiveH != null && method !== 'naive') {
       const sign = (deltaH as number) >= 0 ? '+' : ''
-      parts.push(`vs naive ${formatEtaHours(naiveH)} (${sign}${(deltaH as number).toFixed(1)}h)`)
+      parts.push(`vs distance / speed ${formatEtaHours(naiveH)} (${sign}${(deltaH as number).toFixed(1)}h)`)
     }
     tooltip = parts.join(' ')
   } else {
-    tooltip = naiveH != null ? `naive ETA ${formatEtaHours(naiveH)} (no resolved route)` : 'ETA unavailable'
+    tooltip = naiveH != null ? `Distance / speed: ${formatEtaHours(naiveH)}` : 'ETA unavailable'
   }
 
   return {
     primaryH,
-    primaryLabel: formatEtaHours(primaryH),
+    primaryLabel: vague ? VAGUE_LABEL : formatEtaHours(primaryH),
     hasTrue,
     bandLabel,
-    method: hasTrue ? (v.eta_method ?? 'physics') : null,
+    method: hasTrue && !vague ? (v.eta_method ?? 'physics') : null,
     deltaH,
     tooltip,
   }

@@ -6,6 +6,9 @@ targets it is plausibly heading toward, attaches the calibrated interval, and
 writes one snapshot row per (vessel, target) into `eta_predictions`. The API
 read layer (`app.runner_eta`) serves those rows straight to the frontend cards.
 
+`eta_gate` has the last word: the chain below is served only in the cases where it beat
+distance / speed on live calls, and the gate also sets the interval.
+
 Fallback chain (roadmap): **ml -> physics -> naive**. The Phase-D LightGBM
 quantile model is served per (target_type, physics-predicted-lead) cell where it
 was promoted on the leakage-free walk-forward (`ETAModel.champion_map`); every
@@ -43,7 +46,8 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analytics import eta_destinations
+from analytics import eta_destinations, eta_gate
+from analytics.destination_resolver import port_of
 from analytics.destination_resolver import resolve as resolve_destination
 from analytics.eta_backtest import _MIN_SOG_KN, lead_buckets
 from analytics.eta_labels import (
@@ -208,8 +212,9 @@ _PERSIST_COLS = [
 
 # Not persisted to `eta_predictions`: which model produced each row, for the forecast
 # ledger (`eta_ledger`). Rows built elsewhere (the resolved-destination rows) leave them
-# empty and the ledger derives the model from `method`.
-_LEDGER_COLS = ["ledger_model", "ledger_version"]
+# empty and the ledger derives the model from `method`. The last two are what the model chain
+# said before `eta_gate` chose, logged so a retired case can still be compared and return.
+_LEDGER_COLS = ["ledger_model", "ledger_version", "model_p50_h", "model_method"]
 _FRAME_COLS = [*_PERSIST_COLS, *_LEDGER_COLS]
 
 
@@ -362,8 +367,14 @@ def _load_destination_state(conn: duckdb.DuckDBPyConnection, now: datetime) -> d
     conn.execute(ETA_DEST_STATE_SCHEMA)
     cutoff = now - timedelta(days=_DEST_STATE_MAX_AGE_DAYS)
     conn.execute("DELETE FROM eta_destination_state WHERE updated_ts < ?", [cutoff])
-    df = conn.execute("SELECT * FROM eta_destination_state").df()
-    return {int(r["mmsi"]): r for r in df.to_dict("records")}
+    rows = conn.execute("SELECT * FROM eta_destination_state").df().to_dict("records")
+    for r in rows:
+        # A commitment is to a port, not to where the port table once put it: the table was
+        # rebuilt on 2026-11-09 and vessels committed before it kept the old coordinates.
+        port = port_of(str(r["committed_locode"]))
+        if port is not None:
+            r["committed_name"], r["committed_lat"], r["committed_lon"] = port
+    return {int(r["mmsi"]): r for r in rows}
 
 
 def _persist_destination_state(conn: duckdb.DuckDBPyConnection, state_rows: list[dict]) -> None:
@@ -801,7 +812,7 @@ def run_in_conn(conn: duckdb.DuckDBPyConnection, ais_query, now: datetime | None
     from quant_lib.freight.eta import set_measured_staging
 
     set_measured_staging(load_canal_staging(conn))
-    preds = build_predictions(conn, ais_query, now=now)
+    preds = eta_gate.apply(build_predictions(conn, ais_query, now=now))
     n = persist_predictions(conn, preds)
     # Which reported destinations AIS can observe decides which are logged just below.
     try:

@@ -15,7 +15,7 @@ const SLICE_LABEL: Record<string, string> = {
   'eta-physics': 'Physics',
   'eta-ml-raw': 'ML (raw hours)',
   'eta-ml-logratio': 'ML (ratio to physics)',
-  'eta-naive': 'Naive fallback',
+  'eta-naive': 'Distance / speed',
   all: 'All calls',
 }
 

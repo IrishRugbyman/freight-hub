@@ -145,6 +145,11 @@ def build_ledger_rows(
             "call_kind": call_kind_of(r["target_type"]),
             "route_dist_nm": _finite_or_none(r["route_dist_nm"]),
             "gc_dist_nm": _finite_or_none(r["gc_dist_nm"]),
+            # What the model chain said, whether or not `eta_gate` served it.
+            "model_p50_h": _finite_or_none(r.get("model_p50_h")),
+            "model_method": r.get("model_method")
+            if isinstance(r.get("model_method"), str)
+            else None,
         }
         rows.append(
             {

@@ -4,6 +4,43 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-13 - The model is served only where it beat distance / speed, with intervals from live arrivals
+
+**The overdue decision gate, taken** (`analytics/eta_gate.py`, `app/static/eta_gate.json`). 3,417 live
+arrivals, cases by call kind and the lead distance / speed gives. Mean of |model error| - |naive error|
+on the same calls, one-sided vessel bootstrap, Holm over the 11 cases with 30 arrivals and a lead under 48 h:
+
+| Kept on the model | Arrivals | Median, model / naive | Mean difference (95%) | Holm p |
+|---|---|---|---|---|
+| Guessed port, 0-6 h | 963 | 1.42 / 1.49 | -0.3 (-0.5 to -0.1) | 0.006 |
+| Guessed port, 6-12 h | 233 | 3.81 / 4.47 | -3.1 (-4.5 to -1.8) | 0.001 |
+| Guessed port, 12-24 h | 99 | 6.25 / 8.15 | -4.8 (-6.9 to -2.8) | 0.001 |
+| Reported port, 12-24 h | 87 | 5.63 / 7.19 | -2.0 (-3.6 to -0.9) | 0.001 |
+
+Every other case went to distance / speed, every passage included. From 48 h no time is shown.
+
+**The statistic was chosen after seeing the results.** The roadmap's rule named none. The difference
+of medians, as `eta_oot` uses, keeps no case after Holm (smallest p 0.33). The paired mean keeps
+four. So the result that counts is the locked test on calls issued from 2026-12-14
+(`docs/eta/PREREG-gate.md`), read once on 2027-02-08.
+
+Under 48 h, on the same calls (so flattered): median 1.00 h and mean 3.41 h, against 1.15 and 4.07 for
+the model everywhere and 1.05 and 3.87 for distance / speed everywhere.
+
+**Intervals.** 10-90% range of actual / served time over the last 200 arrivals of the case. Walked
+forward over 3,035 arrivals: 79% held (target 80%), and at 0-6 h the median width is 7 h. The old
+band was 56 h wide there and held 86%; at 48 h+ it held about half. Absolute and signed residuals were also
+tried: ratios had the best interval score. Adaptive conformal inference was tried on the sea-route
+estimate and did no better than the plain rolling window. Intervals describe ships that arrive, 22%
+of settled calls.
+
+**Distances to reported ports could be routed to the wrong place.** `eta_route_cache` was keyed on the
+port name, so the 2026-11-09 rebuild of the port table left old distances behind: a ship 16 nm from
+Gibraltar was given 2,614 nm. In a sample, 5-13% of cached distances to reported ports were off by
+more than 20 nm, none to the mined targets. Per-vessel saved destinations also kept old positions (14
+ports had two at once). The cache now stores the coordinates it routed to, and a saved destination
+follows the port table. On the live fleet, absurd routes went from 10 to 0.
+
 ## 2026-12-12 - The ETA record is filtered by the signal rule, and a feed outage no longer blanks the ETAs
 
 **Filtered, not restarted.** The one-hour signal rule reads only what was known at issue, so it was

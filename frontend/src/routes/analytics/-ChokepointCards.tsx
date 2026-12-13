@@ -670,7 +670,7 @@ function UpcomingArrivalsCard() {
         <div>
           <CardTitle className="text-sm font-semibold">Upcoming chokepoint arrivals</CardTitle>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Predicted inbound vessels (physics P50 ETA) - {data?.total ?? 0} within {horizonH}h
+            Predicted inbound vessels (median ETA) - {data?.total ?? 0} within {horizonH}h
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">

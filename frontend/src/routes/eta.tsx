@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { EtaAccuracyCard, EtaByTargetCard } from './eta/-InSampleCards'
+import { GateCard } from './eta/-Gate'
 import { LedgerScoreCard } from './eta/-LedgerScore'
 import { LiveEtasCard } from './eta/-LiveEtas'
 import { OutOfTimeCard } from './eta/-OutOfTime'
@@ -8,6 +9,7 @@ export const Route = createFileRoute('/eta')({ component: EtaPage })
 
 const SECTIONS = [
   ['live', 'Live predictions'],
+  ['gate', 'What is served, and why'],
   ['score', 'Live score'],
   ['oot', 'Out of time'],
   ['in-sample', 'In-sample scoreboard'],
@@ -20,11 +22,10 @@ function EtaPage() {
         <header className="space-y-2">
           <h1 className="text-xl font-semibold tracking-tight">True ETA</h1>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Arrival times for tankers and bulk carriers at chokepoints and ports, from real AIS: a
-            sea-route distance, the speed the vessel actually holds, canal staging, and a gradient-boosted
-            correction where it has been shown to help, each with an 80% interval. The sections below go
-            from what is predicted now, to how those predictions are scoring, to the tests that say
-            whether to trust them.
+            Arrival times for tankers and bulk carriers at chokepoints and ports, from real AIS. A
+            gradient-boosted model is served only where it beat distance over speed on live calls;
+            everywhere else the simple estimate is what you see. The sections below go from what is
+            predicted now, to why, to how it is scoring, to the tests behind it.
           </p>
           <nav aria-label="On this page" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
             {SECTIONS.map(([id, label]) => (
@@ -36,6 +37,9 @@ function EtaPage() {
         </header>
         <section id="live" className="scroll-mt-4">
           <LiveEtasCard />
+        </section>
+        <section id="gate" className="scroll-mt-4">
+          <GateCard />
         </section>
         <section id="score" className="scroll-mt-4">
           <LedgerScoreCard />

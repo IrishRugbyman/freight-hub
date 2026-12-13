@@ -5,10 +5,12 @@ import {
   etaTargetLabel,
   formatMedianCi,
   formatSigned,
+  gateCase,
+  gateEvidence,
   ledgerState,
   ootRow,
 } from './etaPage'
-import type { EtaLedgerResponse, EtaOotComparison, EtaOotResponse, EtaOotRow } from './api'
+import type { EtaGateCase, EtaGateResponse, EtaLedgerResponse, EtaOotComparison, EtaOotResponse, EtaOotRow } from './api'
 
 describe('etaTargetLabel', () => {
   it('keeps a curated port name', () => {
@@ -105,5 +107,31 @@ describe('formatSigned', () => {
     expect(formatSigned(-17.14)).toBe('-17.1h')
     expect(formatSigned(0.4)).toBe('+0.4h')
     expect(formatSigned(null)).toBe('-')
+  })
+})
+
+describe('formatSigned', () => {
+  it('has no minus sign on a figure that rounds to zero', () => {
+    expect(formatSigned(-0.04)).toBe('0.0h')
+    expect(formatSigned(-0.06)).toBe('-0.1h')
+  })
+})
+
+describe('the gate', () => {
+  const tested = {
+    call_kind: 'candidate', lead: '6-12h', served: 'model', n: 233, mean_diff_h: -3.119, ci_lo: -4.49, ci_hi: -1.79,
+  } as EtaGateCase
+  const thin = { call_kind: 'candidate', lead: '24-48h', served: 'naive', n: 18, mean_diff_h: null } as EtaGateCase
+
+  it('finds a case by kind and lead', () => {
+    const gate = { cases: [tested, thin] } as EtaGateResponse
+    expect(gateCase(gate, 'candidate', '24-48h')).toBe(thin)
+    expect(gateCase(gate, 'passage', '24-48h')).toBeUndefined()
+    expect(gateCase(undefined, 'passage', '24-48h')).toBeUndefined()
+  })
+  it('says what the comparison found, or why there is none', () => {
+    expect(gateEvidence(tested)).toBe('-3.1h (-4.5 to -1.8), 233 arrivals')
+    expect(gateEvidence(thin)).toBe('18 arrivals, too few to test')
+    expect(gateEvidence(undefined)).toBe('no arrivals yet')
   })
 })

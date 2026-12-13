@@ -453,6 +453,35 @@ def test_route_cache_hit_returns_identical_and_persists(analytics_conn):
     assert cache2.misses == 0 and cache2.hits == 1
 
 
+def test_route_cache_routes_again_when_the_target_has_moved(analytics_conn):
+    old = {"target_id": "dest:GIGIB", "lat": 18.0, "lon": -63.0}
+    new = {"target_id": "dest:GIGIB", "lat": 36.14, "lon": -5.35}
+    cache = rt.RouteCache(analytics_conn)
+    far, _ = cache.distance(36.1, -5.0, old)
+    cache.flush()
+    near, _ = rt.RouteCache(analytics_conn).distance(36.1, -5.0, new)
+    assert far > 2000 and near < 60
+
+
+def test_route_cache_distrusts_a_reported_destination_routed_before_coordinates_were_kept(
+    analytics_conn,
+):
+    analytics_conn.execute(
+        "CREATE TABLE eta_route_cache (from_cell VARCHAR, target_id VARCHAR, route_dist_nm DOUBLE, "
+        "method VARCHAR, computed_ts TIMESTAMP, PRIMARY KEY (from_cell, target_id))"
+    )
+    cell = rt.cell_key(36.1, -5.0)
+    for tid in ("dest:GIGIB", "cp:gibraltar"):
+        analytics_conn.execute(
+            "INSERT INTO eta_route_cache VALUES (?, ?, 2614, 'searoute', now()::TIMESTAMP)",
+            [cell, tid],
+        )
+    cache = rt.RouteCache(analytics_conn)
+    at = {"lat": 36.14, "lon": -5.35}
+    assert cache.distance(36.1, -5.0, at | {"target_id": "dest:GIGIB"})[0] < 60
+    assert cache.distance(36.1, -5.0, at | {"target_id": "cp:gibraltar"})[0] == 2614
+
+
 def test_route_falls_back_to_great_circle_when_searoute_unavailable(monkeypatch):
     # When searoute cannot be imported, every row degrades to great-circle and is
     # flagged 'gc' - the build still produces a populated table.

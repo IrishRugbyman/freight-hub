@@ -29,6 +29,7 @@ from ..schemas import (
     EtaByTargetResponse,
     EtaByTargetRow,
     EtaDriftAlert,
+    EtaGateResponse,
     EtaLedgerCell,
     EtaLedgerResponse,
     EtaLiveResponse,
@@ -678,9 +679,9 @@ def analytics_eta_live(
     """The ETAs being served right now, soonest first, with the model that serves each.
 
     Reads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for
-    the vessel name. `method` is the champion for the row's (target type, lead) cell: 'ml'
-    where the learned model has earned the cell, 'physics' elsewhere, 'naive' only as a
-    degraded fallback. Remaining hours are recomputed against the clock, so a prediction a
+    the vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the
+    model chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row
+    whose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a
     few hours old still reads correctly. `limit` caps the rows (max 1000); `total` and
     `by_method` count every match.
     """
@@ -969,6 +970,21 @@ def analytics_eta_ledger():
         )
     _ledger_cache = (now, out)
     return out
+
+
+# -- which estimate is served where ------------------------------------------
+
+_STATIC_GATE = Path(__file__).resolve().parents[1] / "static" / "eta_gate.json"
+
+
+@router.get("/api/analytics/eta-gate", response_model=EtaGateResponse, tags=["analytics"])
+def analytics_eta_gate():
+    """The dated decision on which estimate serves each case (`analytics.eta_gate`).
+
+    The model is served only where it beat great-circle distance / current speed on live
+    calls; every other case gets distance / speed. The figures are the ones it was decided on.
+    """
+    return EtaGateResponse(**json.loads(_STATIC_GATE.read_text()))
 
 
 # -- the out-of-time result --------------------------------------------------

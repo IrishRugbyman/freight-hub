@@ -2,7 +2,7 @@
 // named, which state the live ledger is in, and how the out-of-time table is read.
 
 import { regionLabel } from './regions'
-import type { EtaLedgerResponse, EtaOotComparison, EtaOotResponse, EtaOotRow } from './api'
+import type { EtaGateCase, EtaGateResponse, EtaLedgerResponse, EtaOotComparison, EtaOotResponse, EtaOotRow } from './api'
 
 /**
  * Display name for an ETA target. The target table stores curated names for real ports
@@ -21,8 +21,27 @@ export function etaTargetLabel(targetId: string, targetName: string | null | und
 export function etaMethodLabel(method: string): string {
   if (method === 'ml') return 'ML'
   if (method === 'physics') return 'Physics'
-  if (method === 'naive') return 'Naive'
+  if (method === 'naive') return 'Distance / speed'
   return method
+}
+
+/** The cases of the gate as a kind x lead grid, in reading order. */
+export const GATE_KINDS = [
+  ['reported_destination', 'Port the crew reported'],
+  ['candidate', 'Port guessed from its course'],
+  ['passage', 'Strait or canal passage'],
+] as const
+export const GATE_LEADS = ['0-6h', '6-12h', '12-24h', '24-48h', '48h+'] as const
+
+export function gateCase(gate: EtaGateResponse | undefined, kind: string, lead: string) {
+  return gate?.cases.find((c) => c.call_kind === kind && c.lead === lead)
+}
+
+/** "mean error -3.1h (-4.5 to -1.8)": the model against distance / speed on the same calls. */
+export function gateEvidence(c: EtaGateCase | undefined): string {
+  if (!c) return 'no arrivals yet'
+  if (c.mean_diff_h == null || c.ci_lo == null || c.ci_hi == null) return `${c.n} arrivals, too few to test`
+  return `${formatSigned(c.mean_diff_h)} (${c.ci_lo.toFixed(1)} to ${c.ci_hi.toFixed(1)}), ${c.n} arrivals`
 }
 
 export type LedgerState = 'unavailable' | 'empty' | 'pending' | 'scoring'
@@ -113,7 +132,8 @@ export function differenceVerdict(c: EtaOotComparison | undefined): 'better' | '
 /** "-17.1h" / "+0.4h" with the sign always shown. */
 export function formatSigned(h: number | null | undefined): string {
   if (h == null || !Number.isFinite(h)) return '-'
-  return `${h > 0 ? '+' : ''}${h.toFixed(1)}h`
+  const r = Math.round(h * 10) / 10 || 0 // `|| 0` turns -0 into 0
+  return `${r > 0 ? '+' : ''}${r.toFixed(1)}h`
 }
 
 /** Look up an in-sample scoreboard figure (target_type all, actual-lead basis). */

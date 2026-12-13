@@ -475,6 +475,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/eta-gate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Eta Gate
+         * @description The dated decision on which estimate serves each case (`analytics.eta_gate`).
+         *
+         *     The model is served only where it beat great-circle distance / current speed on live
+         *     calls; every other case gets distance / speed. The figures are the ones it was decided on.
+         */
+        get: operations["analytics_eta_gate_api_analytics_eta_gate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/analytics/eta-ledger": {
         parameters: {
             query?: never;
@@ -515,9 +538,9 @@ export interface paths {
          * @description The ETAs being served right now, soonest first, with the model that serves each.
          *
          *     Reads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for
-         *     the vessel name. `method` is the champion for the row's (target type, lead) cell: 'ml'
-         *     where the learned model has earned the cell, 'physics' elsewhere, 'naive' only as a
-         *     degraded fallback. Remaining hours are recomputed against the clock, so a prediction a
+         *     the vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the
+         *     model chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row
+         *     whose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a
          *     few hours old still reads correctly. `limit` caps the rows (max 1000); `total` and
          *     `by_method` count every match.
          */
@@ -3123,6 +3146,56 @@ export interface components {
             run_ts: string;
             /** Severity */
             severity: string;
+        };
+        /**
+         * EtaGateCase
+         * @description One (call kind, lead) case: which estimate is served there, and the test behind it.
+         */
+        EtaGateCase: {
+            /** Call Kind */
+            call_kind: string;
+            /** Ci Hi */
+            ci_hi: number | null;
+            /** Ci Lo */
+            ci_lo: number | null;
+            /** Lead */
+            lead: string;
+            /** Mean Diff H */
+            mean_diff_h: number | null;
+            /** Model Med Abs Err H */
+            model_med_abs_err_h: number | null;
+            /** N */
+            n: number;
+            /** N Vessels */
+            n_vessels: number | null;
+            /** Naive Med Abs Err H */
+            naive_med_abs_err_h: number | null;
+            /** P Holm */
+            p_holm: number | null;
+            /** Served */
+            served: string;
+        };
+        /**
+         * EtaGateResponse
+         * @description The decision in force: where the model chain is served, and where distance / speed is.
+         */
+        EtaGateResponse: {
+            /** Alpha */
+            alpha: number;
+            /** Calls From */
+            calls_from: string;
+            /** Calls Until */
+            calls_until: string;
+            /** Cases */
+            cases: components["schemas"]["EtaGateCase"][];
+            /** Decided On */
+            decided_on: string;
+            /** Min Arrivals */
+            min_arrivals: number;
+            /** N Calls */
+            n_calls: number;
+            /** Vague From H */
+            vague_from_h: number;
         };
         /**
          * EtaLedgerCell
@@ -6041,6 +6114,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EtaByTargetResponse"];
+                };
+            };
+        };
+    };
+    analytics_eta_gate_api_analytics_eta_gate_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtaGateResponse"];
                 };
             };
         };

@@ -1331,6 +1331,19 @@ export function useBrief() {
   })
 }
 
+export type EtaGateResponse = Schemas['EtaGateResponse']
+
+export type EtaGateCase = Schemas['EtaGateCase']
+
+/** The committed decision on which estimate serves each case: changes only with a deploy. */
+export function useEtaGate() {
+  return useQuery({
+    queryKey: ['eta-gate'],
+    queryFn: () => getJSON<EtaGateResponse>('/api/analytics/eta-gate'),
+    staleTime: Infinity,
+  })
+}
+
 export type EtaOotResponse = Schemas['EtaOotResponse']
 
 export type EtaOotRow = Schemas['EtaOotRow']

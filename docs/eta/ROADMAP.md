@@ -70,17 +70,20 @@ Built: call kinds, reported-destination mining and logging, the `/eta` split. Re
       by-predicted rows are not comparable across models.
 - [ ] Quantify the arrival-only bias: compare model and naive error across arrival-rate strata.
 
-**Decision gate, due since 2026-12-09 (30 days after the E1 epoch):** a model cell that does not beat the best baseline,
-with an interval excluding zero, is switched to that baseline. A retired cell can return only by
-passing the same test.
+**Decision gate taken 2026-12-13** (`backend/app/static/eta_gate.json`): the model is served in four
+cases and distance / speed in the rest, with no time given from 48 h. Both its numbers and its
+choice of statistic were settled on the same calls, so the test that counts is the locked one in
+[`PREREG-gate.md`](PREREG-gate.md):
+
+- [ ] **On 2027-02-08, once:** run that test on calls issued 2026-12-14 to 2027-01-31 and apply it.
 
 ## Phase E4 - Serve what wins
 
 *Goal: every served cell is the best measured option.*
 
 - [ ] Promotion in `eta_champion_map` requires beating the best baseline out of time, not physics alone.
+      Since 2026-12-13 `eta_gate` overrides it where the chain lost to distance / speed live.
 - [ ] Short lead: test a physics/naive blend below 12 h.
-- [ ] Fix the days-wide P90 at 0-6 h, and re-calibrate conformal bands on the new labels.
 - [ ] Issue ETAs more often than daily if the hourly pass can afford a serving-only stage, measured
       against its 3 GB cap.
 

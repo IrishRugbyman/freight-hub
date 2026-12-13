@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 import duckdb
 import pytest
+from analytics import eta_serving as es
 from analytics.eta_labels import ETA_SCHEMA
 from analytics.eta_samples import ETA_SAMPLES_SCHEMA
 from analytics.eta_serving import build_predictions, run_in_conn
@@ -322,6 +323,20 @@ def test_destination_change_is_hysteresis_gated(tmp_path):
     seed_dest("PORT SAID")
     row = dest_row(4)
     assert row is not None and "Rotterdam" in row["target_name"]
+
+
+def test_a_saved_destination_follows_the_port_table_when_the_port_moves(tmp_path):
+    conn = duckdb.connect(str(tmp_path / "a.duckdb"))
+    conn.execute(es.ETA_DEST_STATE_SCHEMA)
+    now = datetime(2026, 12, 13, 3, 20)
+    conn.execute(
+        "INSERT INTO eta_destination_state VALUES (1, 'GIGIB', 'GIBRALTAR', 18.0, -63.0, NULL, 0, ?)",
+        [now],
+    )
+    state = es._load_destination_state(conn, now)[1]
+    assert (state["committed_lat"], state["committed_lon"]) == pytest.approx(
+        (36.14, -5.35), abs=0.1
+    )
 
 
 def test_run_in_conn_persists_predictions(tmp_path):

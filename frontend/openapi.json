@@ -3338,6 +3338,171 @@
         "title": "EtaDriftAlert",
         "type": "object"
       },
+      "EtaGateCase": {
+        "description": "One (call kind, lead) case: which estimate is served there, and the test behind it.",
+        "properties": {
+          "call_kind": {
+            "title": "Call Kind",
+            "type": "string"
+          },
+          "ci_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Hi"
+          },
+          "ci_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Lo"
+          },
+          "lead": {
+            "title": "Lead",
+            "type": "string"
+          },
+          "mean_diff_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Diff H"
+          },
+          "model_med_abs_err_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Med Abs Err H"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "n_vessels": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Vessels"
+          },
+          "naive_med_abs_err_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Naive Med Abs Err H"
+          },
+          "p_holm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Holm"
+          },
+          "served": {
+            "title": "Served",
+            "type": "string"
+          }
+        },
+        "required": [
+          "call_kind",
+          "lead",
+          "served",
+          "n",
+          "n_vessels",
+          "model_med_abs_err_h",
+          "naive_med_abs_err_h",
+          "mean_diff_h",
+          "ci_lo",
+          "ci_hi",
+          "p_holm"
+        ],
+        "title": "EtaGateCase",
+        "type": "object"
+      },
+      "EtaGateResponse": {
+        "description": "The decision in force: where the model chain is served, and where distance / speed is.",
+        "properties": {
+          "alpha": {
+            "title": "Alpha",
+            "type": "number"
+          },
+          "calls_from": {
+            "title": "Calls From",
+            "type": "string"
+          },
+          "calls_until": {
+            "title": "Calls Until",
+            "type": "string"
+          },
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/EtaGateCase"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "decided_on": {
+            "title": "Decided On",
+            "type": "string"
+          },
+          "min_arrivals": {
+            "title": "Min Arrivals",
+            "type": "integer"
+          },
+          "n_calls": {
+            "title": "N Calls",
+            "type": "integer"
+          },
+          "vague_from_h": {
+            "title": "Vague From H",
+            "type": "number"
+          }
+        },
+        "required": [
+          "decided_on",
+          "calls_from",
+          "calls_until",
+          "n_calls",
+          "min_arrivals",
+          "alpha",
+          "vague_from_h",
+          "cases"
+        ],
+        "title": "EtaGateResponse",
+        "type": "object"
+      },
       "EtaLedgerCell": {
         "description": "Live-scored accuracy of the ledger for one slice (lead bucket, target type or model).",
         "properties": {
@@ -12711,6 +12876,28 @@
         ]
       }
     },
+    "/api/analytics/eta-gate": {
+      "get": {
+        "description": "The dated decision on which estimate serves each case (`analytics.eta_gate`).\n\nThe model is served only where it beat great-circle distance / current speed on live\ncalls; every other case gets distance / speed. The figures are the ones it was decided on.",
+        "operationId": "analytics_eta_gate_api_analytics_eta_gate_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EtaGateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Analytics Eta Gate",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
     "/api/analytics/eta-ledger": {
       "get": {
         "description": "Live accuracy of every ETA the hub has issued, from the forecast ledger.\n\nThe ledger (PG `market_data.forecast_ledger`, read through the market-data loader)\nlogs each ETA before it can have arrived and scores it once the vessel gets there, so\nthis is out-of-sample by construction and cannot be backfilled. Median error, bias\nand interval coverage are published per slice only from `min_n` arrivals on; a slice\nbelow that shows its counts and nothing else. Only calls whose vessel had been heard\nwithin the hour at issue count; `n_excluded` is how many did not. An unreadable ledger returns\n`available: false`, never an error. Cached for ten minutes: the ledger moves hourly.",
@@ -12735,7 +12922,7 @@
     },
     "/api/analytics/eta-live": {
       "get": {
-        "description": "The ETAs being served right now, soonest first, with the model that serves each.\n\nReads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for\nthe vessel name. `method` is the champion for the row's (target type, lead) cell: 'ml'\nwhere the learned model has earned the cell, 'physics' elsewhere, 'naive' only as a\ndegraded fallback. Remaining hours are recomputed against the clock, so a prediction a\nfew hours old still reads correctly. `limit` caps the rows (max 1000); `total` and\n`by_method` count every match.",
+        "description": "The ETAs being served right now, soonest first, with the model that serves each.\n\nReads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for\nthe vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the\nmodel chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row\nwhose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a\nfew hours old still reads correctly. `limit` caps the rows (max 1000); `total` and\n`by_method` count every match.",
         "operationId": "analytics_eta_live_api_analytics_eta_live_get",
         "parameters": [
           {

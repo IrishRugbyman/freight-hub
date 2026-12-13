@@ -136,6 +136,11 @@ def _gazetteer() -> _Gazetteer:
     return _Gazetteer()
 
 
+def port_of(locode: str) -> tuple[str, float, float] | None:
+    """(name, lat, lon) of a UN/LOCODE in the present port table, or None if it has no entry."""
+    return _gazetteer().locode(locode)
+
+
 # Route-style AIS destinations encode "ORIGIN>DESTINATION" (e.g. "NLRTM>USORF").
 # Arrow separators are trusted unconditionally; the weak ones ("/", " - ", " TO ")
 # only split when both legs look like a real port (>= 3 chars) so "N/A" is not

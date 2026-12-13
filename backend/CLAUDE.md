@@ -251,7 +251,18 @@ and the champion map live under `analytics/models/`, which is **gitignored and n
 the weekly retrains regenerate it, and serving falls back to physics (ETA) or the heuristic
 (destination) when it is absent. `eta_champion_map.json` decides, per (target_type, lead) cell,
 whether physics or which ML training target serves (`raw` hours or `logratio` to physics), so
-a model swap is a data change, not a code change. Baselines in
+a model swap is a data change, not a code change.
+
+**`eta_gate` has the last word on what is served** (2026-12-13). That chain is served only in the
+(call kind, distance / speed lead) cases where it beat distance / speed on live calls; elsewhere
+distance / speed is. The decision is committed in `app/static/eta_gate.json` (`python -m
+analytics.eta_gate` rewrites it: do not, before the locked test of `docs/eta/PREREG-gate.md`
+on 2027-02-08). Intervals are the 10-90% range of actual / served time over the last 200 arrivals
+of the case. The chain's own estimate stays in the ledger as `model_p50_h`. From 48 h by
+distance / speed (`eta_naive_h`) the site gives no time.
+
+**A cached route is only valid for the coordinates it was routed to** (`eta_route_cache.target_lat`,
+`target_lon`). A rebuilt port table used to leave old distances behind. Baselines in
 `analytics/baselines/*.csv` exist to be beaten - regenerate them only deliberately.
 
 **What counts as an arrival.** A chokepoint arrival is the closest approach inside the capture ring.

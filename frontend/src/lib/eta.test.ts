@@ -56,7 +56,24 @@ describe('resolveEta', () => {
     expect(d.bandLabel).toBe('8.0h-14.0h')
     expect(d.method).toBe('physics')
     expect(d.deltaH).toBeCloseTo(1)
-    expect(d.tooltip).toContain('vs naive')
+    expect(d.tooltip).toContain('vs distance / speed')
+  })
+
+  it('gives no time, band or method from two days out by distance / speed', () => {
+    const d = resolveEta(
+      { eta_true_h: 60, eta_low_h: 25, eta_high_h: 99, eta_naive_h: 48, eta_method: 'ml' },
+      50,
+    )
+    expect(d.primaryLabel).toBe('2+ days')
+    expect(d.bandLabel).toBeNull()
+    expect(d.method).toBeNull()
+    expect(resolveEta(base, 72).primaryLabel).toBe('2+ days')
+    expect(resolveEta({ ...base, eta_true_h: 60, eta_naive_h: 47.9 }, 50).primaryLabel).toBe('2.5d')
+  })
+
+  it('does not compare distance / speed with itself', () => {
+    const d = resolveEta({ ...base, eta_true_h: 9, eta_naive_h: 9, eta_method: 'naive' }, 9)
+    expect(d.tooltip).toBe('Distance / speed: 9.0h')
   })
 
   it('falls back to the naive value when no true estimate resolved', () => {
