@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import duckdb
+import pandas as pd
 import pytest
 from analytics import eta_serving as es
 from analytics.eta_labels import ETA_SCHEMA
@@ -92,7 +93,8 @@ def _fake_ais_query():
         "region VARCHAR, imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
     )
     mem.execute(
-        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, "
+        "pos_ts TIMESTAMP, destination VARCHAR)"
     )
     # 7001: VLCC ~90 nm south of Suez, steering due north (toward the gate).
     # 7002: anchored (sog 0.1) - must be excluded.
@@ -149,12 +151,12 @@ def _fake_ais_query():
         ],
     )
     mem.executemany(
-        "INSERT INTO ais_snapshots VALUES (?,?,?,?)",
+        "INSERT INTO ais_snapshots VALUES (?,?,?,?,NULL)",
         [(_NOW - timedelta(hours=1), 7001, 12.0, None), (_NOW, 7001, 12.0, _NOW)],
     )
 
     mem.execute(
-        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts FROM live_positions"
+        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts, NULL FROM live_positions"
     )
 
     def q(sql: str, params=None):
@@ -201,7 +203,8 @@ def test_build_predictions_scores_resolved_destination(tmp_path):
         "imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
     )
     mem.execute(
-        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, "
+        "pos_ts TIMESTAMP, destination VARCHAR)"
     )
     # Vessel ~130 nm south of Port Said, steaming north; AIS destination "PORT SAID".
     mem.execute(
@@ -225,7 +228,7 @@ def test_build_predictions_scores_resolved_destination(tmp_path):
     )
 
     mem.execute(
-        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts FROM live_positions"
+        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts, NULL FROM live_positions"
     )
 
     def q(sql, params=None):
@@ -242,101 +245,41 @@ def test_build_predictions_scores_resolved_destination(tmp_path):
     assert row["eta_p50_h"] > 0 and row["eta_arrival_ts"] > _NOW
 
 
-def test_destination_change_is_hysteresis_gated(tmp_path):
-    """A single noisy destination flip must not discontinuously jump the served ETA.
-
-    Regression test for the destination-churn finding: ~half of tracked vessels
-    have a destination-string change that resolves to a genuinely different real
-    port while still underway. The served target must only switch once the new
-    destination has won `_DEST_CONFIRM_STREAK` consecutive builds.
-    """
-    conn = duckdb.connect(str(tmp_path / "an.duckdb"))
-    _seed_targets(conn)
-    _seed_samples(conn)
-
+def _reported(current, *earlier):
+    """Port served for a ship whose message now says ``current``, after ``earlier`` (age h, text)."""
     mem = duckdb.connect(":memory:")
     mem.execute(
-        "CREATE TABLE live_positions (mmsi BIGINT, name VARCHAR, lat DOUBLE, lon DOUBLE, "
-        "sog DOUBLE, cog DOUBLE, heading DOUBLE, kind VARCHAR, segment VARCHAR, region VARCHAR, "
-        "imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, destination VARCHAR)"
     )
-    mem.execute(
-        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
-    )
-
-    def seed_dest(dest: str) -> None:
-        mem.execute("DELETE FROM live_positions")
+    for age_h, text in earlier:
         mem.execute(
-            "INSERT INTO live_positions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [
-                8001,
-                "DEST SHIP",
-                29.0,
-                32.34,
-                12.0,
-                0.0,
-                1.0,
-                "tanker",
-                "VLCC",
-                "suez",
-                9100001,
-                20.0,
-                _NOW,
-                dest,
-            ],
+            "INSERT INTO ais_snapshots VALUES (?, 8001, ?)", [_NOW - timedelta(hours=age_h), text]
         )
-
-    # Heard at every hourly build below.
-    mem.executemany(
-        "INSERT INTO ais_snapshots VALUES (?, 8001, 12.0, ?)",
-        [(_NOW + timedelta(hours=h),) * 2 for h in range(5)],
-    )
-
-    def q(sql, params=None):
-        return mem.execute(sql, params or []).df()
-
-    def dest_row(hour_offset: int):
-        preds = build_predictions(conn, q, now=_NOW + timedelta(hours=hour_offset))
-        dest = preds[preds["target_type"] == "destination"]
-        return dest.iloc[0] if not dest.empty else None
-
-    # Build 1: commits to Port Said immediately (nothing to be inconsistent with).
-    seed_dest("PORT SAID")
-    row = dest_row(0)
-    assert row is not None and "Said" in row["target_name"]
-
-    # Build 2: a new destination shows up but hasn't been confirmed yet -> still Port Said.
-    seed_dest("ROTTERDAM")
-    row = dest_row(1)
-    assert row is not None and "Said" in row["target_name"]
-
-    # Build 3: second consecutive Rotterdam reading -> still not confirmed.
-    row = dest_row(2)
-    assert row is not None and "Said" in row["target_name"]
-
-    # Build 4: third consecutive Rotterdam reading -> now switches.
-    row = dest_row(3)
-    assert row is not None and "Rotterdam" in row["target_name"]
-
-    # A single stray reading back to the old value doesn't immediately flip the
-    # now-committed target back either - it just starts a fresh candidate streak.
-    seed_dest("PORT SAID")
-    row = dest_row(4)
-    assert row is not None and "Rotterdam" in row["target_name"]
+    live = pd.DataFrame({"mmsi": [8001], "lat": [29.0], "lon": [32.34], "destination": [current]})
+    port = es._reported_ports(live, lambda sql, p: mem.execute(sql, p).df(), _NOW).get(8001)
+    return None if port is None else port.locode
 
 
-def test_a_saved_destination_follows_the_port_table_when_the_port_moves(tmp_path):
-    conn = duckdb.connect(str(tmp_path / "a.duckdb"))
-    conn.execute(es.ETA_DEST_STATE_SCHEMA)
-    now = datetime(2026, 12, 13, 3, 20)
-    conn.execute(
-        "INSERT INTO eta_destination_state VALUES (1, 'GIGIB', 'GIBRALTAR', 18.0, -63.0, NULL, 0, ?)",
-        [now],
-    )
-    state = es._load_destination_state(conn, now)[1]
-    assert (state["committed_lat"], state["committed_lon"]) == pytest.approx(
-        (36.14, -5.35), abs=0.1
-    )
+def test_reported_port_changed_minutes_ago_is_the_new_one():
+    assert _reported("ROTTERDAM", (0.2, "PORT SAID"), (30, "PORT SAID")) == "NLRTM"
+
+
+def test_reported_port_message_names_none_keeps_the_last_named():
+    assert _reported("FOR ORDERS", (1, "FOR ORDERS"), (3, "ROTTERDAM"), (5, "ANTWERP")) == "NLRTM"
+
+
+@pytest.mark.parametrize("current", [None, "", float("nan")])
+def test_reported_port_blank_message_keeps_the_last_named(current):
+    assert _reported(current, (1, "ROTTERDAM")) == "NLRTM"
+
+
+def test_reported_port_last_named_too_long_ago_is_dropped():
+    assert _reported("FOR ORDERS", (5.9, "ROTTERDAM")) == "NLRTM"
+    assert _reported("FOR ORDERS", (6.1, "ROTTERDAM")) is None
+
+
+def test_reported_port_never_named_is_none():
+    assert _reported("FOR ORDERS", (1, "FOR ORDERS")) is None
 
 
 def test_run_in_conn_persists_predictions(tmp_path):
@@ -364,7 +307,8 @@ def test_build_predictions_caps_absurd_long_eta(tmp_path):
         "region VARCHAR, imo BIGINT, draught DOUBLE, updated_ts TIMESTAMP, destination VARCHAR)"
     )
     mem.execute(
-        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, pos_ts TIMESTAMP)"
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, sog DOUBLE, "
+        "pos_ts TIMESTAMP, destination VARCHAR)"
     )
     # ~1.2 kn, far south of Suez heading north: effective speed floors at 2 kn but
     # the sea-route distance over hundreds of nm still implies a >2-week ETA.
@@ -389,7 +333,7 @@ def test_build_predictions_caps_absurd_long_eta(tmp_path):
     )
 
     mem.execute(
-        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts FROM live_positions"
+        "INSERT INTO ais_snapshots SELECT updated_ts, mmsi, sog, updated_ts, NULL FROM live_positions"
     )
 
     def q(sql, params=None):
@@ -654,7 +598,7 @@ def test_build_predictions_needs_a_real_signal_not_a_fresh_stamp(
     q("DELETE FROM ais_snapshots")
     if snapshot_age_h is not None:
         q(
-            "INSERT INTO ais_snapshots VALUES (?, 7001, 12.0, ?)",
+            "INSERT INTO ais_snapshots VALUES (?, 7001, 12.0, ?, NULL)",
             [_NOW - timedelta(hours=snapshot_age_h), _NOW - timedelta(hours=signal_age_h)],
         )
     preds = build_predictions(conn, q, now=_NOW)

@@ -76,6 +76,7 @@ choice of statistic were settled on the same calls, so the test that counts is t
 [`PREREG-gate.md`](PREREG-gate.md):
 
 - [ ] **On 2027-02-08, once:** run that test on calls issued 2026-12-14 to 2027-01-31 and apply it.
+      Read [`PREREG-gate-amendments.md`](PREREG-gate-amendments.md) first.
 
 ## Phase E4 - Serve what wins
 
@@ -96,15 +97,12 @@ choice of statistic were settled on the same calls, so the test that counts is t
 Chance of arrival beside each ETA, its calibration, and the end-to-end error are published
 [COMPLETE 2026-12-14]. Remaining:
 
-- [ ] **Decide, then fix: stale reported ports.** `_DEST_CONFIRM_STREAK` counts runs, and the runs went
-      from hourly to daily. 43% of reported-port calls point to a port the crew no longer reports.
-      Confirm a change from the AIS history since the last run instead. It changes which calls are
-      issued, so it needs a dated note against the locked test of 2027-02-08.
 - [ ] Publish the calibration of the logged `p_arrive` on live calls beside the walk-forward, once 30
       calls per band have passed their deadline (from about 2026-12-28). Then refit
       (`python -m analytics.eta_arrival_prob`) if it has drifted.
 - [ ] List the right port more often (63% today): the crew's port first, then the ship's past ports, not
-      only the three nearest ahead. Same constraint as the first item.
+      only the three nearest ahead. It changes which calls are issued, so before 2027-02-01 it needs a note
+      in [`PREREG-gate-amendments.md`](PREREG-gate-amendments.md).
 
 ## Phase E6 - Independent labels and coverage
 
@@ -132,7 +130,7 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
 | E2 Separate calls | - | 1, then live data | `call_kind` in ledger JSON |
 | E3 Baselines, scoring | E2 | 2, then 30 days of live data | reported ETA, route baseline, `ais_snapshots.eta` |
 | E4 Serve what wins | E3 gate | 1-2 | none |
-| E5 Destination + ETA, what remains | a decision | 1 | none |
+| E5 Destination + ETA, what remains | live calls | 1 | none |
 | E6 Independent labels | - | 1-2 | none (MST), GFW later |
 | E7 Congestion | E4 | 1-2 | queue feature in `eta_samples` |
 

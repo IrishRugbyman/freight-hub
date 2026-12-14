@@ -261,6 +261,11 @@ on 2027-02-08). Intervals are the 10-90% range of actual / served time over the 
 of the case. The chain's own estimate stays in the ledger as `model_p50_h`. From 48 h by
 distance / speed (`eta_naive_h`) the site gives no time.
 
+**A reported port is the one in the crew's latest message**, or the last they named within 6 h
+(`eta_serving._reported_ports`, no saved state). Do not add a wait: the new port beat the old one however
+recent the change (CHANGELOG 2026-12-14). Changing which calls are issued before 2027-02-01 needs a note in
+`docs/eta/PREREG-gate-amendments.md`; never edit the hash-locked `PREREG-gate.md`.
+
 **`eta_arrival_prob` says how likely the ship is to go there** (`p_arrive`, 2026-12-14): the chance that
 AIS sees it arrive before the call expires. Added after the gate, it never changes or drops an ETA. A
 ridge logistic fit committed in `app/static/eta_arrival_prob.json`, rewritten only by hand. Training and

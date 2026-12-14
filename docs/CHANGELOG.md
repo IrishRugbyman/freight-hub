@@ -4,6 +4,34 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-14 - A reported port follows the crew's message at once
+
+**The bug.** A new reported port had to resolve the same way in 3 runs in a row before it replaced the old
+one. The rule was set for hourly runs; the stage went nightly, so a change took 3 days. The entry below
+has the cost: 43% of reported-port calls pointed elsewhere than the crew's message, and 4% of those arrived.
+
+**Is any wait worth it?** No. Underway ships at 04:15 UTC on 27 nights (2026-11-14 to 12-10), 7,683
+ship-nights, 1,393 with a new port in the last 24 h. Where both ports were over 10 nm away, the share that
+came within 10 nm of each in the next 3 days:
+
+| New port reported for | Ships | Went to the new port | Went to the old port |
+|---|---|---|---|
+| under 1 h | 52 | 12% | 4% |
+| 1 to 3 h | 147 | 16% | 11% |
+| 3 to 24 h | 962 | 26% | 7% |
+
+**Message names no port we know** ("FOR ORDERS", a terminal), 19% of underway ships: the last port named was
+reached 18% of the time when under 6 h old (57 ships), 6 to 10% when older. So it stands for 6 hours
+(`_LAST_NAMED_H`), where it used to stand for up to 30 days.
+
+**Now** (`eta_serving._reported_ports`): no saved state. `eta_destination_state` is no longer read or
+written; the table is left in the database. Run read-only on live data at 05:04 UTC: 226 reported-port
+ETAs, 222 for the port in the current message, 4 for one named in the last 6 h, none elsewhere. Of last
+night's 197 for ships still under way, 94 were elsewhere.
+
+**The locked test** covers calls issued from 2026-12-14, so this is recorded in
+`docs/eta/PREREG-gate-amendments.md`. One night ran under the old rule.
+
 ## 2026-12-14 - Each ETA carries the chance that the ship goes there (E5)
 
 **What it is.** `p_arrive`: the chance that our AIS sees the ship arrive at that target before the
@@ -54,11 +82,11 @@ the ship's guesses: the ledger logs only new calls, so it would not mean the sam
 Leave-one-out port rates: they leak (an arrival lowers its own rate), caught by a test; rates now come
 from other ships.
 
-**Found, not fixed: reported ports go stale.** `_DEST_CONFIRM_STREAK` wants 3 consecutive runs before a new
+**Found: reported ports go stale.** `_DEST_CONFIRM_STREAK` wants 3 consecutive runs before a new
 reported destination replaces the old one. It was set for hourly runs; the stage is daily, so a change
 takes about 3 days. 982 of 2,309 reported-port calls (43%) pointed to a port the crew no longer reported,
-median 418 nm away. They arrived 4% of the time, against 44% for the rest. Fixing it changes which
-calls are issued inside the locked test's window, so it waits for a decision.
+median 418 nm away. They arrived 4% of the time, against 44% for the rest. Fixed the same
+day, entry above.
 
 ## 2026-12-13 - The model is served only where it beat distance / speed, with intervals from live arrivals
 
