@@ -26,6 +26,7 @@ from ..schemas import (
     DestinationResponse,
     EtaAccuracyResponse,
     EtaAccuracyRow,
+    EtaArrivalProbResponse,
     EtaByTargetResponse,
     EtaByTargetRow,
     EtaDriftAlert,
@@ -674,7 +675,11 @@ def _ts(x) -> str | None:
 
 @router.get("/api/analytics/eta-live", response_model=EtaLiveResponse, tags=["analytics"])
 def analytics_eta_live(
-    limit: int = 200, horizon_h: int = 168, target_type: str = "all", method: str = "all"
+    limit: int = 200,
+    horizon_h: int = 168,
+    target_type: str = "all",
+    method: str = "all",
+    min_chance: float = 0.0,
 ):
     """The ETAs being served right now, soonest first, with the model that serves each.
 
@@ -682,7 +687,9 @@ def analytics_eta_live(
     the vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the
     model chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row
     whose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a
-    few hours old still reads correctly. `limit` caps the rows (max 1000); `total` and
+    few hours old still reads correctly. `p_arrive` is the chance, stated at issue, that the
+    vessel is seen arriving there (`/api/analytics/eta-arrival-prob`); `min_chance` above 0 keeps
+    only the rows at or over it, so those without a chance go too. `limit` caps the rows (max 1000); `total` and
     `by_method` count every match.
     """
     now_dt = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
@@ -692,9 +699,8 @@ def analytics_eta_live(
     )
     try:
         df = db.query(
-            "SELECT p.mmsi, p.target_id, p.target_name, p.target_type, p.method, p.as_of, "
-            "       p.eta_p50_h, p.eta_low_h, p.eta_high_h, p.eta_naive_h, p.eta_arrival_ts, "
-            "       p.segment, "
+            # p.*: naming a column the batch job has not created yet would blank the page.
+            "SELECT p.*, "
             "       (epoch(p.as_of) + p.eta_p50_h * 3600 - epoch(now()))::DOUBLE / 3600 "
             "           AS remaining_p50_h "
             "FROM eta_predictions p "
@@ -712,6 +718,8 @@ def analytics_eta_live(
         df = df[df["target_type"] == target_type]
     if method != "all":
         df = df[df["method"] == method]
+    if min_chance > 0:
+        df = df[df["p_arrive"] >= min_chance] if "p_arrive" in df.columns else df.iloc[:0]
     if df.empty:
         return empty
 
@@ -756,6 +764,7 @@ def analytics_eta_live(
                 else None,
                 eta_arrival_ts=_ts(r["eta_arrival_ts"]),
                 eta_naive_h=_fnum(r["eta_naive_h"]),
+                p_arrive=_fnum(r.get("p_arrive")),
                 issued_at=_ts(r["as_of"]) or now_dt.isoformat(),
             )
         )
@@ -985,6 +994,23 @@ def analytics_eta_gate():
     calls; every other case gets distance / speed. The figures are the ones it was decided on.
     """
     return EtaGateResponse(**json.loads(_STATIC_GATE.read_text()))
+
+
+# -- the chance beside each ETA ----------------------------------------------
+
+_STATIC_PROB = Path(__file__).resolve().parents[1] / "static" / "eta_arrival_prob.json"
+
+
+@router.get(
+    "/api/analytics/eta-arrival-prob", response_model=EtaArrivalProbResponse, tags=["analytics"]
+)
+def analytics_eta_arrival_prob():
+    """How the chance of arrival was checked, and what a wrong port costs an ETA.
+
+    From the committed fit (`analytics.eta_arrival_prob`): every figure is on nights the fit had
+    not seen. "Arrived" means seen by AIS before the call's deadline.
+    """
+    return EtaArrivalProbResponse(**json.loads(_STATIC_PROB.read_text()))
 
 
 # -- the out-of-time result --------------------------------------------------

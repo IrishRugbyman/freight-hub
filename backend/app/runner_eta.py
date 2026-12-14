@@ -27,13 +27,8 @@ from . import db
 # point terminal and a nearby anchorage-zone target that won the seeding dedupe.
 _MATCH_NM = 30.0
 
-_SELECT = (
-    "SELECT mmsi, target_id, target_name, target_type, target_lat, target_lon, "
-    "       eta_p50_h, eta_low_h, eta_high_h, eta_naive_h, method, "
-    "       eta_arrival_ts, route_dist_nm, gc_dist_nm, route_method, sog, "
-    "       segment, laden "
-    "FROM eta_predictions"
-)
+# Every column: naming one the batch job has not created yet would lose the ETAs with it.
+_SELECT = "SELECT * FROM eta_predictions"
 
 
 def _f(v) -> float | None:
@@ -92,6 +87,7 @@ def _row_to_dict(r, observed: set[str] | None = None, destinations: set[str] | N
         "eta_high_h": _f(r.get("eta_high_h")),
         "eta_naive_h": _f(r.get("eta_naive_h")),
         "method": _s(r.get("method")),
+        "p_arrive": _f(r.get("p_arrive")),
         "eta_arrival_ts": arr.isoformat()
         if hasattr(arr, "isoformat")
         else (str(arr) if arr is not None and not pd.isna(arr) else None),

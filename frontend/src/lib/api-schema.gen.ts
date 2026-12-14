@@ -450,6 +450,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/eta-arrival-prob": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Eta Arrival Prob
+         * @description How the chance of arrival was checked, and what a wrong port costs an ETA.
+         *
+         *     From the committed fit (`analytics.eta_arrival_prob`): every figure is on nights the fit had
+         *     not seen. "Arrived" means seen by AIS before the call's deadline.
+         */
+        get: operations["analytics_eta_arrival_prob_api_analytics_eta_arrival_prob_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/analytics/eta-by-target": {
         parameters: {
             query?: never;
@@ -541,7 +564,9 @@ export interface paths {
          *     the vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the
          *     model chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row
          *     whose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a
-         *     few hours old still reads correctly. `limit` caps the rows (max 1000); `total` and
+         *     few hours old still reads correctly. `p_arrive` is the chance, stated at issue, that the
+         *     vessel is seen arriving there (`/api/analytics/eta-arrival-prob`); `min_chance` above 0 keeps
+         *     only the rows at or over it, so those without a chance go too. `limit` caps the rows (max 1000); `total` and
          *     `by_method` count every match.
          */
         get: operations["analytics_eta_live_api_analytics_eta_live_get"];
@@ -3092,6 +3117,22 @@ export interface components {
             /** Target Type */
             target_type: string;
         };
+        /**
+         * EtaArrivalProbResponse
+         * @description The chance beside each ETA: how well calibrated it was, and what a wrong port costs.
+         */
+        EtaArrivalProbResponse: {
+            /** Calls From */
+            calls_from: string;
+            /** Calls Until */
+            calls_until: string;
+            end_to_end: components["schemas"]["EtaEndToEnd"];
+            /** Fitted On */
+            fitted_on: string;
+            /** N Calls */
+            n_calls: number;
+            walk_forward: components["schemas"]["EtaProbWalkForward"];
+        };
         /** EtaByTargetResponse */
         EtaByTargetResponse: {
             /** Rows */
@@ -3127,6 +3168,17 @@ export interface components {
             /** Target Type */
             target_type: string;
         };
+        /** EtaCrewAgreement */
+        EtaCrewAgreement: {
+            /** Arrived */
+            arrived: number;
+            /** Kind */
+            kind: string;
+            /** N */
+            n: number;
+            /** Relation */
+            relation: string;
+        };
         /**
          * EtaDriftAlert
          * @description A persisted champion-accuracy degradation flag (True ETA Phase G).
@@ -3146,6 +3198,19 @@ export interface components {
             run_ts: string;
             /** Severity */
             severity: string;
+        };
+        /** EtaEndToEnd */
+        EtaEndToEnd: {
+            likeliest: components["schemas"]["EtaPortPick"];
+            nearest: components["schemas"]["EtaPortPick"];
+            /** Next Call Days */
+            next_call_days: number;
+            /** Ship Nights */
+            ship_nights: number;
+            /** Ship Nights With A Port Call */
+            ship_nights_with_a_port_call: number;
+            /** True Port Listed */
+            true_port_listed: number;
         };
         /**
          * EtaGateCase
@@ -3303,6 +3368,8 @@ export interface components {
             mmsi: number;
             /** Name */
             name: string | null;
+            /** P Arrive */
+            p_arrive: number | null;
             /** Remaining P10 H */
             remaining_p10_h: number | null;
             /** Remaining P50 H */
@@ -3524,6 +3591,30 @@ export interface components {
             n_voyages: number;
         };
         /**
+         * EtaPortPick
+         * @description Error of the ETA to one picked port per ship-night, against knowing the port.
+         */
+        EtaPortPick: {
+            /** End To End Med Abs Err H */
+            end_to_end_med_abs_err_h: number;
+            /** Known Port Med Abs Err H */
+            known_port_med_abs_err_h: number;
+            /** Mean Err Cost Ci */
+            mean_err_cost_ci: number[];
+            /** Mean Err Cost Of Wrong Port H */
+            mean_err_cost_of_wrong_port_h: number;
+            /** Med Abs Err When Right H */
+            med_abs_err_when_right_h: number;
+            /** Med Abs Err When Wrong H */
+            med_abs_err_when_wrong_h: number;
+            /** Right And Within 6H */
+            right_and_within_6h: number;
+            /** Right Port */
+            right_port: number;
+            /** Right Port Ci */
+            right_port_ci: number[];
+        };
+        /**
          * EtaPrediction
          * @description A true-ETA estimate to one resolved target (chokepoint or port).
          */
@@ -3544,6 +3635,8 @@ export interface components {
             laden: boolean | null;
             /** Method */
             method: string | null;
+            /** P Arrive */
+            p_arrive: number | null;
             /** Route Dist Nm */
             route_dist_nm: number | null;
             /** Route Method */
@@ -3564,6 +3657,58 @@ export interface components {
             target_observed: boolean | null;
             /** Target Type */
             target_type: string | null;
+        };
+        /**
+         * EtaProbBand
+         * @description Calls whose stated chance fell in one band, and the share that arrived.
+         */
+        EtaProbBand: {
+            /** Arrived */
+            arrived: number;
+            /** Hi */
+            hi: number;
+            /** Lo */
+            lo: number;
+            /** N */
+            n: number;
+            /** Stated */
+            stated: number;
+        };
+        /**
+         * EtaProbScore
+         * @description How the stated chances did on nights the fit had not seen.
+         */
+        EtaProbScore: {
+            /** Arrival Rate */
+            arrival_rate: number;
+            /** Brier */
+            brier: number;
+            /** Brier Baseline */
+            brier_baseline: number;
+            /** Brier Diff Ci */
+            brier_diff_ci: number[];
+            /** Calibration Error */
+            calibration_error: number;
+            /** N */
+            n: number;
+            /** N Vessels */
+            n_vessels: number;
+            /** Reliability */
+            reliability: components["schemas"]["EtaProbBand"][];
+        };
+        /** EtaProbWalkForward */
+        EtaProbWalkForward: {
+            all: components["schemas"]["EtaProbScore"];
+            /** By Kind */
+            by_kind: {
+                [key: string]: components["schemas"]["EtaProbScore"];
+            };
+            /** Crew Agreement */
+            crew_agreement: components["schemas"]["EtaCrewAgreement"][];
+            /** Nights From */
+            nights_from: string;
+            /** Nights Until */
+            nights_until: string;
         };
         /** EtaResponse */
         EtaResponse: {
@@ -6098,6 +6243,26 @@ export interface operations {
             };
         };
     };
+    analytics_eta_arrival_prob_api_analytics_eta_arrival_prob_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtaArrivalProbResponse"];
+                };
+            };
+        };
+    };
     analytics_eta_by_target_api_analytics_eta_by_target_get: {
         parameters: {
             query?: never;
@@ -6165,6 +6330,7 @@ export interface operations {
                 horizon_h?: number;
                 target_type?: string;
                 method?: string;
+                min_chance?: number;
             };
             header?: never;
             path?: never;

@@ -3,6 +3,7 @@ import { X, Anchor, Navigation, ArrowLeftRight, TrendingUp, TrendingDown, Ship, 
 import { useEquasis, useVesselState, useVoyages, useVesselBehavioralRisk, useVesselEta, useVesselDestination } from '@/lib/api'
 import type { Vessel, VoyageEvent } from '@/lib/api'
 import { EtaChip } from '@/components/EtaChip'
+import { formatChance } from '@/lib/etaPage'
 import { colorFor } from '@/lib/segments'
 import { regionLabel } from '@/lib/regions'
 import { formatAisEta, formatUtc, parseUtc } from '@/lib/time'
@@ -301,6 +302,14 @@ export function VesselDetail({
                 {lead}{' '}
                 <span className="text-muted-foreground/60 text-[10px]">
                   to {pred.target_name ?? pred.target_id}
+                  {pred.p_arrive != null && (
+                    <span
+                      className="ml-1 text-foreground/70"
+                      title="Chance that our AIS sees the ship arrive there, stated when the ETA was computed"
+                    >
+                      {formatChance(pred.p_arrive)}
+                    </span>
+                  )}
                   {pred.target_observed === false && (
                     <span
                       className="ml-1 text-amber-300"

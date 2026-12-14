@@ -76,6 +76,32 @@ def live_client(tmp_path, monkeypatch) -> TestClient:
 # ---------------------------------------------------------------------------
 
 
+def test_eta_live_works_before_the_batch_job_has_added_the_chance(live_client):
+    rows = live_client.get("/api/analytics/eta-live").json()["rows"]
+    assert rows and all(r["p_arrive"] is None for r in rows)
+    assert live_client.get("/api/analytics/eta-live?min_chance=0.1").json()["total"] == 0
+    assert live_client.get("/api/analytics/eta?mmsi=1").json()["predictions"][0]["p_arrive"] is None
+
+
+def test_eta_live_filters_on_the_chance(live_client, tmp_path):
+    with duckdb.connect(str(tmp_path / "freight_analytics.duckdb")) as an:
+        an.execute("ALTER TABLE eta_predictions ADD COLUMN p_arrive DOUBLE")
+        an.execute("UPDATE eta_predictions SET p_arrive = mmsi / 10.0 WHERE mmsi <> 3")
+    body = live_client.get("/api/analytics/eta-live?min_chance=0.2").json()
+    assert {r["mmsi"]: r["p_arrive"] for r in body["rows"]} == {2: 0.2, 5: 0.5}
+    assert body["total"] == 2
+    every = live_client.get("/api/analytics/eta-live").json()["rows"]
+    assert {r["mmsi"]: r["p_arrive"] for r in every}[3] is None
+
+
+def test_the_check_behind_the_chance_is_served(live_client):
+    body = live_client.get("/api/analytics/eta-arrival-prob").json()
+    assert set(body["walk_forward"]["by_kind"]) == {"candidate", "passage", "reported_destination"}
+    for s in (body["walk_forward"]["all"], *body["walk_forward"]["by_kind"].values()):
+        assert sum(b["n"] for b in s["reliability"]) == s["n"]
+    assert "weights" not in body
+
+
 def test_eta_live_sorted_soonest_first_and_drops_arrived(live_client):
     body = live_client.get("/api/analytics/eta-live").json()
     assert [r["mmsi"] for r in body["rows"]] == [3, 1, 5, 2]  # 3 h, 8 h, 15 h, 30 h

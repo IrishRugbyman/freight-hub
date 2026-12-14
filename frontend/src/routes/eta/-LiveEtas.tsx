@@ -3,7 +3,7 @@ import React from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useEtaLive, type EtaLiveRow } from '@/lib/api'
 import { etaMethodBadgeClass, etaUrgencyClass, formatEtaHours, isVagueEta, VAGUE_LABEL } from '@/lib/eta'
-import { etaMethodLabel, etaTargetLabel } from '@/lib/etaPage'
+import { chanceClass, etaMethodLabel, etaTargetLabel, formatChance } from '@/lib/etaPage'
 import { formatUtc } from '@/lib/time'
 import { ChartSkeleton, EmptyState, useGoToTracker } from '../analytics/-analyticsShared'
 
@@ -20,6 +20,15 @@ const METHODS = [
   ['physics', 'Physics'],
   ['naive', 'Distance / speed'],
 ] as const
+
+const CHANCES = [
+  ['0', 'Any chance'],
+  ['0.1', '10% or more'],
+  ['0.5', '50% or more'],
+] as const
+
+const CHANCE_HINT =
+  'How likely our AIS is to see the ship arrive there before the ETA expires, stated when the ETA was computed. A dash means an arrival there could not be seen.'
 
 function Pills<T extends string>({
   value,
@@ -65,7 +74,8 @@ function Band({ row }: { row: EtaLiveRow }) {
 export function LiveEtasCard() {
   const [type, setType] = React.useState<(typeof TYPES)[number][0]>('all')
   const [method, setMethod] = React.useState<(typeof METHODS)[number][0]>('all')
-  const { data, isLoading } = useEtaLive(type, method, 100)
+  const [chance, setChance] = React.useState<(typeof CHANCES)[number][0]>('0')
+  const { data, isLoading } = useEtaLive(type, method, chance, 100)
   const [expanded, setExpanded] = React.useState(false)
   const goToTracker = useGoToTracker()
   const shown = data ? (expanded ? data.rows : data.rows.slice(0, 25)) : []
@@ -79,12 +89,14 @@ export function LiveEtasCard() {
             The ETAs being served now, soonest first, each with the range that held 80% of recent
             arrivals like it. The estimate is distance over speed, except in the cases where a model
             has beaten that on live calls. More than two days out no time is given, because nothing
-            we have is good enough. Remaining time is counted from the clock, not from issue.
+            we have is good enough. Remaining time is counted from the clock, not from issue. The
+            chance says how likely the ship is to go there at all: read it before the time.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Pills value={type} onChange={setType} options={TYPES} label="Target type" />
           <Pills value={method} onChange={setMethod} options={METHODS} label="Serving model" />
+          <Pills value={chance} onChange={setChance} options={CHANCES} label="Chance of arrival" />
         </div>
       </CardHeader>
       <CardContent>
@@ -106,11 +118,14 @@ export function LiveEtasCard() {
               {' · '}computed {formatUtc(data.rows[0]?.issued_at)}
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-xs tabular-nums">
+              <table className="w-full min-w-[700px] text-xs tabular-nums">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground">
                     <th className="py-1.5 pr-3 font-medium">Vessel</th>
                     <th className="py-1.5 pr-3 font-medium">Target</th>
+                    <th className="py-1.5 pr-3 text-right font-medium" title={CHANCE_HINT}>
+                      Chance
+                    </th>
                     <th className="py-1.5 pr-3 text-right font-medium">Arrives in</th>
                     <th className="py-1.5 pr-3 font-medium">80% range</th>
                     <th className="py-1.5 pr-3 font-medium">Arrives</th>
@@ -146,6 +161,7 @@ export function LiveEtasCard() {
                           </span>
                         )}
                       </td>
+                      <td className={`py-1.5 pr-3 text-right ${chanceClass(r.p_arrive)}`}>{formatChance(r.p_arrive)}</td>
                       <td className={`py-1.5 pr-3 text-right font-semibold ${etaUrgencyClass(r.remaining_p50_h)}`}>
                         {isVagueEta(r.eta_naive_h) ? VAGUE_LABEL : formatEtaHours(r.remaining_p50_h)}
                       </td>

@@ -4,6 +4,62 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-14 - Each ETA carries the chance that the ship goes there (E5)
+
+**What it is.** `p_arrive`: the chance that our AIS sees the ship arrive at that target before the
+call expires (`analytics/eta_arrival_prob.py`, fit in `app/static/eta_arrival_prob.json`). Shown on
+`/eta` and in the vessel panel, filterable, logged with each call. It changes no ETA and drops none,
+so the locked gate test is untouched. Targets where an arrival could not be seen get none.
+
+**Why not the destination predictor's `prob`.** It is trained on voyages that arrived and sums to 1
+over the shortlist, so it assumes the right port is listed. Its history was never logged either, so its
+calibration on real calls cannot be measured.
+
+**The crew's word carries it.** 15,946 calls issued 2026-11-09 to 12-11 whose deadline had passed:
+
+| Guessed port, crew reports | Calls | Arrived |
+|---|---|---|
+| the same port | 1,566 | 59% |
+| another port | 7,906 | 3% |
+| nothing usable | 2,065 | 8% |
+
+**Walked forward** over 12,675 calls (each night scored by a fit on calls already past their deadline),
+Brier score against the past rate of the same kind and lead, vessel bootstrap:
+
+| | Calls | Arrived | Model | Baseline | Difference (95%) | Calibration error |
+|---|---|---|---|---|---|---|
+| All | 12,675 | 21% | 0.081 | 0.119 | -0.042 to -0.034 | 1.2 pts |
+| Guessed port | 9,136 | 12% | 0.057 | 0.098 | -0.046 to -0.037 | 1.3 pts |
+| Reported port | 1,868 | 24% | 0.128 | 0.179 | -0.063 to -0.040 | 3.7 pts |
+| Passage | 1,671 | 72% | 0.161 | 0.166 | -0.010 to +0.001 | 2.2 pts |
+
+No gain on passages. Calls stated above 90% arrived 85% of the time, so the page shows ">90%" and
+nothing higher.
+
+**End to end.** 2,459 of 5,988 ship-nights had a port call seen within 7 days. Error of one ETA per
+ship-night against that call, whichever port it was:
+
+| ETA taken from | Right port | Median error |
+|---|---|---|
+| nearest port listed | 47% | 8.6 h |
+| likeliest port listed | 58% (56 to 61) | 7.7 h |
+| the right port, had it been known | - | 4.3 h |
+
+A wrong pick costs 4.3 h of mean error (3.4 to 5.1). The right port was listed 63% of the time, which caps
+what ranking can do. Reported ports are mined only for ships with an open call, so calls at other
+ports are missed.
+
+**Tried and dropped.** LightGBM: as good on ports, overstated passages (calibration error 16 pts). Rank among
+the ship's guesses: the ledger logs only new calls, so it would not mean the same when serving.
+Leave-one-out port rates: they leak (an arrival lowers its own rate), caught by a test; rates now come
+from other ships.
+
+**Found, not fixed: reported ports go stale.** `_DEST_CONFIRM_STREAK` wants 3 consecutive runs before a new
+reported destination replaces the old one. It was set for hourly runs; the stage is daily, so a change
+takes about 3 days. 982 of 2,309 reported-port calls (43%) pointed to a port the crew no longer reported,
+median 418 nm away. They arrived 4% of the time, against 44% for the rest. Fixing it changes which
+calls are issued inside the locked test's window, so it waits for a decision.
+
 ## 2026-12-13 - The model is served only where it beat distance / speed, with intervals from live arrivals
 
 **The overdue decision gate, taken** (`analytics/eta_gate.py`, `app/static/eta_gate.json`). 3,417 live

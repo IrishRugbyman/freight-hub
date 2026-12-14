@@ -1437,6 +1437,7 @@ class EtaPrediction(ApiModel):
     eta_high_h: float | None  # calibrated P90
     eta_naive_h: float | None  # great-circle / SOG baseline (for honesty)
     method: str | None  # 'ml' | 'physics' | 'naive'
+    p_arrive: float | None = None  # chance, at issue, of being seen arriving there; None: unseeable
     eta_arrival_ts: str | None  # ISO timestamp = as_of + p50
     route_dist_nm: float | None  # sea-route distance sailed
     gc_dist_nm: float | None  # great-circle distance
@@ -1592,6 +1593,7 @@ class EtaLiveRow(ApiModel):
     remaining_p90_h: float | None
     eta_arrival_ts: str | None  # ISO naive UTC
     eta_naive_h: float | None  # the great-circle / SOG baseline, hours remaining from issue
+    p_arrive: float | None = None  # chance, at issue, of being seen arriving there; None: unseeable
     issued_at: str  # ISO naive UTC: when the prediction was computed
 
 
@@ -1668,6 +1670,78 @@ class EtaGateResponse(ApiModel):
     alpha: float
     vague_from_h: float  # no arrival time is published from this lead on
     cases: list[EtaGateCase]
+
+
+class EtaProbBand(ApiModel):
+    """Calls whose stated chance fell in one band, and the share that arrived."""
+
+    lo: float
+    hi: float
+    n: int
+    stated: float  # mean stated chance
+    arrived: float  # share seen arriving
+
+
+class EtaProbScore(ApiModel):
+    """How the stated chances did on nights the fit had not seen."""
+
+    n: int
+    n_vessels: int
+    arrival_rate: float
+    brier: float  # mean squared error of the chance; lower is better
+    brier_baseline: float  # same, for the past arrival rate of the same kind and lead
+    brier_diff_ci: list[float]  # 95% interval of brier - baseline, resampling vessels
+    calibration_error: float  # mean gap between stated chance and arrived share
+    reliability: list[EtaProbBand]
+
+
+class EtaCrewAgreement(ApiModel):
+    kind: str  # 'candidate' | 'passage' | 'reported_destination'
+    relation: str  # the crew's reported port against the target: 'match' | 'elsewhere' | 'none'
+    n: int
+    arrived: float
+
+
+class EtaProbWalkForward(ApiModel):
+    nights_from: str
+    nights_until: str
+    all: EtaProbScore
+    by_kind: dict[str, EtaProbScore]
+    crew_agreement: list[EtaCrewAgreement]
+
+
+class EtaPortPick(ApiModel):
+    """Error of the ETA to one picked port per ship-night, against knowing the port."""
+
+    right_port: float
+    right_port_ci: list[float]
+    end_to_end_med_abs_err_h: float
+    known_port_med_abs_err_h: float
+    med_abs_err_when_right_h: float
+    med_abs_err_when_wrong_h: float
+    right_and_within_6h: float
+    mean_err_cost_of_wrong_port_h: float
+    mean_err_cost_ci: list[float]
+
+
+class EtaEndToEnd(ApiModel):
+    ship_nights: int
+    ship_nights_with_a_port_call: int  # the ones scored: a port call seen within next_call_days
+    true_port_listed: float  # share where the true port was among the ship's ETAs
+    next_call_days: int
+    likeliest: EtaPortPick
+    nearest: EtaPortPick
+
+
+class EtaArrivalProbResponse(ApiModel):
+    """The chance beside each ETA: how well calibrated it was, and what a wrong port costs."""
+
+    fitted_on: str
+    calls_from: str
+    calls_until: str
+    n_calls: int
+    walk_forward: EtaProbWalkForward
+    end_to_end: EtaEndToEnd
 
 
 class EtaOotSpan(ApiModel):

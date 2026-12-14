@@ -1294,10 +1294,10 @@ export type EtaLiveRow = Schemas['EtaLiveRow']
 
 export type EtaLiveResponse = Schemas['EtaLiveResponse']
 
-export function useEtaLive(targetType = 'all', method = 'all', limit = 200) {
-  const params = new URLSearchParams({ target_type: targetType, method, limit: String(limit) })
+export function useEtaLive(targetType = 'all', method = 'all', minChance = '0', limit = 200) {
+  const params = new URLSearchParams({ target_type: targetType, method, min_chance: minChance, limit: String(limit) })
   return useQuery({
-    queryKey: ['eta-live', targetType, method, limit],
+    queryKey: ['eta-live', targetType, method, minChance, limit],
     queryFn: () => getJSON<EtaLiveResponse>(`/api/analytics/eta-live?${params}`),
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
@@ -1340,6 +1340,17 @@ export function useEtaGate() {
   return useQuery({
     queryKey: ['eta-gate'],
     queryFn: () => getJSON<EtaGateResponse>('/api/analytics/eta-gate'),
+    staleTime: Infinity,
+  })
+}
+
+export type EtaArrivalProbResponse = Schemas['EtaArrivalProbResponse']
+
+/** The committed check behind the chance beside each ETA: changes only with a deploy. */
+export function useEtaArrivalProb() {
+  return useQuery({
+    queryKey: ['eta-arrival-prob'],
+    queryFn: () => getJSON<EtaArrivalProbResponse>('/api/analytics/eta-arrival-prob'),
     staleTime: Infinity,
   })
 }

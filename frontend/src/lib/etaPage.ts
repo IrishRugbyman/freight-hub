@@ -25,6 +25,24 @@ export function etaMethodLabel(method: string): string {
   return method
 }
 
+/**
+ * The chance of arrival as shown. Never "0%" or "100%", and nothing above 90% is told apart:
+ * on unseen nights, calls stated above 90% arrived 85% of the time.
+ */
+export function formatChance(p: number | null | undefined): string {
+  if (p == null) return '-'
+  if (p < 0.01) return '<1%'
+  if (p > 0.9) return '>90%'
+  return `${Math.round(p * 100)}%`
+}
+
+export function chanceClass(p: number | null | undefined): string {
+  if (p == null) return 'text-muted-foreground/60'
+  if (p >= 0.5) return 'text-foreground font-semibold'
+  if (p >= 0.1) return 'text-foreground/80'
+  return 'text-muted-foreground'
+}
+
 /** The cases of the gate as a kind x lead grid, in reading order. */
 export const GATE_KINDS = [
   ['reported_destination', 'Port the crew reported'],

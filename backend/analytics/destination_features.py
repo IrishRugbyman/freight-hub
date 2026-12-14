@@ -12,7 +12,7 @@ Per live vessel, builds the shortlist of plausible destination ports scored by
     predictor votes against: when the model's top choice disagrees with it, that
     disagreement is the reroute signal.
 
-A resolved destination that lands within `_SAME_PORT_NM` of an already-included
+A resolved destination that lands within `SAME_PORT_NM` of an already-included
 geometric candidate is not duplicated - it flags that candidate's `reported_match`
 instead, so "the model agrees with the crew" is a property of one row, not two.
 
@@ -28,19 +28,14 @@ import math
 import numpy as np
 import pandas as pd
 
+from analytics.destination_resolver import SAME_PORT_NM, resolve_origin
 from analytics.destination_resolver import resolve as resolve_destination
-from analytics.destination_resolver import resolve_origin
 from analytics.eta_labels import _CHOKEPOINT_GATES
 from analytics.eta_routing import RouteCache, snap_cell
 from analytics.eta_serving import _angle_diff, _candidate_pairs
 from analytics.zones import CHOKEPOINT_AXES
 from quant_lib.freight import haversine_nm, haversine_nm_vec
 from quant_lib.freight.eta import initial_bearing
-
-# Two targets within this of each other are "the same place" - a resolved
-# reported destination this close to a geometric candidate marks that candidate
-# as reported-matching rather than adding a duplicate row.
-_SAME_PORT_NM = 20.0
 
 # Suez/Panama only - the two `is_canal=True` targets where the alternate route
 # is a genuine ocean-scale diversion (Cape of Good Hope / Cape Horn). For
@@ -153,7 +148,7 @@ def resolve_origin_target_id(
     (`destination_labels.TransitionPriors`): a vessel with no mined arrival history
     yet still often reports where it came from in its AIS string ("NLRTM>USORF"),
     a real signal the marginal `__any__` fallback otherwise throws away. Reuses
-    `_SAME_PORT_NM` - the same "close enough to be the same place" threshold
+    `SAME_PORT_NM` - the same "close enough to be the same place" threshold
     `candidate_frame` already applies to the reported *destination* leg.
     """
     if not isinstance(dest_str, str) or not dest_str.strip() or targets.empty:
@@ -165,7 +160,7 @@ def resolve_origin_target_id(
         targets["lat"].to_numpy(dtype=float), targets["lon"].to_numpy(dtype=float), rp.lat, rp.lon
     )
     best = int(np.argmin(dists))
-    if dists[best] > _SAME_PORT_NM:
+    if dists[best] > SAME_PORT_NM:
         return None
     return str(targets["target_id"].iloc[best])
 
@@ -275,7 +270,7 @@ def candidate_frame(
             t = targets.iloc[ti]
             t_lat, t_lon = float(t["lat"]), float(t["lon"])
             reported_match = (
-                rp is not None and haversine_nm(t_lat, t_lon, rp.lat, rp.lon) <= _SAME_PORT_NM
+                rp is not None and haversine_nm(t_lat, t_lon, rp.lat, rp.lon) <= SAME_PORT_NM
             )
             if reported_match:
                 matched_reported = True

@@ -261,6 +261,12 @@ on 2027-02-08). Intervals are the 10-90% range of actual / served time over the 
 of the case. The chain's own estimate stays in the ledger as `model_p50_h`. From 48 h by
 distance / speed (`eta_naive_h`) the site gives no time.
 
+**`eta_arrival_prob` says how likely the ship is to go there** (`p_arrive`, 2026-12-14): the chance that
+AIS sees it arrive before the call expires. Added after the gate, it never changes or drops an ETA. A
+ridge logistic fit committed in `app/static/eta_arrival_prob.json`, rewritten only by hand. Training and
+serving share `features`, which may read only what was known at issue. Not the destination predictor's
+`prob`, which assumes the right port is on the shortlist.
+
 **A cached route is only valid for the coordinates it was routed to** (`eta_route_cache.target_lat`,
 `target_lon`). A rebuilt port table used to leave old distances behind. Baselines in
 `analytics/baselines/*.csv` exist to be beaten - regenerate them only deliberately.

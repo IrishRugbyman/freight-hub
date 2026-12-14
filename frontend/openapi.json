@@ -3160,6 +3160,43 @@
         "title": "EtaAccuracyRow",
         "type": "object"
       },
+      "EtaArrivalProbResponse": {
+        "description": "The chance beside each ETA: how well calibrated it was, and what a wrong port costs.",
+        "properties": {
+          "calls_from": {
+            "title": "Calls From",
+            "type": "string"
+          },
+          "calls_until": {
+            "title": "Calls Until",
+            "type": "string"
+          },
+          "end_to_end": {
+            "$ref": "#/components/schemas/EtaEndToEnd"
+          },
+          "fitted_on": {
+            "title": "Fitted On",
+            "type": "string"
+          },
+          "n_calls": {
+            "title": "N Calls",
+            "type": "integer"
+          },
+          "walk_forward": {
+            "$ref": "#/components/schemas/EtaProbWalkForward"
+          }
+        },
+        "required": [
+          "fitted_on",
+          "calls_from",
+          "calls_until",
+          "n_calls",
+          "walk_forward",
+          "end_to_end"
+        ],
+        "title": "EtaArrivalProbResponse",
+        "type": "object"
+      },
       "EtaByTargetResponse": {
         "properties": {
           "rows": {
@@ -3294,6 +3331,34 @@
         "title": "EtaByTargetRow",
         "type": "object"
       },
+      "EtaCrewAgreement": {
+        "properties": {
+          "arrived": {
+            "title": "Arrived",
+            "type": "number"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "relation": {
+            "title": "Relation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "relation",
+          "n",
+          "arrived"
+        ],
+        "title": "EtaCrewAgreement",
+        "type": "object"
+      },
       "EtaDriftAlert": {
         "description": "A persisted champion-accuracy degradation flag (True ETA Phase G).",
         "properties": {
@@ -3336,6 +3401,42 @@
           "detail"
         ],
         "title": "EtaDriftAlert",
+        "type": "object"
+      },
+      "EtaEndToEnd": {
+        "properties": {
+          "likeliest": {
+            "$ref": "#/components/schemas/EtaPortPick"
+          },
+          "nearest": {
+            "$ref": "#/components/schemas/EtaPortPick"
+          },
+          "next_call_days": {
+            "title": "Next Call Days",
+            "type": "integer"
+          },
+          "ship_nights": {
+            "title": "Ship Nights",
+            "type": "integer"
+          },
+          "ship_nights_with_a_port_call": {
+            "title": "Ship Nights With A Port Call",
+            "type": "integer"
+          },
+          "true_port_listed": {
+            "title": "True Port Listed",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ship_nights",
+          "ship_nights_with_a_port_call",
+          "true_port_listed",
+          "next_call_days",
+          "likeliest",
+          "nearest"
+        ],
+        "title": "EtaEndToEnd",
         "type": "object"
       },
       "EtaGateCase": {
@@ -3819,6 +3920,17 @@
             ],
             "title": "Name"
           },
+          "p_arrive": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Arrive"
+          },
           "remaining_p10_h": {
             "anyOf": [
               {
@@ -3895,6 +4007,7 @@
           "remaining_p90_h",
           "eta_arrival_ts",
           "eta_naive_h",
+          "p_arrive",
           "issued_at"
         ],
         "title": "EtaLiveRow",
@@ -4619,6 +4732,66 @@
         "title": "EtaOotTrain",
         "type": "object"
       },
+      "EtaPortPick": {
+        "description": "Error of the ETA to one picked port per ship-night, against knowing the port.",
+        "properties": {
+          "end_to_end_med_abs_err_h": {
+            "title": "End To End Med Abs Err H",
+            "type": "number"
+          },
+          "known_port_med_abs_err_h": {
+            "title": "Known Port Med Abs Err H",
+            "type": "number"
+          },
+          "mean_err_cost_ci": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Mean Err Cost Ci",
+            "type": "array"
+          },
+          "mean_err_cost_of_wrong_port_h": {
+            "title": "Mean Err Cost Of Wrong Port H",
+            "type": "number"
+          },
+          "med_abs_err_when_right_h": {
+            "title": "Med Abs Err When Right H",
+            "type": "number"
+          },
+          "med_abs_err_when_wrong_h": {
+            "title": "Med Abs Err When Wrong H",
+            "type": "number"
+          },
+          "right_and_within_6h": {
+            "title": "Right And Within 6H",
+            "type": "number"
+          },
+          "right_port": {
+            "title": "Right Port",
+            "type": "number"
+          },
+          "right_port_ci": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Right Port Ci",
+            "type": "array"
+          }
+        },
+        "required": [
+          "right_port",
+          "right_port_ci",
+          "end_to_end_med_abs_err_h",
+          "known_port_med_abs_err_h",
+          "med_abs_err_when_right_h",
+          "med_abs_err_when_wrong_h",
+          "right_and_within_6h",
+          "mean_err_cost_of_wrong_port_h",
+          "mean_err_cost_ci"
+        ],
+        "title": "EtaPortPick",
+        "type": "object"
+      },
       "EtaPrediction": {
         "description": "A true-ETA estimate to one resolved target (chokepoint or port).",
         "properties": {
@@ -4709,6 +4882,17 @@
               }
             ],
             "title": "Method"
+          },
+          "p_arrive": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Arrive"
           },
           "route_dist_nm": {
             "anyOf": [
@@ -4826,6 +5010,7 @@
           "eta_high_h",
           "eta_naive_h",
           "method",
+          "p_arrive",
           "eta_arrival_ts",
           "route_dist_nm",
           "gc_dist_nm",
@@ -4835,6 +5020,133 @@
           "laden"
         ],
         "title": "EtaPrediction",
+        "type": "object"
+      },
+      "EtaProbBand": {
+        "description": "Calls whose stated chance fell in one band, and the share that arrived.",
+        "properties": {
+          "arrived": {
+            "title": "Arrived",
+            "type": "number"
+          },
+          "hi": {
+            "title": "Hi",
+            "type": "number"
+          },
+          "lo": {
+            "title": "Lo",
+            "type": "number"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "stated": {
+            "title": "Stated",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lo",
+          "hi",
+          "n",
+          "stated",
+          "arrived"
+        ],
+        "title": "EtaProbBand",
+        "type": "object"
+      },
+      "EtaProbScore": {
+        "description": "How the stated chances did on nights the fit had not seen.",
+        "properties": {
+          "arrival_rate": {
+            "title": "Arrival Rate",
+            "type": "number"
+          },
+          "brier": {
+            "title": "Brier",
+            "type": "number"
+          },
+          "brier_baseline": {
+            "title": "Brier Baseline",
+            "type": "number"
+          },
+          "brier_diff_ci": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Brier Diff Ci",
+            "type": "array"
+          },
+          "calibration_error": {
+            "title": "Calibration Error",
+            "type": "number"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "n_vessels": {
+            "title": "N Vessels",
+            "type": "integer"
+          },
+          "reliability": {
+            "items": {
+              "$ref": "#/components/schemas/EtaProbBand"
+            },
+            "title": "Reliability",
+            "type": "array"
+          }
+        },
+        "required": [
+          "n",
+          "n_vessels",
+          "arrival_rate",
+          "brier",
+          "brier_baseline",
+          "brier_diff_ci",
+          "calibration_error",
+          "reliability"
+        ],
+        "title": "EtaProbScore",
+        "type": "object"
+      },
+      "EtaProbWalkForward": {
+        "properties": {
+          "all": {
+            "$ref": "#/components/schemas/EtaProbScore"
+          },
+          "by_kind": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EtaProbScore"
+            },
+            "title": "By Kind",
+            "type": "object"
+          },
+          "crew_agreement": {
+            "items": {
+              "$ref": "#/components/schemas/EtaCrewAgreement"
+            },
+            "title": "Crew Agreement",
+            "type": "array"
+          },
+          "nights_from": {
+            "title": "Nights From",
+            "type": "string"
+          },
+          "nights_until": {
+            "title": "Nights Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nights_from",
+          "nights_until",
+          "all",
+          "by_kind",
+          "crew_agreement"
+        ],
+        "title": "EtaProbWalkForward",
         "type": "object"
       },
       "EtaResponse": {
@@ -12854,6 +13166,28 @@
         ]
       }
     },
+    "/api/analytics/eta-arrival-prob": {
+      "get": {
+        "description": "How the chance of arrival was checked, and what a wrong port costs an ETA.\n\nFrom the committed fit (`analytics.eta_arrival_prob`): every figure is on nights the fit had\nnot seen. \"Arrived\" means seen by AIS before the call's deadline.",
+        "operationId": "analytics_eta_arrival_prob_api_analytics_eta_arrival_prob_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EtaArrivalProbResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Analytics Eta Arrival Prob",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
     "/api/analytics/eta-by-target": {
       "get": {
         "description": "Per-target physics_v1 accuracy vs naive baseline.\n\nReads ``eta_metrics_by_target`` (populated by the hourly analytics build once\nat least one scored run has landed). Returns physics_v1 rows enriched with the\nnaive baseline MAE for the same target so the frontend can render the\nimprovement delta. Rows sorted best -> worst by physics median absolute error.",
@@ -12922,7 +13256,7 @@
     },
     "/api/analytics/eta-live": {
       "get": {
-        "description": "The ETAs being served right now, soonest first, with the model that serves each.\n\nReads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for\nthe vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the\nmodel chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row\nwhose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a\nfew hours old still reads correctly. `limit` caps the rows (max 1000); `total` and\n`by_method` count every match.",
+        "description": "The ETAs being served right now, soonest first, with the model that serves each.\n\nReads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for\nthe vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the\nmodel chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row\nwhose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a\nfew hours old still reads correctly. `p_arrive` is the chance, stated at issue, that the\nvessel is seen arriving there (`/api/analytics/eta-arrival-prob`); `min_chance` above 0 keeps\nonly the rows at or over it, so those without a chance go too. `limit` caps the rows (max 1000); `total` and\n`by_method` count every match.",
         "operationId": "analytics_eta_live_api_analytics_eta_live_get",
         "parameters": [
           {
@@ -12963,6 +13297,16 @@
               "default": "all",
               "title": "Method",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_chance",
+            "required": false,
+            "schema": {
+              "default": 0.0,
+              "title": "Min Chance",
+              "type": "number"
             }
           }
         ],

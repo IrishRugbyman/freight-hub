@@ -91,15 +91,20 @@ choice of statistic were settled on the same calls, so the test that counts is t
 
 ## Phase E5 - Destination and ETA together
 
-*Goal: a usable answer when the destination is unknown or wrong. The literature has no end-to-end
-figure, so this is where the project can contribute something new.*
+*Goal: a usable answer when the destination is unknown or wrong.*
 
-- [ ] Calibrate destination probabilities from the predictor (reliability curve, Brier score).
-- [ ] Publish a P(arrives at target) next to each candidate ETA.
-- [ ] Measure end-to-end error against a true-destination arm on the same voyages, which separates
-      the cost of the wrong port from the cost of the wrong time.
+Chance of arrival beside each ETA, its calibration, and the end-to-end error are published
+[COMPLETE 2026-12-14]. Remaining:
 
-**Done when:** the end-to-end error and the known-destination error are both published out of time.
+- [ ] **Decide, then fix: stale reported ports.** `_DEST_CONFIRM_STREAK` counts runs, and the runs went
+      from hourly to daily. 43% of reported-port calls point to a port the crew no longer reports.
+      Confirm a change from the AIS history since the last run instead. It changes which calls are
+      issued, so it needs a dated note against the locked test of 2027-02-08.
+- [ ] Publish the calibration of the logged `p_arrive` on live calls beside the walk-forward, once 30
+      calls per band have passed their deadline (from about 2026-12-28). Then refit
+      (`python -m analytics.eta_arrival_prob`) if it has drifted.
+- [ ] List the right port more often (63% today): the crew's port first, then the ship's past ports, not
+      only the three nearest ahead. Same constraint as the first item.
 
 ## Phase E6 - Independent labels and coverage
 
@@ -127,7 +132,7 @@ figure, so this is where the project can contribute something new.*
 | E2 Separate calls | - | 1, then live data | `call_kind` in ledger JSON |
 | E3 Baselines, scoring | E2 | 2, then 30 days of live data | reported ETA, route baseline, `ais_snapshots.eta` |
 | E4 Serve what wins | E3 gate | 1-2 | none |
-| E5 Destination + ETA | E2, E3 | 2-3 | none |
+| E5 Destination + ETA, what remains | a decision | 1 | none |
 | E6 Independent labels | - | 1-2 | none (MST), GFW later |
 | E7 Congestion | E4 | 1-2 | queue feature in `eta_samples` |
 
@@ -136,7 +141,6 @@ figure, so this is where the project can contribute something new.*
 | Route | Phase | Change |
 |---|---|---|
 | GET /api/analytics/eta-ledger | E2, E3 | slices by `call_kind`, baseline columns, paired comparison |
-| GET /api/analytics/eta | E5 | P(arrives at target) on candidate calls |
 
 ## Deliberately not building
 

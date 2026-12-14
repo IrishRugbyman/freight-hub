@@ -1,0 +1,721 @@
+{
+ "fitted_on": "2026-12-14",
+ "calls_from": "2026-11-09T18:24:40",
+ "calls_until": "2026-12-11T04:14:36",
+ "n_calls": 15946,
+ "columns": [
+  "kind_candidate",
+  "kind_passage",
+  "kind_reported_destination",
+  "crew_match",
+  "crew_match_x_passage",
+  "crew_match_x_guess",
+  "crew_elsewhere",
+  "crew_elsewhere_x_passage",
+  "crew_elsewhere_x_guess",
+  "log_lead",
+  "log_lead_sq",
+  "log_lead_x_passage",
+  "log_detour",
+  "off_course",
+  "no_course",
+  "log_visits_here",
+  "visit_share",
+  "log_target_30d",
+  "logit_target_rate"
+ ],
+ "mean": [
+  0.7235043271039759,
+  0.13175718048413396,
+  0.14473849241189013,
+  0.1875078389564781,
+  0.019315188762071993,
+  0.0982064467578076,
+  0.6490655963878088,
+  0.09168443496801706,
+  0.4957983193277311,
+  2.188101186338969,
+  6.017695818807846,
+  0.24235567360931504,
+  0.22768427576327055,
+  0.5711493154326837,
+  0.06515740624608052,
+  0.3728053920050713,
+  0.0700430512536883,
+  5.741236228558163,
+  -1.8181288254097312
+ ],
+ "sd": [
+  0.4472648161501181,
+  0.33822658954465024,
+  0.35183698103841127,
+  0.39031865095886664,
+  0.1376303463817392,
+  0.29759358288278576,
+  0.47726245187899163,
+  0.28857997046332323,
+  0.4999823455678493,
+  1.1090126316457545,
+  6.186877447016033,
+  0.7414912150398933,
+  0.31659390440143403,
+  0.4635628738913059,
+  0.24680340082211946,
+  0.7129205809932693,
+  0.152467339706285,
+  2.2086718097768805,
+  1.5152275877099355
+ ],
+ "intercept": -2.4607952570493072,
+ "weights": [
+  -0.326280808199959,
+  0.47000544123751764,
+  -0.03704673603627967,
+  0.602104500547367,
+  -0.15045977804115965,
+  0.288548583452003,
+  -0.35116689849441535,
+  0.21699537089890872,
+  -0.03857911016716591,
+  -0.17816963309298375,
+  0.053785925726470854,
+  -0.44055589289780317,
+  -0.030758998477986518,
+  -0.5587452165832895,
+  -0.06975483238020247,
+  0.40092300412622756,
+  -0.11701129735523816,
+  0.18000174029327323,
+  1.0743069068259052
+ ],
+ "kind_rate": {
+  "candidate": 0.11493455837739447,
+  "passage": 0.7191813422179915,
+  "reported_destination": 0.23743500866551126
+ },
+ "target_rate": {
+  "candidate": {
+   "port:algeciras": 0.41468,
+   "port:ambarli": 0.05998,
+   "port:ashdod": 0.24597,
+   "port:calcasieu_pass_venture_global": 0.0445,
+   "port:cape_town": 0.06185,
+   "port:corpus_christi_lng": 0.03665,
+   "port:dunkerque_lng": 0.05195,
+   "port:durban": 0.13938,
+   "port:fawley": 0.07408,
+   "port:freeport_lng": 0.01982,
+   "port:gothenburg": 0.20192,
+   "port:hamina": 0.01363,
+   "port:helsinki": 0.12304,
+   "port:houston": 0.23007,
+   "port:huelva": 0.01127,
+   "port:immingham": 0.02588,
+   "port:isle_of_grain": 0.05599,
+   "port:izmit_bay": 0.06054,
+   "port:le_havre": 0.02647,
+   "port:naantali": 0.00734,
+   "port:new_york": 0.21556,
+   "port:primorsk": 0.01948,
+   "port:sabine_pass": 0.12338,
+   "port:seattle_tacoma": 0.1718,
+   "port:st_petersburg": 0.08458,
+   "port:teesside": 0.06988,
+   "port:ust_luga": 0.0599,
+   "zone:amsterdam": 0.09347,
+   "zone:antwerp": 0.31607,
+   "zone:arab_gulf_north": 0.06966,
+   "zone:busan": 0.01839,
+   "zone:galveston_ltg": 0.04881,
+   "zone:gwangyang": 0.03708,
+   "zone:incheon": 0.07662,
+   "zone:mizushima": 0.02574,
+   "zone:osaka_kobe": 0.02375,
+   "zone:port_hedland": 0.0821,
+   "zone:port_said": 0.04789,
+   "zone:richards_bay": 0.01213,
+   "zone:rotterdam": 0.29157,
+   "zone:santos": 0.33267,
+   "zone:singapore_east": 0.12014,
+   "zone:singapore_west": 0.18609,
+   "zone:suez_roads": 0.06385,
+   "zone:tokyo_bay": 0.39027,
+   "zone:tubarao": 0.04891,
+   "zone:ulsan": 0.01884,
+   "zone:zeebrugge": 0.09955
+  },
+  "passage": {
+   "cp:bosphorus_dardanelles": 0.64324,
+   "cp:cape_good_hope": 0.66762,
+   "cp:dover_channel": 0.73839,
+   "cp:gibraltar": 0.77202,
+   "cp:hormuz": 0.59932,
+   "cp:panama": 0.56377,
+   "cp:singapore_malacca": 0.83348,
+   "cp:suez": 0.35082
+  },
+  "reported_destination": {
+   "dest:BEANR": 0.32679,
+   "dest:BEGNE": 0.24429,
+   "dest:BEHSS": 0.21585,
+   "dest:BEKOU": 0.21585,
+   "dest:BEKWA": 0.21585,
+   "dest:BERIE": 0.21585,
+   "dest:BEZEE": 0.34686,
+   "dest:BRPNG": 0.21585,
+   "dest:BRPOU": 0.27375,
+   "dest:BRPRM": 0.21585,
+   "dest:BRSFS": 0.22613,
+   "dest:BRSSO": 0.29342,
+   "dest:BRSSZ": 0.35602,
+   "dest:BRTUB": 0.20647,
+   "dest:BRVIX": 0.21585,
+   "dest:CANNO": 0.20647,
+   "dest:CARTB": 0.20647,
+   "dest:DKAAL": 0.22613,
+   "dest:DKAAR": 0.3984,
+   "dest:DKSKA": 0.23023,
+   "dest:EEBEK": 0.2613,
+   "dest:EETLL": 0.10266,
+   "dest:EGPSD": 0.16375,
+   "dest:EGPSE": 0.21585,
+   "dest:EGSUZ": 0.18995,
+   "dest:ESALG": 0.42458,
+   "dest:FIHEL": 0.3359,
+   "dest:FIHKO": 0.22613,
+   "dest:FIHMN": 0.20647,
+   "dest:FIKTK": 0.13967,
+   "dest:FINLI": 0.18995,
+   "dest:FIPRV": 0.28222,
+   "dest:FISKV": 0.28673,
+   "dest:FITOK": 0.27375,
+   "dest:FRCQF": 0.22613,
+   "dest:FRDKK": 0.10646,
+   "dest:FRLEH": 0.10281,
+   "dest:FRPJE": 0.22613,
+   "dest:FRURO": 0.18264,
+   "dest:GBCAN": 0.20647,
+   "dest:GBDAG": 0.15318,
+   "dest:GBDVR": 0.22496,
+   "dest:GBFAW": 0.2613,
+   "dest:GBGSY": 0.22613,
+   "dest:GBGTY": 0.22613,
+   "dest:GBHTP": 0.22613,
+   "dest:GBHUL": 0.23953,
+   "dest:GBIMM": 0.15537,
+   "dest:GBIOG": 0.18995,
+   "dest:GBKGH": 0.2812,
+   "dest:GBLGP": 0.0848,
+   "dest:GBLON": 0.22995,
+   "dest:GBMAW": 0.2613,
+   "dest:GBMED": 0.21585,
+   "dest:GBPFT": 0.39901,
+   "dest:GBPME": 0.27375,
+   "dest:GBSHS": 0.21585,
+   "dest:GBSOU": 0.20531,
+   "dest:GBSTT": 0.22613,
+   "dest:GBSUN": 0.22613,
+   "dest:GBTEE": 0.25654,
+   "dest:GBTHP": 0.24994,
+   "dest:GBTIL": 0.11872,
+   "dest:GBTYN": 0.25829,
+   "dest:GIGIB": 0.17588,
+   "dest:IDBPN": 0.22613,
+   "dest:IEROE": 0.22613,
+   "dest:ILASH": 0.31245,
+   "dest:JPAMX": 0.21585,
+   "dest:JPCHB": 0.26216,
+   "dest:JPFKY": 0.18995,
+   "dest:JPFTX": 0.22613,
+   "dest:JPHIB": 0.22613,
+   "dest:JPIHA": 0.24994,
+   "dest:JPKZU": 0.18995,
+   "dest:JPMIZ": 0.22613,
+   "dest:JPOSA": 0.15829,
+   "dest:JPSKD": 0.21585,
+   "dest:JPTYO": 0.28634,
+   "dest:JPUKB": 0.16375,
+   "dest:JPWAK": 0.27375,
+   "dest:JPYOK": 0.34456,
+   "dest:JPYOS": 0.21585,
+   "dest:MAPTM": 0.19497,
+   "dest:MATNG": 0.20647,
+   "dest:MYPGU": 0.22496,
+   "dest:MYPKG": 0.08049,
+   "dest:MYSGG": 0.22613,
+   "dest:MYSUP": 0.21585,
+   "dest:MYTLA": 0.21585,
+   "dest:MYTPP": 0.19162,
+   "dest:NGONN": 0.22613,
+   "dest:NLAMS": 0.20453,
+   "dest:NLANK": 0.23953,
+   "dest:NLBAN": 0.21585,
+   "dest:NLDOR": 0.27674,
+   "dest:NLIJM": 0.27375,
+   "dest:NLMOE": 0.29803,
+   "dest:NLNEV": 0.22613,
+   "dest:NLRTM": 0.17689,
+   "dest:NLSCE": 0.20647,
+   "dest:NLSLU": 0.22613,
+   "dest:NLSVG": 0.22613,
+   "dest:NLTNZ": 0.2279,
+   "dest:NLVLI": 0.30513,
+   "dest:NLWEU": 0.20647,
+   "dest:NOKRS": 0.22613,
+   "dest:PABLB": 0.38388,
+   "dest:PACTB": 0.16507,
+   "dest:PAONX": 0.22613,
+   "dest:PAPTY": 0.22613,
+   "dest:PAROD": 0.27375,
+   "dest:PGLAE": 0.22613,
+   "dest:RUBNK": 0.22613,
+   "dest:RUULU": 0.12769,
+   "dest:SEBRO": 0.18544,
+   "dest:SEGOT": 0.47683,
+   "dest:SEHAD": 0.29342,
+   "dest:SEHEL": 0.2812,
+   "dest:SELAA": 0.22613,
+   "dest:SELYS": 0.22613,
+   "dest:SEUDD": 0.22613,
+   "dest:SEWAL": 0.2613,
+   "dest:SGJUR": 0.29342,
+   "dest:SGSIN": 0.42756,
+   "dest:TRGEB": 0.22613,
+   "dest:TRIST": 0.1742,
+   "dest:TRKFZ": 0.22613,
+   "dest:TWKEL": 0.19786,
+   "dest:TWSHL": 0.2613,
+   "dest:TWTPE": 0.27674,
+   "dest:USBTR": 0.21585,
+   "dest:USCLM": 0.22613,
+   "dest:USCRP": 0.21585,
+   "dest:USEWR": 0.2812,
+   "dest:USHOU": 0.25814,
+   "dest:USIGS": 0.22613,
+   "dest:USLCH": 0.18264,
+   "dest:USMAH": 0.22995,
+   "dest:USMSY": 0.20647,
+   "dest:USNYC": 0.3227,
+   "dest:USPDX": 0.27375,
+   "dest:USPHL": 0.33649,
+   "dest:USPLL": 0.22613,
+   "dest:USPOA": 0.29342,
+   "dest:USSEA": 0.30995,
+   "dest:USTIW": 0.27375,
+   "dest:USYAS": 0.27375,
+   "dest:ZACPT": 0.21981,
+   "dest:ZADUR": 0.25812,
+   "dest:ZARCB": 0.22613
+  }
+ },
+ "walk_forward": {
+  "nights_from": "2026-11-14T04:01:20",
+  "nights_until": "2026-12-11T04:14:36",
+  "all": {
+   "n": 12675,
+   "n_vessels": 4251,
+   "arrival_rate": 0.2131,
+   "brier": 0.0811,
+   "brier_baseline": 0.1191,
+   "brier_diff_ci": [
+    -0.0421,
+    -0.0342
+   ],
+   "calibration_error": 0.0118,
+   "reliability": [
+    {
+     "lo": 0.0,
+     "hi": 0.05,
+     "n": 6777,
+     "stated": 0.0182,
+     "arrived": 0.0145
+    },
+    {
+     "lo": 0.05,
+     "hi": 0.1,
+     "n": 1198,
+     "stated": 0.0709,
+     "arrived": 0.0743
+    },
+    {
+     "lo": 0.1,
+     "hi": 0.2,
+     "n": 919,
+     "stated": 0.1418,
+     "arrived": 0.1469
+    },
+    {
+     "lo": 0.2,
+     "hi": 0.35,
+     "n": 562,
+     "stated": 0.266,
+     "arrived": 0.2936
+    },
+    {
+     "lo": 0.35,
+     "hi": 0.5,
+     "n": 489,
+     "stated": 0.4266,
+     "arrived": 0.454
+    },
+    {
+     "lo": 0.5,
+     "hi": 0.65,
+     "n": 608,
+     "stated": 0.5731,
+     "arrived": 0.5312
+    },
+    {
+     "lo": 0.65,
+     "hi": 0.8,
+     "n": 967,
+     "stated": 0.7309,
+     "arrived": 0.7053
+    },
+    {
+     "lo": 0.8,
+     "hi": 0.9,
+     "n": 808,
+     "stated": 0.8482,
+     "arrived": 0.8577
+    },
+    {
+     "lo": 0.9,
+     "hi": 1.0,
+     "n": 347,
+     "stated": 0.9307,
+     "arrived": 0.8473
+    }
+   ]
+  },
+  "by_kind": {
+   "candidate": {
+    "n": 9136,
+    "n_vessels": 4014,
+    "arrival_rate": 0.116,
+    "brier": 0.0568,
+    "brier_baseline": 0.0983,
+    "brier_diff_ci": [
+     -0.0457,
+     -0.0371
+    ],
+    "calibration_error": 0.0133,
+    "reliability": [
+     {
+      "lo": 0.0,
+      "hi": 0.05,
+      "n": 6009,
+      "stated": 0.0179,
+      "arrived": 0.0131
+     },
+     {
+      "lo": 0.05,
+      "hi": 0.1,
+      "n": 1009,
+      "stated": 0.0706,
+      "arrived": 0.0684
+     },
+     {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 730,
+      "stated": 0.1388,
+      "arrived": 0.1356
+     },
+     {
+      "lo": 0.2,
+      "hi": 0.35,
+      "n": 329,
+      "stated": 0.2636,
+      "arrived": 0.2888
+     },
+     {
+      "lo": 0.35,
+      "hi": 0.5,
+      "n": 210,
+      "stated": 0.4225,
+      "arrived": 0.5286
+     },
+     {
+      "lo": 0.5,
+      "hi": 0.65,
+      "n": 203,
+      "stated": 0.574,
+      "arrived": 0.6502
+     },
+     {
+      "lo": 0.65,
+      "hi": 0.8,
+      "n": 349,
+      "stated": 0.7304,
+      "arrived": 0.6504
+     },
+     {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 234,
+      "stated": 0.846,
+      "arrived": 0.859
+     },
+     {
+      "lo": 0.9,
+      "hi": 1.0,
+      "n": 63,
+      "stated": 0.9253,
+      "arrived": 0.746
+     }
+    ]
+   },
+   "passage": {
+    "n": 1671,
+    "n_vessels": 1498,
+    "arrival_rate": 0.7181,
+    "brier": 0.1611,
+    "brier_baseline": 0.1656,
+    "brier_diff_ci": [
+     -0.0098,
+     0.0011
+    ],
+    "calibration_error": 0.0222,
+    "reliability": [
+     {
+      "lo": 0.0,
+      "hi": 0.05,
+      "n": 18,
+      "stated": 0.0316,
+      "arrived": 0.0
+     },
+     {
+      "lo": 0.05,
+      "hi": 0.1,
+      "n": 26,
+      "stated": 0.0804,
+      "arrived": 0.0385
+     },
+     {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 31,
+      "stated": 0.1505,
+      "arrived": 0.2258
+     },
+     {
+      "lo": 0.2,
+      "hi": 0.35,
+      "n": 73,
+      "stated": 0.2681,
+      "arrived": 0.3151
+     },
+     {
+      "lo": 0.35,
+      "hi": 0.5,
+      "n": 77,
+      "stated": 0.4199,
+      "arrived": 0.4286
+     },
+     {
+      "lo": 0.5,
+      "hi": 0.65,
+      "n": 143,
+      "stated": 0.5777,
+      "arrived": 0.5105
+     },
+     {
+      "lo": 0.65,
+      "hi": 0.8,
+      "n": 478,
+      "stated": 0.734,
+      "arrived": 0.7322
+     },
+     {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 551,
+      "stated": 0.8493,
+      "arrived": 0.8566
+     },
+     {
+      "lo": 0.9,
+      "hi": 1.0,
+      "n": 274,
+      "stated": 0.9325,
+      "arrived": 0.8796
+     }
+    ]
+   },
+   "reported_destination": {
+    "n": 1868,
+    "n_vessels": 1402,
+    "arrival_rate": 0.2361,
+    "brier": 0.1281,
+    "brier_baseline": 0.1794,
+    "brier_diff_ci": [
+     -0.0625,
+     -0.0399
+    ],
+    "calibration_error": 0.0365,
+    "reliability": [
+     {
+      "lo": 0.0,
+      "hi": 0.05,
+      "n": 750,
+      "stated": 0.0204,
+      "arrived": 0.0253
+     },
+     {
+      "lo": 0.05,
+      "hi": 0.1,
+      "n": 163,
+      "stated": 0.0712,
+      "arrived": 0.1166
+     },
+     {
+      "lo": 0.1,
+      "hi": 0.2,
+      "n": 158,
+      "stated": 0.154,
+      "arrived": 0.1835
+     },
+     {
+      "lo": 0.2,
+      "hi": 0.35,
+      "n": 160,
+      "stated": 0.2701,
+      "arrived": 0.2938
+     },
+     {
+      "lo": 0.35,
+      "hi": 0.5,
+      "n": 202,
+      "stated": 0.4333,
+      "arrived": 0.3861
+     },
+     {
+      "lo": 0.5,
+      "hi": 0.65,
+      "n": 262,
+      "stated": 0.5699,
+      "arrived": 0.4504
+     },
+     {
+      "lo": 0.65,
+      "hi": 0.8,
+      "n": 140,
+      "stated": 0.7211,
+      "arrived": 0.75
+     },
+     {
+      "lo": 0.8,
+      "hi": 0.9,
+      "n": 23,
+      "stated": 0.8461,
+      "arrived": 0.8696
+     },
+     {
+      "lo": 0.9,
+      "hi": 1.0,
+      "n": 10,
+      "stated": 0.914,
+      "arrived": 0.6
+     }
+    ]
+   }
+  },
+  "crew_agreement": [
+   {
+    "kind": "candidate",
+    "relation": "elsewhere",
+    "n": 7906,
+    "arrived": 0.0301
+   },
+   {
+    "kind": "candidate",
+    "relation": "match",
+    "n": 1566,
+    "arrived": 0.5881
+   },
+   {
+    "kind": "candidate",
+    "relation": "none",
+    "n": 2065,
+    "arrived": 0.0809
+   },
+   {
+    "kind": "passage",
+    "relation": "elsewhere",
+    "n": 1462,
+    "arrived": 0.6984
+   },
+   {
+    "kind": "passage",
+    "relation": "match",
+    "n": 308,
+    "arrived": 0.8279
+   },
+   {
+    "kind": "passage",
+    "relation": "none",
+    "n": 331,
+    "arrived": 0.71
+   },
+   {
+    "kind": "reported_destination",
+    "relation": "elsewhere",
+    "n": 982,
+    "arrived": 0.0387
+   },
+   {
+    "kind": "reported_destination",
+    "relation": "match",
+    "n": 1116,
+    "arrived": 0.4418
+   },
+   {
+    "kind": "reported_destination",
+    "relation": "none",
+    "n": 210,
+    "arrived": 0.081
+   }
+  ]
+ },
+ "end_to_end": {
+  "ship_nights": 5988,
+  "ship_nights_with_a_port_call": 2459,
+  "true_port_listed": 0.6271,
+  "next_call_days": 7,
+  "likeliest": {
+   "right_port": 0.5848,
+   "right_port_ci": [
+    0.5648,
+    0.6056
+   ],
+   "end_to_end_med_abs_err_h": 7.66,
+   "known_port_med_abs_err_h": 4.3,
+   "med_abs_err_when_right_h": 2.66,
+   "med_abs_err_when_wrong_h": 32.1,
+   "right_and_within_6h": 0.3916,
+   "mean_err_cost_of_wrong_port_h": 4.26,
+   "mean_err_cost_ci": [
+    3.4056,
+    5.1119
+   ]
+  },
+  "nearest": {
+   "right_port": 0.4685,
+   "right_port_ci": [
+    0.4478,
+    0.4895
+   ],
+   "end_to_end_med_abs_err_h": 8.63,
+   "known_port_med_abs_err_h": 4.3,
+   "med_abs_err_when_right_h": 2.05,
+   "med_abs_err_when_wrong_h": 25.22,
+   "right_and_within_6h": 0.3408,
+   "mean_err_cost_of_wrong_port_h": 4.96,
+   "mean_err_cost_ci": [
+    4.1248,
+    5.7617
+   ]
+  }
+ }
+}

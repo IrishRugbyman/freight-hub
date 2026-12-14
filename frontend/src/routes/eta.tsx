@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { EtaAccuracyCard, EtaByTargetCard } from './eta/-InSampleCards'
+import { ArrivalChanceCard } from './eta/-ArrivalChance'
 import { GateCard } from './eta/-Gate'
 import { LedgerScoreCard } from './eta/-LedgerScore'
 import { LiveEtasCard } from './eta/-LiveEtas'
@@ -9,6 +10,7 @@ export const Route = createFileRoute('/eta')({ component: EtaPage })
 
 const SECTIONS = [
   ['live', 'Live predictions'],
+  ['chance', 'Is it going there'],
   ['gate', 'What is served, and why'],
   ['score', 'Live score'],
   ['oot', 'Out of time'],
@@ -37,6 +39,9 @@ function EtaPage() {
         </header>
         <section id="live" className="scroll-mt-4">
           <LiveEtasCard />
+        </section>
+        <section id="chance" className="scroll-mt-4">
+          <ArrivalChanceCard />
         </section>
         <section id="gate" className="scroll-mt-4">
           <GateCard />

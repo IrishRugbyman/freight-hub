@@ -150,6 +150,11 @@ def build_ledger_rows(
             "model_method": r.get("model_method")
             if isinstance(r.get("model_method"), str)
             else None,
+            # The chance, stated at issue, of being seen at the target before the deadline.
+            "p_arrive": _finite_or_none(r.get("p_arrive")),
+            "p_arrive_version": r.get("p_arrive_version")
+            if isinstance(r.get("p_arrive_version"), str)
+            else None,
         }
         rows.append(
             {
@@ -174,6 +179,22 @@ def _finite_or_none(x) -> float | None:
     except (TypeError, ValueError):
         return None
     return v if math.isfinite(v) else None
+
+
+def scorable_target_ids(conn: duckdb.DuckDBPyConnection) -> set[str]:
+    """Targets where an arrival has been, or could be, observed."""
+    # A target outside the collector's boxes is seeded but can never yield an arrival:
+    # 35 of 96 on 2026-11-09, which was 2,466 of the first 6,522 expiries.
+    mined = {
+        r[0]
+        for r in conn.execute(
+            "SELECT DISTINCT target_id FROM eta_arrivals "
+            "WHERE target_id IN (SELECT target_id FROM eta_targets)"
+        ).fetchall()
+    }
+    # A reported destination has no mined history yet, so it qualifies by AIS hearing
+    # ships stopped there.
+    return mined | eta_destinations.observed_target_ids(conn)
 
 
 def log_issued_etas(
@@ -202,19 +223,7 @@ def log_issued_etas(
                 [as_of.replace(tzinfo=None)],
             ).fetchall()
         }
-        # A target outside the collector's boxes is seeded but can never yield an arrival:
-        # 35 of 96 on 2026-11-09, which was 2,466 of the first 6,522 expiries.
-        scorable = {
-            r[0]
-            for r in conn.execute(
-                "SELECT DISTINCT target_id FROM eta_arrivals "
-                "WHERE target_id IN (SELECT target_id FROM eta_targets)"
-            ).fetchall()
-        }
-        # A reported destination has no mined history yet, so it qualifies by AIS hearing
-        # ships stopped there.
-        scorable |= eta_destinations.observed_target_ids(conn)
-        rows = build_ledger_rows(preds, last, scorable)
+        rows = build_ledger_rows(preds, last, scorable_target_ids(conn))
         n = log_forecasts(rows)
         log.info("forecast ledger: %d ETAs offered, %d newly logged", len(rows), n)
         return n

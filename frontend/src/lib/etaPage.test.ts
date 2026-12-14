@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  chanceClass,
   differenceVerdict,
   etaMethodLabel,
   etaTargetLabel,
+  formatChance,
   formatMedianCi,
   formatSigned,
   gateCase,
@@ -26,6 +28,21 @@ describe('etaTargetLabel', () => {
   })
   it('falls back to the id tail when the name is missing', () => {
     expect(etaTargetLabel('zone:busan', null)).toBe('Busan')
+  })
+})
+
+describe('formatChance', () => {
+  it('never claims certainty either way', () => {
+    expect(formatChance(0)).toBe('<1%')
+    expect(formatChance(0.0099)).toBe('<1%')
+    expect(formatChance(0.01)).toBe('1%')
+    expect(formatChance(0.9)).toBe('90%')
+    expect(formatChance(0.97)).toBe('>90%')
+  })
+  it('shows a dash where an arrival could not be seen, unlike a low chance', () => {
+    expect(formatChance(null)).toBe('-')
+    expect(formatChance(undefined)).toBe('-')
+    expect(chanceClass(null)).not.toBe(chanceClass(0.02))
   })
 })
 

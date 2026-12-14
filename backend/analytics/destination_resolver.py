@@ -37,6 +37,10 @@ from rapidfuzz import fuzz, process
 
 from quant_lib.freight import haversine_nm
 
+#: Two places within this of each other count as the same port: a reported destination this close
+#: to a target means that target.
+SAME_PORT_NM = 20.0
+
 _GAZETTEER = Path(__file__).resolve().parent / "data" / "unlocode_seaports.csv"
 
 # rapidfuzz WRatio cutoff for a fuzzy name match. 86 accepts "ANTWERP"->"Antwerpen"

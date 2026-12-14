@@ -46,7 +46,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analytics import eta_destinations, eta_gate
+from analytics import eta_arrival_prob, eta_destinations, eta_gate
 from analytics.destination_resolver import port_of
 from analytics.destination_resolver import resolve as resolve_destination
 from analytics.eta_backtest import _MIN_SOG_KN, lead_buckets
@@ -158,8 +158,10 @@ CREATE TABLE IF NOT EXISTS eta_predictions (
     target_name     VARCHAR,
     target_lat      DOUBLE,
     target_lon      DOUBLE,
+    p_arrive        DOUBLE,           -- chance of a seen arrival (`eta_arrival_prob`), at issue
     PRIMARY KEY (mmsi, target_id)
 );
+ALTER TABLE eta_predictions ADD COLUMN IF NOT EXISTS p_arrive DOUBLE;
 """
 
 # Persists across builds (unlike `eta_predictions`, a full-rewrite snapshot) so the
@@ -208,13 +210,20 @@ _PERSIST_COLS = [
     "target_name",
     "target_lat",
     "target_lon",
+    "p_arrive",
 ]
 
 # Not persisted to `eta_predictions`: which model produced each row, for the forecast
 # ledger (`eta_ledger`). Rows built elsewhere (the resolved-destination rows) leave them
-# empty and the ledger derives the model from `method`. The last two are what the model chain
-# said before `eta_gate` chose, logged so a retired case can still be compared and return.
-_LEDGER_COLS = ["ledger_model", "ledger_version", "model_p50_h", "model_method"]
+# empty and the ledger derives the model from `method`. `model_*` is what the model chain said
+# before `eta_gate` chose, logged so a retired case can still be compared and return.
+_LEDGER_COLS = [
+    "ledger_model",
+    "ledger_version",
+    "model_p50_h",
+    "model_method",
+    "p_arrive_version",
+]
 _FRAME_COLS = [*_PERSIST_COLS, *_LEDGER_COLS]
 
 
@@ -813,14 +822,16 @@ def run_in_conn(conn: duckdb.DuckDBPyConnection, ais_query, now: datetime | None
 
     set_measured_staging(load_canal_staging(conn))
     preds = eta_gate.apply(build_predictions(conn, ais_query, now=now))
-    n = persist_predictions(conn, preds)
-    # Which reported destinations AIS can observe decides which are logged just below.
+    # Which reported destinations AIS can observe decides which are logged, and which get a
+    # probability of arrival, just below.
     try:
         eta_destinations.refresh_targets(
             conn, preds, ais_query, (now or datetime.now(UTC)).replace(tzinfo=None)
         )
     except Exception:  # noqa: BLE001 - optional metadata must not cost the serving snapshot
         log.warning("eta destinations: refresh skipped", exc_info=True)
+    preds = eta_arrival_prob.attach(conn, preds, ais_query)
+    n = persist_predictions(conn, preds)
     # Log each issued ETA to the forecast ledger now, before any of them can have arrived.
     # Never raises: a PG outage costs this run's log, not the serving snapshot above.
     log_issued_etas(conn, preds)
