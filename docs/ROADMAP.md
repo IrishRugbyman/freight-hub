@@ -149,6 +149,74 @@ falsifier.
 
 ---
 
+## Phase 11 - Transit counts: one row per passage (priority: before any phase that uses transits)
+
+The hourly job stores a passage again each time its window slides, about 4 to 9 rows per
+passage. The brief and chokepoint congestion merge them at read time. `/cycle` Suez, transits,
+hourly timeline, heatmap, throughput anomalies, chokepoint comparison, 24 h count, transit risk
+and the vessel timeline do not, so they read too high.
+
+- [ ] Merge on write, plus a one-time merge of the stored rows. Written on branch `transit-merge`:
+      ship it once its tests pass and the dry run on real rows looks right.
+- [ ] Re-read the Suez threshold on `/cycle` against the corrected level.
+- [ ] Check whether `anchored_episodes` readers have the same problem (same sliding window).
+
+## Phase 12 - PortWatch chokepoint history
+
+IMF PortWatch: daily transits for 28 chokepoints since 2019-01-01, tankers and dry bulk apart,
+about a week late. Covers Hormuz. Overlaps Phase 5.1 to 5.4: decide which source does what first.
+
+- [ ] **Blocker: licence.** Read PortWatch's own terms in a browser. The general IMF terms ask for
+      attribution, and for permission for automated bulk download and commercial use. If unclear, ask.
+- [ ] Compare with our own counts per strait on the same days (after Phase 11), outage excluded.
+- [ ] Fetcher and loader in market-data. Use the published CSV file: the query API shares a
+      per-minute quota between all users and often answers 429.
+- [ ] Hormuz and a pre-2026 baseline on `/cycle`, labelled PortWatch, never spliced into our AIS.
+      State that ships with AIS off may be missing.
+
+## Phase 13 - Rhine barge loading against the Kaub gauge
+
+Uses the barges now filtered out as noise. No published AIS study found. In the month to
+2026-12-14, 40% of 2,412 small vessels around Rotterdam changed their reported draught.
+
+- [ ] **Kill test first:** do barges bound for the upper Rhine report shallower draughts when Kaub is
+      low? Compare with barges that stay in the delta. No difference: stop.
+- [ ] Separate inland barges from small sea-going ships before any figure.
+- [ ] Limits to state: coverage ends at 5.5 E, and the August 2026 outage falls in the low-water season.
+- [ ] If it passes: a loading index beside the gauge from Phase 6.1.
+
+## Phase 14 - LNG arrivals checked against terminal stocks
+
+Daily stocks for 35 European terminals (ALSI) are a truth series for detected LNG arrivals.
+
+- [ ] **Kill test first:** share of detected arrivals followed by a stock rise within two days, against
+      the same share on random days at the same terminal.
+- [ ] Review the LNG-T3 dataset (2020-2024, CC BY 4.0, doi 10.5281/zenodo.17273526) for its
+      draught and geofence method. Its cargo sizes assume full ships.
+- [ ] If it passes: forecast next-day send-out, against persistence.
+
+## Phase 15 - Do strait transits lead tanker rates? (research)
+
+PortWatch from 2019 against BDTI and BCTI. No study found. Needs Phase 12.
+
+- [ ] Pre-register lags, test and baseline (random walk) before looking, and log it in `TRIALS.md`.
+- [ ] Report with and without the 2026 Hormuz collapse, which could drive the whole result.
+
+## Phase 16 - GPS interference alerts (research)
+
+Several ships jumping from one area to almost the same point at once (arXiv 2602.16257, which uses
+aisstream and gives no accuracy figures). We already detect single-ship jumps.
+
+- [ ] Test it on our 10-minute snapshots, which no source covers. Publish nothing until
+      false alarms are counted, and never name a cause: AIS alone cannot attribute one.
+
+## Research still to do
+
+- [ ] Searches lost on 2026-12-14: Panama transit queues and booking slots, Rhine barge freight rates,
+      cargo size from draught, open-source AIS freight tools.
+
+---
+
 ## Backlog (not yet phased)
 
 Promote to a phase only with a written plan:

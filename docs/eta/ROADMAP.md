@@ -68,6 +68,8 @@ Built: call kinds, reported-destination mining and logging, the `/eta` split. Re
 - [ ] Report by true lead and by one shared predicted lead (physics), so every model is compared
       on the same calls. `eta_oot` today buckets each model on its own prediction, so its
       by-predicted rows are not comparable across models.
+- [ ] Report out-of-time error on vessels never seen in training beside the current split, with distance / speed on
+      the same calls (arXiv 2609.25827: shared vessels made some trajectory models look 23-30% better).
 - [ ] Quantify the arrival-only bias: compare model and naive error across arrival-rate strata.
 
 **Decision gate taken 2026-12-13** (`backend/app/static/eta_gate.json`): the model is served in four
