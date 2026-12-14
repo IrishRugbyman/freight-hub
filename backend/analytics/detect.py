@@ -208,6 +208,63 @@ def transit_episodes(df: pd.DataFrame) -> list[dict]:
     return results
 
 
+TRANSIT_COLS = [
+    "mmsi",
+    "chokepoint",
+    "entered_ts",
+    "exited_ts",
+    "direction",
+    "kind",
+    "segment",
+    "laden",
+]
+
+
+def merge_transit_fragments(fragments: pd.DataFrame, gap_h: float = _EPISODE_GAP_H) -> pd.DataFrame:
+    """Collapse overlapping detections of one chokepoint passage into a single row.
+
+    The hourly job re-reads a window that slides forward, so a passage longer than the window
+    is detected again on every pass with a later start: one Suez passage used to leave nine
+    rows. Rows of the same vessel and chokepoint that overlap, or sit within `gap_h`, are one
+    passage, running from the first start to the last end.
+
+    A change of direction starts a new passage: the regions are wide enough for a ship to
+    call at a port inside one and leave the way it came.
+
+    Args:
+        fragments: Rows with the `TRANSIT_COLS` columns, in any order.
+        gap_h: Longest silence, in hours, still inside one passage.
+
+    Returns:
+        One row per passage with the same columns. `kind`, `segment` and `laden` are those of
+        the latest fragment.
+    """
+    if fragments.empty:
+        return fragments.reindex(columns=TRANSIT_COLS)
+    key = ["mmsi", "chokepoint"]
+    df = fragments[TRANSIT_COLS].copy()
+    df["entered_ts"] = pd.to_datetime(df["entered_ts"])
+    df["exited_ts"] = pd.to_datetime(df["exited_ts"])
+    df = (
+        df.sort_values([*key, "entered_ts", "exited_ts"], kind="mergesort")
+        # Same start twice: the longer detection supersedes the shorter one.
+        .drop_duplicates([*key, "entered_ts"], keep="last")
+        .reset_index(drop=True)
+    )
+    running_end = df.groupby(key, sort=False)["exited_ts"].cummax()
+    prev_end = running_end.groupby([df["mmsi"], df["chokepoint"]]).shift(1)
+    prev_direction = df.groupby(key, sort=False)["direction"].shift(1)
+    starts_new = (
+        prev_end.isna()
+        | (df["entered_ts"] > prev_end + pd.Timedelta(hours=gap_h))
+        | (df["direction"] != prev_direction)
+    )
+    passage = starts_new.cumsum()
+    df["entered_ts"] = df.groupby(passage)["entered_ts"].transform("min")
+    df["exited_ts"] = df.groupby(passage)["exited_ts"].transform("max")
+    return df[~passage.duplicated(keep="last")].reset_index(drop=True)
+
+
 # --- anchored episode detection ----------------------------------------------
 
 

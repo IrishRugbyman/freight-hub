@@ -43,6 +43,7 @@ from .detect import (
     loitering_events,
     merge_ongoing_events,
     merge_refired_gaps,
+    merge_transit_fragments,
     reappeared_gap_updates,
     sts_candidates,
     transit_episodes,
@@ -471,6 +472,71 @@ def _store_loiters(
     _insert_events(conn, upserts)
 
 
+_TRANSIT_COLS = "mmsi, chokepoint, entered_ts, exited_ts, direction, kind, segment, laden"
+
+#: `meta_watermark` key set once the fragments stored before 2026-12-14 have been merged.
+_TRANSITS_COMPACTED_KEY = "transit_fragments_merged"
+
+
+def _insert_transits(conn: duckdb.DuckDBPyConnection, rows: pd.DataFrame) -> None:
+    conn.register("merged_transits", rows)
+    try:
+        conn.execute(
+            f"INSERT INTO transit_events ({_TRANSIT_COLS}) "
+            f"SELECT {_TRANSIT_COLS} FROM merged_transits"
+        )
+    finally:
+        conn.unregister("merged_transits")
+
+
+def _store_transits(conn: duckdb.DuckDBPyConnection, transits: list[dict]) -> None:
+    """Store transits, folding each into the stored passage it continues.
+
+    The window slides forward an hour per pass, so a passage still under way is detected again
+    with a clipped start. Storing it as detected left one row per pass.
+    """
+    if not transits:
+        return
+    new = pd.DataFrame(transits)
+    reach = (new["entered_ts"].min() - pd.Timedelta(hours=_EPISODE_GAP_H)).to_pydatetime()
+    stored = conn.execute(
+        f"SELECT {_TRANSIT_COLS} FROM transit_events WHERE exited_ts >= ?", [reach]
+    ).df()
+    merged = merge_transit_fragments(pd.concat([stored, new], ignore_index=True))
+    conn.begin()
+    try:
+        conn.execute("DELETE FROM transit_events WHERE exited_ts >= ?", [reach])
+        _insert_transits(conn, merged)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def _compact_transits_once(conn: duckdb.DuckDBPyConnection) -> None:
+    """Merge, one time, the fragments stored before passages were merged on write."""
+    if conn.execute(
+        "SELECT 1 FROM meta_watermark WHERE key = ?", [_TRANSITS_COMPACTED_KEY]
+    ).fetchone():
+        return
+    before = conn.execute(f"SELECT {_TRANSIT_COLS} FROM transit_events").df()
+    conn.begin()
+    try:
+        if not before.empty:
+            after = merge_transit_fragments(before)
+            conn.execute("DELETE FROM transit_events")
+            _insert_transits(conn, after)
+            log.info("merged %d transit fragments into %d passages", len(before), len(after))
+        conn.execute(
+            "INSERT OR REPLACE INTO meta_watermark (key, ts) VALUES (?, ?)",
+            [_TRANSITS_COMPACTED_KEY, datetime.now(UTC).replace(tzinfo=None)],
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
 #: `meta_watermark` key set while ETA serving waits for the AIS feed to come back.
 _SERVING_DEFERRED_KEY = "eta_serving_deferred"
 #: How long predictions are kept while the feed is down, counted from their issue.
@@ -716,23 +782,8 @@ def _run_inner(
         log.warning("transit detection failed, skipping: %s", exc, exc_info=True)
         transits = []
 
-    if transits:
-        for t in transits:
-            conn.execute(
-                "INSERT OR REPLACE INTO transit_events "
-                "(mmsi, chokepoint, entered_ts, exited_ts, direction, kind, segment, laden) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                [
-                    t["mmsi"],
-                    t["chokepoint"],
-                    t["entered_ts"],
-                    t["exited_ts"],
-                    t["direction"],
-                    t["kind"],
-                    t["segment"],
-                    t["laden"],
-                ],
-            )
+    _compact_transits_once(conn)
+    _store_transits(conn, transits)
 
     # ------------------------------------------------------------------
     # 2. Anchored episode detection

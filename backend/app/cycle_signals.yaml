@@ -344,7 +344,7 @@ signals:
   - id: suez_transits
     subsector: container
     category: event
-    label: Suez transits (tankers + bulkers)
+    label: Suez transits (tankers + cargo ships)
     tier: live
     unit: per_day
     resolver: transits:suez
@@ -362,7 +362,8 @@ signals:
     source_url: null
     review_interval_days: 2
     caveat: >-
-      Our own count, tankers and bulk carriers only - no container ships, and no
+      Our own count, one per passage, of the tankers and cargo ships our receivers hear. AIS
+      does not tell bulk carriers from container ships, and many passages are missed. No
       history before 2026-06-09. It cannot be compared to a 2023 baseline and is not
       the same measure as the widely quoted "Suez transits down x% vs 2023".
 

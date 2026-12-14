@@ -149,17 +149,15 @@ falsifier.
 
 ---
 
-## Phase 11 - Transit counts: one row per passage (priority: before any phase that uses transits)
+## Phase 11 - Transit counts after the merge
 
-The hourly job stores a passage again each time its window slides, about 4 to 9 rows per
-passage. The brief and chokepoint congestion merge them at read time. `/cycle` Suez, transits,
-hourly timeline, heatmap, throughput anomalies, chokepoint comparison, 24 h count, transit risk
-and the vessel timeline do not, so they read too high.
+Duplicates fixed 2026-12-14 (CHANGELOG). Against PortWatch, only Dover tracks real tanker traffic.
 
-- [ ] Merge on write, plus a one-time merge of the stored rows. Written on branch `transit-merge`:
-      ship it once its tests pass and the dry run on real rows looks right.
-- [ ] Re-read the Suez threshold on `/cycle` against the corrected level.
-- [ ] Check whether `anchored_episodes` readers have the same problem (same sliding window).
+- [ ] Decide, strait by strait, whether our own count stays on the site. Candidates to withhold or
+      replace with PortWatch (Phase 12): Singapore, Cape of Good Hope, Panama, Suez.
+- [ ] "Bulk" covers every AIS cargo code, container ships included. Relabel it across the site, or
+      separate real bulk carriers with the vessel registry.
+- [ ] Check whether `anchored_episodes` readers count fragments too (same sliding window).
 
 ## Phase 12 - PortWatch chokepoint history
 
@@ -168,7 +166,7 @@ about a week late. Covers Hormuz. Overlaps Phase 5.1 to 5.4: decide which source
 
 - [ ] **Blocker: licence.** Read PortWatch's own terms in a browser. The general IMF terms ask for
       attribution, and for permission for automated bulk download and commercial use. If unclear, ask.
-- [ ] Compare with our own counts per strait on the same days (after Phase 11), outage excluded.
+- [ ] Repeat the 2026-12-14 comparison (CHANGELOG) with container ships removed from our cargo count.
 - [ ] Fetcher and loader in market-data. Use the published CSV file: the query API shares a
       per-minute quota between all users and often answers 429.
 - [ ] Hormuz and a pre-2026 baseline on `/cycle`, labelled PortWatch, never spliced into our AIS.

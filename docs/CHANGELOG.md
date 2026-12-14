@@ -4,6 +4,36 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-14 - One row per chokepoint passage, and what the corrected counts are worth
+
+**Found.** The hourly job re-reads a 6 h overlap and stored a passage under way again on every pass,
+with a later start: one Suez passage in November left nine rows. The brief and chokepoint congestion
+merged the fragments when reading; `/cycle` Suez, transits, hourly timeline, heatmap, throughput
+anomalies, chokepoint comparison, the 24 h count, transit risk and the vessel timeline did not.
+
+**Fixed.** `detect.merge_transit_fragments` runs on every write (`build._store_transits`) and once over
+the stored rows (`_compact_transits_once`, marked in `meta_watermark`). Rows of a ship in one strait that
+overlap or sit within 2 h are one passage; a change of direction starts another. Dry run on the live
+table: 455,310 rows to 75,251 passages, no vessel lost, a second merge changes nothing. The old rows are
+in `backend/data/transit_events_before_merge_2026-12-14.parquet`.
+
+**Checked against IMF PortWatch**, tankers per day on the same days, 2026-08-05 to 09-09 excluded:
+
+| Strait | Stored | Merged | PortWatch | Weekly r |
+|---|---|---|---|---|
+| Dover | 401.1 | 49.1 | 54.9 | 0.64 |
+| Gibraltar | 98.7 | 26.6 | 41.3 | 0.32 |
+| Suez | 17.7 | 4.9 | 15.5 | 0.22 |
+| Cape of Good Hope | 46.9 | 9.3 | 18.2 | 0.08 |
+| Panama (7 weeks) | 17.1 | 3.7 | 12.4 | 0.07 |
+| Singapore / Malacca | 36.7 | 10.2 | 73.5 | -0.18 |
+
+Only Dover is usable as a tanker count. Suez looked right before because the duplicates made up for the
+ships we miss. Elsewhere the week-to-week moves may be reception, not traffic.
+
+**Also found.** `kind = 'bulk'` is every AIS cargo code (70 to 79), container ships included: Dover shows
+123 a day against 24 dry bulk carriers in PortWatch. The Suez tile said "no container ships"; corrected.
+
 ## 2026-12-14 - A reported port follows the crew's message at once
 
 **The bug.** A new reported port had to resolve the same way in 3 runs in a row before it replaced the old

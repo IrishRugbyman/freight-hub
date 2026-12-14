@@ -574,5 +574,8 @@ def test_a_failing_brief_stage_does_not_cost_the_build_its_promotion(build_env, 
     monkeypatch.setattr(build, "run_brief_stage", boom)
     build.run(skip_derived=True)
     conn = duckdb.connect(str(live), read_only=True)
-    assert conn.execute("SELECT count(*) FROM meta_watermark").fetchone()[0] == 1
+    assert (
+        conn.execute("SELECT count(*) FROM meta_watermark WHERE key = 'snapshots'").fetchone()[0]
+        == 1
+    )
     assert conn.execute("SELECT count(*) FROM brief_runs").fetchone()[0] == 0
