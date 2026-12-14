@@ -34,6 +34,9 @@ ships we miss. Elsewhere the week-to-week moves may be reception, not traffic.
 **Also found.** `kind = 'bulk'` is every AIS cargo code (70 to 79), container ships included: Dover shows
 123 a day against 24 dry bulk carriers in PortWatch. The Suez tile said "no container ships"; corrected.
 
+**Suez withheld on `/cycle`.** After the merge the tile read 1.6 a day, from 9.1: three passages heard in seven
+days. That is reception, not traffic, so the signal is now a published gap (`tier: missing`), like Hormuz.
+
 ## 2026-12-14 - A reported port follows the crew's message at once
 
 **The bug.** A new reported port had to resolve the same way in 3 runs in a row before it replaced the old

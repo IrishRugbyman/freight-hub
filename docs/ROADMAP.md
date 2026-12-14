@@ -154,7 +154,8 @@ falsifier.
 Duplicates fixed 2026-12-14 (CHANGELOG). Against PortWatch, only Dover tracks real tanker traffic.
 
 - [ ] Decide, strait by strait, whether our own count stays on the site. Candidates to withhold or
-      replace with PortWatch (Phase 12): Singapore, Cape of Good Hope, Panama, Suez.
+      replace with PortWatch (Phase 12): Singapore, Cape of Good Hope, Panama, Suez. Suez is already
+      withheld on `/cycle` (2026-12-14), not yet on the analytics pages.
 - [ ] "Bulk" covers every AIS cargo code, container ships included. Relabel it across the site, or
       separate real bulk carriers with the vessel registry.
 - [ ] Check whether `anchored_episodes` readers count fragments too (same sliding window).

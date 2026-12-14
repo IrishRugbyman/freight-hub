@@ -345,27 +345,24 @@ signals:
     subsector: container
     category: event
     label: Suez transits (tankers + cargo ships)
-    tier: live
+    tier: missing
     unit: per_day
-    resolver: transits:suez
     threshold_value: null
     threshold_label: >-
-      No absolute threshold is honest here - we have no pre-crisis baseline. Watch the
-      trend against our own collection start.
+      No absolute threshold is honest here - we have no pre-crisis baseline.
     direction: none
-    manual_state: holding
+    manual_state: unknown
     expected_lag: Freight rates lag transit volumes by 2-6 weeks
     falsifier: >-
       A sustained low-transit regime becomes the new normal and resets the rate floor
       rather than signalling anything cyclical.
-    source_label: Own AIS, transit_events (collection began 2026-06-09)
+    source_label: Not reliably observable from our feed
     source_url: null
-    review_interval_days: 2
-    caveat: >-
-      Our own count, one per passage, of the tankers and cargo ships our receivers hear. AIS
-      does not tell bulk carriers from container ships, and many passages are missed. No
-      history before 2026-06-09. It cannot be compared to a 2023 baseline and is not
-      the same measure as the widely quoted "Suez transits down x% vs 2023".
+    gap_reason: >-
+      Our receivers hear only a minority of the ships using the canal, and on many days
+      none. Until 2026-12-14 this tile showed our own count, which looked plausible only
+      because one passage was stored several times. Counted once each, it measures radio
+      coverage rather than canal traffic, so it is withheld until a better source is in place.
 
   - id: hormuz_transits
     subsector: tanker
