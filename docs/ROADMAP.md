@@ -188,11 +188,14 @@ Uses the barges now filtered out as noise. No published AIS study found. In the 
 
 Daily stocks for 35 European terminals (ALSI) are a truth series for detected LNG arrivals.
 
-- [ ] **Kill test first:** share of detected arrivals followed by a stock rise within two days, against
-      the same share on random days at the same terminal.
+Kill test run 2026-12-16 (CHANGELOG): failed as locked, because Gate's stock rows run about two days
+late; passes with that lag. Usable terminals: Gate and Zeebrugge.
+
+- [ ] **Confirm on new calls only**, locked in `docs/lng/PREREG-arrivals-confirm.md`: calls
+      from 2026-12-17 on, one look at 40 calls (about two months). Nothing below starts on a fail.
 - [ ] Review the LNG-T3 dataset (2020-2024, CC BY 4.0, doi 10.5281/zenodo.17273526) for its
       draught and geofence method. Its cargo sizes assume full ships.
-- [ ] If it passes: forecast next-day send-out, against persistence.
+- [ ] If it is confirmed: forecast next-day send-out, against persistence.
 
 ## Phase 15 - Do strait transits lead tanker rates? (research)
 

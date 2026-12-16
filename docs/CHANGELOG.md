@@ -4,6 +4,36 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-16 - LNG arrivals against terminal stocks: the locked test fails, on Gate's dates
+
+**Rule** fixed before any stock was read: `docs/lng/PREREG-arrivals-vs-stocks.md`. Code:
+`backend/scripts/lng_arrival_test.py`. A call is a tanker of 200 m or more stopped within 300 m of an
+LNG jetty for 6 hours or more. 107 calls since 2026-06-11.
+
+**Locked result: FAIL.** Stock rose by the next day after 67.3% of calls against 56.1% of all days
+(lift 11.2 points, p 0.019). The rule asked for 80%, 20 points and p < 0.01.
+
+| Terminal | Calls | Rise after a call | Rise, all days | GWh received per call |
+|---|---|---|---|---|
+| Zeebrugge | 33 | 100% | 44.7% | 1,112 |
+| Gate | 74 | 52.7% | 61.2% | 1,069 |
+
+**Cause: Gate's stock rows run late.** One cargo is about 1,000 GWh, so at both terminals the number of
+calls matches the gas received. But Gate's daily receipts follow the calls by exactly two days
+(correlation 0.64, about 0 at zero and one day), in each of three periods, while a ship stays about 25
+hours. Our rows equal ALSI's own answer. Likely, not proven: Gate reports the stock at the start of the
+gas day, not the end.
+
+**After the fact, with Gate read two days later:** June to 4 August, where the lag also comes out as two,
+84.6% against 51.6%; 9 September on, 91.4% against 57.6% (81 calls, p 0.0001). Not a clean holdout: the
+lag had been seen on the whole period first.
+
+**Coverage.** Gate and Zeebrugge: close to every cargo. Huelva: 1,755 GWh per call, so about 6 in 10.
+Dunkerque: 4 calls for about 50 cargoes, unusable.
+
+**Traps.** `pos_ts` is empty before 2026-11-02: use `coalesce(pos_ts, snapshot_ts)`. About half the
+registry has no ship type, so the jetty position identifies an LNG call better than the type.
+
 ## 2026-12-14 - One row per chokepoint passage, and what the corrected counts are worth
 
 **Found.** The hourly job re-reads a 6 h overlap and stored a passage under way again on every pass,
