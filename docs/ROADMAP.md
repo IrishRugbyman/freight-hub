@@ -173,16 +173,7 @@ about a week late. Covers Hormuz. Overlaps Phase 5.1 to 5.4: decide which source
 - [ ] Hormuz and a pre-2026 baseline on `/cycle`, labelled PortWatch, never spliced into our AIS.
       State that ships with AIS off may be missing.
 
-## Phase 13 - Rhine barge loading against the Kaub gauge
-
-Uses the barges now filtered out as noise. No published AIS study found. In the month to
-2026-12-14, 40% of 2,412 small vessels around Rotterdam changed their reported draught.
-
-- [ ] **Kill test first:** do barges bound for the upper Rhine report shallower draughts when Kaub is
-      low? Compare with barges that stay in the delta. No difference: stop.
-- [ ] Separate inland barges from small sea-going ships before any figure.
-- [ ] Limits to state: coverage ends at 5.5 E, and the August 2026 outage falls in the low-water season.
-- [ ] If it passes: a loading index beside the gauge from Phase 6.1.
+## Phase 13 - Rhine barge loading against the river [CLOSED 2026-12-16: locked test failed on size, 0.189 m against 0.20 m]
 
 ## Phase 14 - LNG arrivals checked against terminal stocks
 

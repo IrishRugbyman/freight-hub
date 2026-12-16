@@ -4,6 +4,33 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-16 - Rhine barge draughts against the river: real, but the locked test fails on size
+
+**Rule** fixed before any draught was compared with the river: `docs/rhine/PREREG-barge-draught.md`. Code:
+`backend/scripts/rhine_barge_test.py`. Each barge is compared with itself, and barges bound above Kaub
+with barges that stay in the delta. River: measured flow at Lobith.
+
+**Locked result: FAIL**, on one condition of three. When flow doubles, barges bound above Kaub report
+0.189 m more draught than delta barges (standard error 0.030). The rule asked for 0.20 m. 1,040 trips
+by 262 barges.
+
+| Condition | Asked | Found |
+|---|---|---|
+| Effect | 0.20 m | **0.189 m** |
+| p, clustered by week | < 0.01 | 0.000001 |
+| To 4 August alone | 0.10 m | 0.274 m |
+| From 9 September alone | 0.10 m | 0.169 m |
+
+**Reading.** The link is real: no time shift of the flow series (56 tried) gives as much, and delta
+barges do not move (-0.008 m). It is too weak for a loading index: over
+the last 31 days Kaub rose about 1.3 m when flow doubled, some seven times what the barges report. 42% of
+these barges never change their reported draught.
+
+**Deciding nothing:** lower Rhine and Ruhr 0.223 m (2,517 trips); tankers 0.223 m, dry cargo 0.105 m.
+
+**Source found.** Rijkswaterstaat serves measured Lobith flow with history, free and without a key.
+PEGELONLINE gives Kaub for 31 days only. Useful for Phase 6.1.
+
 ## 2026-12-16 - LNG arrivals against terminal stocks: the locked test fails, on Gate's dates
 
 **Rule** fixed before any stock was read: `docs/lng/PREREG-arrivals-vs-stocks.md`. Code:
