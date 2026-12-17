@@ -233,6 +233,6 @@ class TestDegenerateInputs:
         monkeypatch.setattr(bt, "_TRACK_CHUNK_DAYS", 7.0)
 
         def empty_q(sql, params=None):
-            return pd.DataFrame()
+            return pd.DataFrame(columns=["mmsi", "snapshot_ts", "lat", "lon", "sog", "draught"])
 
         assert bt.build_samples(conn, empty_q).empty

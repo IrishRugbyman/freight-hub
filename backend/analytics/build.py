@@ -310,6 +310,7 @@ def run(
     reset: bool = False,
     max_window_hours: float | None = None,
     skip_derived: bool = False,
+    full_remine: bool = False,
 ) -> None:
     """Run one analytics build pass against a scratch DB, then promote it.
 
@@ -318,13 +319,14 @@ def run(
         max_window_hours: Cap the snapshot window (see _window_bounds). None reads
             everything since the watermark, which is right for the hourly run and
             wrong for a multi-day backlog.
-        skip_derived: Skip the full-history ETA/destination stages (7b-7e).
+        skip_derived: Skip the ETA/destination stages (7b-7e).
+        full_remine: Ignore the saved state of 7b and 7c and rebuild both from all history.
     """
     log.info("analytics.build starting (AIS=%s, analytics=%s)", AIS_DB, ANALYTICS_DB)
 
     conn = _open_analytics_scratch()
     try:
-        _run_inner(conn, reset, max_window_hours, skip_derived)
+        _run_inner(conn, reset, max_window_hours, skip_derived, full_remine)
     except Exception:
         conn.close()
         # Clean up scratch so next run starts fresh.
@@ -619,8 +621,8 @@ def _run_serving_stages(conn: duckdb.DuckDBPyConnection) -> None:
         log.warning("destination serving scorer failed, skipping: %s", exc, exc_info=True)
 
 
-def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
-    """Run the ETA + destination stages (7b-7e) that read the FULL AIS history.
+def _run_derived_stages(conn: duckdb.DuckDBPyConnection, full_remine: bool = False) -> None:
+    """Run the ETA + destination stages (7b-7e), which own all history, not the hourly window.
 
     Split out from _run_inner so a bounded catch-up pass can skip them: they do not
     depend on the incremental snapshot window, they are the most memory-hungry part
@@ -632,14 +634,14 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
     # ------------------------------------------------------------------
     # 7b. ETA ground truth (True ETA Phase A): seed targets + mine arrivals.
     # Writes only to the scratch analytics DB, so it shares the atomic swap.
-    # Mining reads the full AIS history (arrivals need whole approach tracks),
-    # so it uses the injected _ais_query rather than the incremental `df`.
+    # Mining resumes from its own saved state (`eta_mine_state`), not from the hourly
+    # watermark, so it uses the injected _ais_query rather than the incremental `df`.
     # ------------------------------------------------------------------
     try:
         from .eta_labels import run_in_conn as _eta_run
 
         with memtrace.stage("7b eta_labels", log):
-            _eta_run(conn, _ais_query)
+            _eta_run(conn, _ais_query, full=full_remine)
     except Exception as exc:
         log.warning("ETA label mining failed, skipping: %s", exc, exc_info=True)
 
@@ -666,7 +668,7 @@ def _run_derived_stages(conn: duckdb.DuckDBPyConnection) -> None:
         from .eta_samples import run_in_conn as _eta_samples_run
 
         with memtrace.stage("7c eta_samples", log):
-            _eta_samples_run(conn, _ais_query)
+            _eta_samples_run(conn, _ais_query, full=full_remine)
     except Exception as exc:
         log.warning("ETA sample build failed, skipping: %s", exc, exc_info=True)
 
@@ -705,6 +707,7 @@ def _run_inner(
     reset: bool,
     max_window_hours: float | None = None,
     skip_derived: bool = False,
+    full_remine: bool = False,
 ) -> None:
     if reset:
         log.info("--reset: clearing watermark")
@@ -974,7 +977,7 @@ def _run_inner(
     if skip_derived:
         log.info("--skip-derived: skipping stages 7b-7e (ETA + destination)")
     else:
-        _run_derived_stages(conn)
+        _run_derived_stages(conn, full_remine)
 
     # ------------------------------------------------------------------
     # 8. Advance watermark and promote scratch to live
@@ -1035,8 +1038,16 @@ if __name__ == "__main__":
         "--skip-derived",
         action="store_true",
         help=(
-            "Skip stages 7b-7e (ETA + destination). They read the full AIS history and "
-            "only their final state matters, so intermediate catch-up passes can skip them."
+            "Skip stages 7b-7e (ETA + destination). Only their final state matters, so "
+            "intermediate catch-up passes can skip them."
+        ),
+    )
+    parser.add_argument(
+        "--full-remine",
+        action="store_true",
+        help=(
+            "Rebuild the ETA arrivals and samples (7b, 7c) from all history instead of resuming "
+            "(~50 min). Not needed after a rule change, which is noticed and does it alone."
         ),
     )
     parser.add_argument(
@@ -1055,4 +1066,5 @@ if __name__ == "__main__":
             reset=args.reset,
             max_window_hours=args.max_window_hours,
             skip_derived=args.skip_derived,
+            full_remine=args.full_remine,
         )

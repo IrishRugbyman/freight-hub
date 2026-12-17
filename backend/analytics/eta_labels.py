@@ -23,6 +23,9 @@ closest approach, not a parsed string.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import inspect
+import json
 import logging
 import os
 from datetime import datetime
@@ -135,7 +138,18 @@ CREATE TABLE IF NOT EXISTS eta_arrivals (
     segment           VARCHAR,
     laden             BOOLEAN,
     approach_start_ts TIMESTAMP,        -- first qualifying approach fix
+    draught           DOUBLE,           -- reported at arrival; `laden` is re-read from it
     PRIMARY KEY (mmsi, target_id, arrival_ts)
+);
+ALTER TABLE eta_arrivals ADD COLUMN IF NOT EXISTS draught DOUBLE;
+
+-- Where the miner stopped, per target, so a night only reads the fixes it has not seen.
+CREATE TABLE IF NOT EXISTS eta_mine_state (
+    target_id         VARCHAR PRIMARY KEY,
+    rules             VARCHAR,          -- `_rules_id`: a change forces a full re-mine
+    mined_through     TIMESTAMP,        -- every fix before this is in `state`
+    history_rows      BIGINT,           -- snapshot rows before it, to notice rewritten history
+    state             VARCHAR           -- `_ArrivalMiner.dump` (JSON)
 );
 
 CREATE TABLE IF NOT EXISTS eta_model_metrics (
@@ -458,6 +472,7 @@ class _ArrivalMiner:
                 "segment": seg,
                 "laden": _laden_bool(draught, self.max_draught.get(mmsi), seg),
                 "approach_start_ts": ep["first_ts"].to_pydatetime(),
+                "draught": draught,
             }
         )
 
@@ -528,6 +543,41 @@ class _ArrivalMiner:
             if ep is not None:
                 self.open[mmsi] = ep
 
+    def dump(self) -> str:
+        """The open approaches and last positions as JSON: all `load` needs to carry on."""
+
+        def ep_out(ep: dict) -> dict:
+            out = {k: _plain(v) for k, v in ep.items() if k not in ("spell", "call")}
+            for k in ("spell", "call"):
+                out[k] = None if ep[k] is None else {a: _plain(b) for a, b in ep[k].items()}
+            return out
+
+        return json.dumps(
+            {
+                "open": {str(m): ep_out(ep) for m, ep in self.open.items()},
+                "last_pos": {str(m): list(p) for m, p in self.last_pos.items()},
+            }
+        )
+
+    def load(self, state: str) -> None:
+        """Restore a `dump`."""
+
+        def stamps(d: dict | None) -> dict | None:
+            if d is None:
+                return None
+            return {
+                k: pd.Timestamp(v) if k in ("first_ts", "last_ts", "best_ts", "ts", "last") else v
+                for k, v in d.items()
+            }
+
+        raw = json.loads(state)
+        self.open = {}
+        for m, ep in raw["open"].items():
+            ep = stamps(ep)
+            ep["spell"], ep["call"] = stamps(ep["spell"]), stamps(ep["call"])
+            self.open[int(m)] = ep
+        self.last_pos = {int(m): (p[0], p[1]) for m, p in raw["last_pos"].items()}
+
     def finish(self) -> list[dict]:
         """Close every open episode and return rows ordered (mmsi, approach start)."""
         for mmsi, ep in self.open.items():
@@ -536,14 +586,41 @@ class _ArrivalMiner:
         return sorted(self.rows, key=lambda r: (r["mmsi"], r["approach_start_ts"]))
 
 
+def _plain(v):
+    """A JSON value for one field of the miner state (missing values become None)."""
+    if isinstance(v, pd.Timestamp):
+        return v.isoformat()
+    if v is None or pd.isna(v):
+        return None
+    return v.item() if isinstance(v, np.generic) else v
+
+
+class AisUnreadableError(RuntimeError):
+    """The AIS store could not be read; nothing may be concluded from the empty answer."""
+
+
+def read_ais(ais_query, sql: str, params: list | None = None) -> pd.DataFrame:
+    """Run ``ais_query`` and refuse the column-less frame it returns when the store is locked.
+
+    A query that ran and matched nothing still has its columns. The distinction did not matter
+    while every night re-read all history; with a saved state, a failed read taken for "no
+    ships" would be skipped for good.
+    """
+    df = ais_query(sql, params)
+    if df is None or len(df.columns) == 0:
+        raise AisUnreadableError("AIS store unreadable (locked or missing)")
+    return df
+
+
 def _ais_time_range(ais_query, since: datetime) -> tuple[datetime, datetime] | None:
     """(first, last) snapshot_ts at or after `since`, or None when there is none."""
-    r = ais_query(
+    r = read_ais(
+        ais_query,
         "SELECT min(snapshot_ts) AS lo, max(snapshot_ts) AS hi FROM ais_snapshots "
         "WHERE snapshot_ts >= ?",
         [since],
     )
-    if r is None or r.empty or pd.isna(r["lo"].iloc[0]):
+    if r.empty or pd.isna(r["lo"].iloc[0]):
         return None
     lo = pd.Timestamp(r["lo"].iloc[0]).to_pydatetime()
     hi = pd.Timestamp(r["hi"].iloc[0]).to_pydatetime()
@@ -562,7 +639,8 @@ def _ring_chunk(ais_query, target: dict, lo: datetime, hi: datetime) -> pd.DataF
     lat0, lon0 = float(target["lat"]), float(target["lon"])
     dlat = qualify / 60.0
     dlon = qualify / (60.0 * max(0.1, np.cos(np.radians(lat0))))
-    df = ais_query(
+    df = read_ais(
+        ais_query,
         "SELECT mmsi, snapshot_ts, lat, lon, sog, segment, draught FROM ("
         "  SELECT mmsi, snapshot_ts, lat, lon, sog, segment, draught, "
         "    2 * ? * asin(least(1.0, sqrt("
@@ -586,11 +664,146 @@ def _ring_chunk(ais_query, target: dict, lo: datetime, hi: datetime) -> pd.DataF
             qualify + _RING_SLACK_NM,
         ],
     )
-    if df is None or df.empty:
+    if df.empty:
         return None
     df["snapshot_ts"] = pd.to_datetime(df["snapshot_ts"])
     df["dist_nm"] = haversine_nm_vec(df["lat"].to_numpy(), df["lon"].to_numpy(), lat0, lon0)
     return df
+
+
+def _rules_id(target: dict) -> str:
+    """Fingerprint of everything a target's arrivals depend on besides the fixes.
+
+    Hashes the miner's own source and constants, so no edit to the rules can be forgotten:
+    changing them costs one full re-mine, not a table mined under two sets of rules.
+    """
+    constants = (_REACH_MARGIN_NM, _CALL_GAP_H, _MIN_APPROACH_FIXES, _HISTORY_FLOOR)
+    stops = (_PORT_STOP_SOG_KN, _PORT_MIN_DWELL_H, _PORT_MIN_STOP_FIXES, _STOP_SPELL_GAP_H)
+    place = (target["lat"], target["lon"], target["reach_nm"], bool(target.get("requires_stop")))
+    code = "".join(inspect.getsource(f) for f in (_ArrivalMiner, _ring_chunk, haversine_nm_vec))
+    return hashlib.sha256(f"{constants}{stops}{place}{code}".encode()).hexdigest()[:16]
+
+
+def _mine_target(
+    ais_query,
+    target: dict,
+    max_draught: dict[int, float],
+    lo: pd.Timestamp,
+    cut: pd.Timestamp,
+    end: pd.Timestamp,
+    state: str | None,
+) -> tuple[list[dict], str]:
+    """Arrivals from the fixes in [lo, end], and the miner state as it stood at ``cut``.
+
+    ``state`` continues an earlier run that stopped at ``lo``. Approaches still open at
+    ``end`` are included as if they ended there; the next run replaces them.
+    """
+    miner = _ArrivalMiner(target, max_draught)
+    if state is not None:
+        miner.load(state)
+    saved = None
+    step = pd.Timedelta(days=_MINE_CHUNK_DAYS)
+    while lo <= end:
+        hi = lo + step
+        chunk = _ring_chunk(ais_query, target, lo.to_pydatetime(), hi.to_pydatetime())
+        if saved is None and hi >= cut:
+            if chunk is not None:
+                miner.feed(chunk[chunk["snapshot_ts"] < cut])
+                chunk = chunk[chunk["snapshot_ts"] >= cut]
+            saved = miner.dump()
+        if chunk is not None:
+            miner.feed(chunk)
+        del chunk
+        lo = hi
+    return miner.finish(), saved if saved is not None else miner.dump()
+
+
+_ARRIVAL_COLS = (
+    "mmsi, target_id, arrival_ts, min_dist_nm, segment, laden, approach_start_ts, draught"
+)
+
+
+def _replace_arrivals(
+    conn: duckdb.DuckDBPyConnection,
+    target_id: str,
+    rows: list[dict],
+    resumed: tuple[pd.Timestamp, str] | None,
+) -> None:
+    """Swap in a target's newly mined rows.
+
+    After a full mine that is every row. After a resumed one (``resumed`` = where the last
+    run's state stood, and that state) it is the rows that were not final then: approaches
+    open at that moment, and any that started later.
+    """
+    if resumed is None:
+        conn.execute("DELETE FROM eta_arrivals WHERE target_id = ?", [target_id])
+    else:
+        since, state = resumed
+        was_open = pd.DataFrame(
+            [(int(m), pd.Timestamp(ep["first_ts"])) for m, ep in json.loads(state)["open"].items()],
+            columns=["mmsi", "first_ts"],
+        ).astype({"mmsi": "int64", "first_ts": "datetime64[us]"})
+        conn.register("_was_open", was_open)
+        try:
+            conn.execute(
+                "DELETE FROM eta_arrivals WHERE target_id = ? AND (approach_start_ts >= ? OR "
+                "(mmsi, approach_start_ts) IN (SELECT (mmsi, first_ts) FROM _was_open))",
+                [target_id, since.to_pydatetime()],
+            )
+        finally:
+            conn.unregister("_was_open")
+    if not rows:
+        return
+    frame = pd.DataFrame(rows).astype({"laden": "boolean", "segment": "string", "draught": float})
+    conn.register("_mined", frame)
+    try:
+        conn.execute(
+            f"INSERT OR REPLACE INTO eta_arrivals ({_ARRIVAL_COLS}) "
+            f"SELECT {_ARRIVAL_COLS} FROM _mined"
+        )
+    finally:
+        conn.unregister("_mined")
+
+
+def _refresh_laden(
+    conn: duckdb.DuckDBPyConnection, target_ids: list[str], max_draught: dict[int, float]
+) -> int:
+    """Re-read `laden` of stored arrivals against each vessel's present maximum draught.
+
+    The maximum only becomes known as a vessel is seen deeper, so it can turn an arrival
+    mined months ago from laden to ballast. Returns the number of rows changed.
+    """
+    df = conn.execute(
+        "SELECT mmsi, target_id, arrival_ts, segment, draught, laden FROM eta_arrivals "
+        "WHERE list_contains(?, target_id)",
+        [target_ids],
+    ).df()
+    if df.empty:
+        return 0
+    old = df["laden"].astype("boolean")
+    df["laden"] = pd.array(
+        [
+            _laden_bool(
+                d if pd.notna(d) else None, max_draught.get(int(m)), s if pd.notna(s) else None
+            )
+            for d, m, s in zip(df["draught"], df["mmsi"], df["segment"], strict=True)
+        ],
+        dtype="boolean",
+    )
+    same = (df["laden"] == old).fillna(False) | (df["laden"].isna() & old.isna())
+    changed = df.loc[~same.astype(bool), ["mmsi", "target_id", "arrival_ts", "laden"]]
+    if changed.empty:
+        return 0
+    conn.register("_relabelled", changed)
+    try:
+        conn.execute(
+            "UPDATE eta_arrivals SET laden = r.laden FROM _relabelled r "
+            "WHERE eta_arrivals.mmsi = r.mmsi AND eta_arrivals.target_id = r.target_id "
+            "AND eta_arrivals.arrival_ts = r.arrival_ts"
+        )
+    finally:
+        conn.unregister("_relabelled")
+    return len(changed)
 
 
 def mine_arrivals(
@@ -598,17 +811,25 @@ def mine_arrivals(
     ais_query,
     targets: list[dict] | None = None,
     history_since: datetime | None = None,
+    full: bool = False,
 ) -> int:
-    """Mine eta_arrivals for every target and persist them. Returns row count.
+    """Mine eta_arrivals for every target and persist them. Returns the rows mined now.
 
     `ais_query(sql, params) -> DataFrame` is injected so the caller controls the
     read path (read-only + lock-retry in production; a temp DB in tests).
 
-    History is read in `_MINE_CHUNK_DAYS` slices per target, with the ring cut
-    pushed into SQL, so peak memory follows the workload per slice rather than
-    the length of history (the ratchet: see backend/CLAUDE.md). This replaced a
-    single whole-history bbox load that was OOM-killed inside the 5 GB cgroup on
-    2026-10-31 and 2026-11-01 right after the Rotterdam target.
+    Each target resumes where its last run stopped (`eta_mine_state`): the miner's open
+    approaches are saved as they stood at the last midnight, so a night reads one or two
+    days instead of all history. The result is the same table a full mine gives
+    (`tests/test_eta_mine_resume.py`). A lookback could not do this: ships laid up inside a
+    ring keep one approach open for months (94 days at worst on 2026-12-16).
+
+    A target is mined in full when it has no state, when its rules changed (`_rules_id`),
+    when the history already read was rewritten (row count), with ``full``, or with
+    ``history_since``, which also leaves no state behind.
+
+    History is read in `_MINE_CHUNK_DAYS` slices per target, with the ring cut pushed into
+    SQL, so a full mine is bounded by the slice too (see backend/CLAUDE.md).
     """
     conn.execute(ETA_SCHEMA)
     if targets is None:
@@ -617,59 +838,87 @@ def mine_arrivals(
 
     # Vessel design-draught proxy = global max draught across ALL history. Used
     # for laden/ballast at arrival (a per-approach max would read everything laden).
-    md = ais_query(
+    md = read_ais(
+        ais_query,
         "SELECT mmsi, max(draught) AS m FROM ais_snapshots "
-        "WHERE draught IS NOT NULL AND draught > 0 GROUP BY mmsi"
+        "WHERE draught IS NOT NULL AND draught > 0 GROUP BY mmsi",
     )
-    max_draught_by_mmsi: dict[int, float] = (
-        {int(r.mmsi): float(r.m) for r in md.itertuples()}
-        if md is not None and not md.empty
-        else {}
-    )
+    max_draught_by_mmsi = {int(r.mmsi): float(r.m) for r in md.itertuples()}
 
-    # Full re-mine: clear prior arrivals for every target being mined first. The PK
-    # includes arrival_ts, so a changed gate (different closest-approach time) would
-    # otherwise leave old rows behind as stale duplicates instead of replacing them.
-    # Clearing up front also drops stale rows for a target that now yields nothing.
     target_ids = [t["target_id"] for t in targets]
-    placeholders = ", ".join("?" for _ in target_ids)
-    conn.execute(f"DELETE FROM eta_arrivals WHERE target_id IN ({placeholders})", target_ids)
-
     span = _ais_time_range(ais_query, since)
-    total = 0
-    for t in targets:
-        if span is None:
-            break
-        miner = _ArrivalMiner(t, max_draught_by_mmsi)
-        step = pd.Timedelta(days=_MINE_CHUNK_DAYS)
-        lo = pd.Timestamp(span[0])
-        end = pd.Timestamp(span[1])
-        while lo <= end:
-            hi = lo + step
-            chunk = _ring_chunk(ais_query, t, lo.to_pydatetime(), hi.to_pydatetime())
-            if chunk is not None:
-                miner.feed(chunk)
-            del chunk
-            lo = hi
-        rows = miner.finish()
-        for r in rows:
-            conn.execute(
-                "INSERT OR REPLACE INTO eta_arrivals "
-                "(mmsi, target_id, arrival_ts, min_dist_nm, segment, laden, approach_start_ts) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [
-                    r["mmsi"],
-                    r["target_id"],
-                    r["arrival_ts"],
-                    r["min_dist_nm"],
-                    r["segment"],
-                    r["laden"],
-                    r["approach_start_ts"],
-                ],
+    if span is None:
+        conn.execute("DELETE FROM eta_arrivals WHERE list_contains(?, target_id)", [target_ids])
+        conn.execute("DELETE FROM eta_mine_state WHERE list_contains(?, target_id)", [target_ids])
+        return 0
+    start, end = pd.Timestamp(span[0]), pd.Timestamp(span[1])
+    cut = end.normalize()  # the collector only appends, so the days before are complete
+
+    rows_before: dict[pd.Timestamp, int] = {}
+
+    def history_rows(ts: pd.Timestamp) -> int:
+        if ts not in rows_before:
+            n = read_ais(
+                ais_query,
+                "SELECT count(*) AS n FROM ais_snapshots WHERE snapshot_ts >= ? AND snapshot_ts < ?",
+                [since, ts.to_pydatetime()],
             )
+            rows_before[ts] = int(n["n"].iloc[0])
+        return rows_before[ts]
+
+    states = {
+        r[0]: r[1:]
+        for r in conn.execute(
+            "SELECT target_id, rules, mined_through, history_rows, state FROM eta_mine_state"
+        ).fetchall()
+    }
+    total = resumed_n = 0
+    for t in targets:
+        tid, rules = t["target_id"], _rules_id(t)
+        resumed = None
+        if tid in states and not full and history_since is None:
+            old_rules, through, n_rows, state = states[tid]
+            through = pd.Timestamp(through)
+            if old_rules == rules and through <= cut and history_rows(through) == n_rows:
+                resumed = (through, state)
+            else:
+                log.warning("target %s: rules or history changed, mining it in full", tid)
+        rows, saved = _mine_target(
+            ais_query,
+            t,
+            max_draught_by_mmsi,
+            resumed[0] if resumed else start,
+            cut,
+            end,
+            resumed[1] if resumed else None,
+        )
+        # One transaction: a stage that fails is skipped and the scratch DB still promoted,
+        # so rows and the state that vouches for them must never part.
+        conn.execute("BEGIN")
+        try:
+            _replace_arrivals(conn, tid, rows, resumed)
+            if history_since is None:
+                conn.execute(
+                    "INSERT OR REPLACE INTO eta_mine_state VALUES (?, ?, ?, ?, ?)",
+                    [tid, rules, cut.to_pydatetime(), history_rows(cut), saved],
+                )
+            else:
+                conn.execute("DELETE FROM eta_mine_state WHERE target_id = ?", [tid])
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
         total += len(rows)
+        resumed_n += resumed is not None
         if rows:
-            log.info("target %s: %d arrivals", t["target_id"], len(rows))
+            log.info("target %s: %d arrivals%s", tid, len(rows), " (resumed)" if resumed else "")
+    relabelled = _refresh_laden(conn, target_ids, max_draught_by_mmsi)
+    log.info(
+        "mined %d targets in full, resumed %d; laden flag changed on %d stored arrivals",
+        len(targets) - resumed_n,
+        resumed_n,
+        relabelled,
+    )
     # Coverage transparency: a target with 0 arrivals is almost always a region the
     # AIS collector does not yet feed (e.g. Hormuz, Bab-el-Mandeb, the Arabian Gulf
     # and most Asia-Pacific boxes are not in the current free-tier subscription).
@@ -750,13 +999,15 @@ def cross_check_chokepoints(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 
-def run_in_conn(conn: duckdb.DuckDBPyConnection, ais_query, history_since=None) -> None:
+def run_in_conn(
+    conn: duckdb.DuckDBPyConnection, ais_query, history_since=None, full: bool = False
+) -> None:
     """Seed targets + mine arrivals into an already-open analytics connection.
 
     Called by build.py against the scratch DB so labels share the atomic swap.
     """
     seed_targets(conn)
-    mine_arrivals(conn, ais_query, history_since=history_since)
+    mine_arrivals(conn, ais_query, history_since=history_since, full=full)
     cross_check_chokepoints(conn)
 
 
@@ -782,17 +1033,18 @@ def _default_ais_query(sql: str, params: list | None = None) -> pd.DataFrame:
     return pd.DataFrame()
 
 
-def run() -> None:
+def run(full: bool = False) -> None:
     """Standalone entry point: write directly to the live analytics DB."""
     ANALYTICS_DB.parent.mkdir(parents=True, exist_ok=True)
     conn = duckdb.connect(str(ANALYTICS_DB))
     try:
-        run_in_conn(conn, _default_ais_query)
+        run_in_conn(conn, _default_ais_query, full=full)
     finally:
         conn.close()
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    argparse.ArgumentParser(description="Mine ETA ground-truth arrivals").parse_args()
-    run()
+    parser = argparse.ArgumentParser(description="Mine ETA ground-truth arrivals")
+    parser.add_argument("--full-remine", action="store_true", help="Ignore the saved miner state")
+    run(full=parser.parse_args().full_remine)

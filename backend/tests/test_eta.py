@@ -269,7 +269,7 @@ def test_cross_check_chokepoints(analytics_conn):
         "('cp:hormuz','chokepoint','hormuz',26.57,56.25,30.0,false)"
     )
     analytics_conn.execute(
-        "INSERT OR REPLACE INTO eta_arrivals VALUES (3001,'cp:hormuz',?,5.0,'VLCC',true,?)",
+        "INSERT OR REPLACE INTO eta_arrivals VALUES (3001,'cp:hormuz',?,5.0,'VLCC',true,?,NULL)",
         [_T0, _T0 - timedelta(hours=3)],
     )
     analytics_conn.execute(

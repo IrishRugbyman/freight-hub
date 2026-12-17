@@ -32,6 +32,7 @@ from analytics.eta_labels import (
     ANALYTICS_DB,
     ETA_SCHEMA,
     _default_ais_query,
+    read_ais,
 )
 from quant_lib.freight import haversine_nm_vec
 
@@ -132,8 +133,25 @@ def route_eta_fn(obs: dict) -> float:
 # ---------------------------------------------------------------------------
 
 
-def iter_sample_chunks(conn: duckdb.DuckDBPyConnection, ais_query):
+def load_arrivals(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
+    """Every mined arrival with its target's position and type, as the sample build reads it."""
+    conn.execute(ETA_SCHEMA)
+    arrivals = conn.execute(
+        "SELECT a.mmsi, a.target_id, a.arrival_ts, a.approach_start_ts, a.segment, a.laden, "
+        "       t.lat AS t_lat, t.lon AS t_lon, t.target_type, t.is_canal "
+        "FROM eta_arrivals a JOIN eta_targets t USING (target_id)"
+    ).df()
+    arrivals["arrival_ts"] = pd.to_datetime(arrivals["arrival_ts"])
+    arrivals["approach_start_ts"] = pd.to_datetime(arrivals["approach_start_ts"])
+    return arrivals
+
+
+def iter_sample_chunks(
+    conn: duckdb.DuckDBPyConnection, ais_query, arrivals: pd.DataFrame | None = None
+):
     """Yield the per-observation sample table one arrival chunk at a time.
+
+    ``arrivals`` limits the build to those (rows of :func:`load_arrivals`); default all.
 
     The streaming primitive behind :func:`build_samples`. Each yielded frame holds
     the rows of one `_TRACK_CHUNK_DAYS` slice of arrivals and is never empty;
@@ -142,17 +160,10 @@ def iter_sample_chunks(conn: duckdb.DuckDBPyConnection, ais_query):
     holds a second copy of the table next to the one it scores: the concat of
     ~7M rows plus the `copy()` in route enrichment was the 4.9 GB peak of stage 7c.
     """
-    conn.execute(ETA_SCHEMA)
-    arrivals = conn.execute(
-        "SELECT a.mmsi, a.target_id, a.arrival_ts, a.approach_start_ts, a.segment, a.laden, "
-        "       t.lat AS t_lat, t.lon AS t_lon, t.target_type, t.is_canal "
-        "FROM eta_arrivals a JOIN eta_targets t USING (target_id)"
-    ).df()
+    if arrivals is None:
+        arrivals = load_arrivals(conn)
     if arrivals.empty:
         return
-
-    arrivals["arrival_ts"] = pd.to_datetime(arrivals["arrival_ts"])
-    arrivals["approach_start_ts"] = pd.to_datetime(arrivals["approach_start_ts"])
 
     for chunk in _arrival_chunks(arrivals):
         track_by_mmsi = _load_tracks(ais_query, chunk)
@@ -228,13 +239,14 @@ def _load_tracks(ais_query, chunk: pd.DataFrame) -> dict[int, pd.DataFrame]:
     # list cannot carry anything but digits. DuckDB has no list-parameter form
     # that works across both the real and the test query helpers.
     in_list = ",".join(str(int(m)) for m in mmsis)
-    tracks = ais_query(
+    tracks = read_ais(
+        ais_query,
         "SELECT mmsi, snapshot_ts, lat, lon, sog, draught FROM ais_snapshots "
         f"WHERE snapshot_ts >= ? AND snapshot_ts <= ? AND mmsi IN ({in_list}) "
         "ORDER BY mmsi, snapshot_ts",
         [lo, hi],
     )
-    if tracks is None or tracks.empty:
+    if tracks.empty:
         return {}
     tracks["snapshot_ts"] = pd.to_datetime(tracks["snapshot_ts"])
     return {int(m): g for m, g in tracks.groupby("mmsi", sort=False)}

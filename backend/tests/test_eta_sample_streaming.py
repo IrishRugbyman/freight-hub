@@ -295,7 +295,10 @@ def _assert_scoring_frame_equal(ref: pd.DataFrame, got: pd.DataFrame) -> None:
     for col in es._CATEGORY_COLS:
         assert isinstance(got[col].dtype, pd.CategoricalDtype)
         got = got.assign(**{col: got[col].astype(ref[col].dtype)})
-    pd.testing.assert_frame_equal(ref[es._SCORE_COLS], got)  # values, dtypes, index
+    # The frame is read back from the table, whose row order carries no meaning.
+    key = ["voyage_id", "remaining_h"]
+    ref, got = (f.sort_values(key, ignore_index=True) for f in (ref[es._SCORE_COLS], got))
+    pd.testing.assert_frame_equal(ref, got)  # values and dtypes
 
 
 def test_streamed_scoring_frame_and_table_equal_the_whole_frame_pipeline(pair):

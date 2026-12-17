@@ -292,7 +292,7 @@ def conn(tmp_path):
 
 def test_log_issued_etas_logs_once_and_reads_the_previous_arrival(conn):
     conn.execute(
-        "INSERT INTO eta_arrivals VALUES (111, 'cp:suez', ?, 1.0, 'tanker', true, ?)",
+        "INSERT INTO eta_arrivals VALUES (111, 'cp:suez', ?, 1.0, 'tanker', true, ?, NULL)",
         [datetime(2026, 10, 30, 8, 15, 0), datetime(2026, 10, 30, 6, 0, 0)],
     )
     ledger = FakeLedger()
@@ -337,7 +337,7 @@ def test_run_scoring_in_conn_settles_arrivals_and_expires_the_rest(conn):
     ledger = FakeLedger()
     # Logging needs the target to have been observed; a different vessel, long before.
     conn.execute(
-        "INSERT INTO eta_arrivals VALUES (99, 'cp:suez', ?, 1.0, 'tanker', true, ?)",
+        "INSERT INTO eta_arrivals VALUES (99, 'cp:suez', ?, 1.0, 'tanker', true, ?, NULL)",
         [T0 - timedelta(days=60), T0 - timedelta(days=60, hours=5)],
     )
     EL.log_issued_etas(
@@ -346,7 +346,7 @@ def test_run_scoring_in_conn_settles_arrivals_and_expires_the_rest(conn):
         ledger.log_forecasts,
     )
     conn.execute(
-        "INSERT INTO eta_arrivals VALUES (1, 'cp:suez', ?, 1.0, 'tanker', true, ?)",
+        "INSERT INTO eta_arrivals VALUES (1, 'cp:suez', ?, 1.0, 'tanker', true, ?, NULL)",
         [T0 + timedelta(hours=20), T0 + timedelta(hours=15)],
     )
 
@@ -368,7 +368,7 @@ def test_run_scoring_in_conn_settles_arrivals_and_expires_the_rest(conn):
 def test_log_issued_etas_skips_a_seeded_target_with_no_observed_arrival(conn):
     conn.execute("INSERT INTO eta_targets VALUES ('port:dark', 'port', 'Dark', 53, 9, 15, false)")
     conn.execute(
-        "INSERT INTO eta_arrivals VALUES (111, 'cp:suez', ?, 1.0, 'tanker', true, ?)",
+        "INSERT INTO eta_arrivals VALUES (111, 'cp:suez', ?, 1.0, 'tanker', true, ?, NULL)",
         [datetime(2026, 10, 30, 8, 15, 0), datetime(2026, 10, 30, 6, 0, 0)],
     )
     ledger = FakeLedger()
