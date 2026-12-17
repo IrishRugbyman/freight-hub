@@ -4,6 +4,43 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-17 - Phase 10.3 and 10.4: the nightly ETA stages resume instead of re-reading history
+
+**Why.** Stages 7b (arrivals) and 7c (samples) re-read the whole 5 GB AIS store every night. Journal,
+12-12 to 12-16: 7b 1,991 to 2,143 s, process peak about 3.0 GB; 7c 998 to 1,057 s, peak 2.6 to
+3.6 GB; cgroup at its 5 GB cap. This also answers the open question on the traced nights: 7b takes
+twice the time of 7c, and their memory peaks are close.
+
+**7b.** Each target saves its open approaches and last positions as of the last midnight
+(`eta_mine_state`, 53 MB in all) and carries on from there. The roadmap's lookback was dropped:
+the longest approach lasts 94 days, so a safe lookback would re-read most of the store. The laden
+flag is re-checked every night against each vessel's current deepest draught.
+
+**7c.** `eta_samples_built` records which arrivals have samples; only new or changed ones are built.
+
+**Full rebuild** happens by itself when the rules change (source hash, both stages) or past AIS rows
+are rewritten (row count, 7b), and by hand with `python -m analytics.build --full-remine`.
+
+**Behaviour change.** An unreadable AIS store used to pass for "no ships". Now the stage fails, is
+logged and skipped, and the saved state stays as it was.
+
+**Rehearsal on copies of the real databases:** full build as of 12-14, resumed to 12-15 and to 12-16
+21:00, against a full rebuild by the old code as of 12-16 21:00.
+
+| | Old code, full | New code, resumed | Differences |
+|---|---|---|---|
+| Arrivals | 250,996 | 250,996 | 0 |
+| Samples | 5,214,492 | 5,214,492 | 0 in any column |
+| Metric rows, ML included | 132 | 132 | 0 |
+| 7b | 3,323 s | 57 s | |
+| 7c, without ML scoring | - | 46 s | |
+
+The old run shared a busy box: compare with the journal figures above. Stage peak on resumed nights
+2.2 GB, without ML scoring (about 180 s more in production).
+
+**Tests:** `tests/test_eta_mine_resume.py` replays six nights and compares each with a full build.
+**Not seen live yet:** two resumed nights to read, ROADMAP 10.5.
+
 ## 2026-12-16 - Rhine barge draughts against the river: real, but the locked test fails on size
 
 **Rule** fixed before any draught was compared with the river: `docs/rhine/PREREG-barge-draught.md`. Code:

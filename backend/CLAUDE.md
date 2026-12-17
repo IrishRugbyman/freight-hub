@@ -118,8 +118,8 @@ through `alert-email`. One email per signature per 6 h. Replay a window to test 
 write an older journal cursor into its `state.json` and `systemctl start` it.
 
 **The analytics job is split hourly/daily and the split is load-bearing.** The hourly pass
-runs the incremental detectors only (6m31s, 962 MB); the daily one adds the full-history
-ETA/destination stages 7b-7g (~55 min wall, 1h55 CPU on 2026-12-10; the cgroup reaches its
+runs the incremental detectors only (6m31s, 962 MB); the daily one adds the
+ETA/destination stages 7b-7g (before 7b and 7c became incremental on 2026-12-17: ~55 min wall, 1h55 CPU on 2026-12-10; the cgroup reaches its
 5 GB cap, mostly page cache, while 7c's process peaks near 2.3 GB: each stage logs its own
 `peak RSS` line through `analytics/memtrace.py`; see ROADMAP Phase 10). Run as one job
 on an hourly timer it ran back to back and the box was never idle. Do not fold them back
@@ -153,9 +153,19 @@ and dies sooner. Recover a backlog with bounded passes, then one full run:
 ```
 
 `--skip-derived` skips `_run_derived_stages()` (7b-7e: ETA labels/samples/serving, destination,
-drift). Those read the **full AIS history** regardless of the watermark, so they dominate the
-footprint; only their final state matters, so intermediate passes skip them. It is now also the
+drift). Those ignore the watermark: 7b and 7c resume from their own saved state (below) and
+scoring reads the whole sample table, so they dominate the footprint; only their final state matters, so intermediate passes skip them. It is now also the
 hourly unit's normal mode - see the split above.
+
+**7b and 7c resume from a saved state (2026-12-17).** 7b keeps each target's open approaches and
+last positions as of the last midnight in `eta_mine_state`; 7c records built arrivals in
+`eta_samples_built`. Never replace this with a lookback window: approaches stay open for up to 94
+days. Both hash the source of the functions they depend on, so editing one triggers a full rebuild
+on the next night (~50 min); **a new helper or constant that changes the output must be added to
+`_rules_id` or `_sample_rules`**, or old rows keep the old rule. `--full-remine` forces a rebuild.
+AIS reads here go through `eta_labels.read_ais`, which raises on a locked store: an empty answer
+taken at face value would lose those ships for good. Equality with a full build is pinned by
+`tests/test_eta_mine_resume.py`.
 
 **Watch for the ratchet, because it has appeared twice in different places.** A window whose
 lower bound is a *minimum over accumulated history* grows by a day for every day the collector
