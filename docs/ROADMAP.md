@@ -143,14 +143,12 @@ Duplicates fixed 2026-12-14 (CHANGELOG). Against PortWatch, only Dover tracks re
 
 ## Phase 12 - PortWatch chokepoint history
 
-IMF PortWatch: daily transits for 28 chokepoints since 2019-01-01, tankers and dry bulk apart,
-about a week late. Covers Hormuz. Overlaps Phase 5.1 to 5.4: decide which source does what first.
+IMF PortWatch: daily transits for 28 chokepoints since 2019-01-01, by ship type, published on Tuesdays up to
+the Sunday before. Covers Hormuz. Stored since 2026-12-17 (`loaders.load_portwatch_transits`); attribution required,
+commercial reuse needs IMF permission. Overlaps Phase 5.1 to 5.4: decide which source does what first.
 
-- [ ] **Blocker: licence.** Read PortWatch's own terms in a browser. The general IMF terms ask for
-      attribution, and for permission for automated bulk download and commercial use. If unclear, ask.
+- [ ] Weekly refresh (Tuesday evening timer with the failure email) and a freshness check in `monitor.py`.
 - [ ] Repeat the 2026-12-14 comparison (CHANGELOG) with container ships removed from our cargo count.
-- [ ] Fetcher and loader in market-data. Use the published CSV file: the query API shares a
-      per-minute quota between all users and often answers 429.
 - [ ] Hormuz and a pre-2026 baseline on `/cycle`, labelled PortWatch, never spliced into our AIS.
       State that ships with AIS off may be missing.
 
@@ -169,12 +167,7 @@ late; passes with that lag. Usable terminals: Gate and Zeebrugge.
       draught and geofence method. Its cargo sizes assume full ships.
 - [ ] If it is confirmed: forecast next-day send-out, against persistence.
 
-## Phase 15 - Do strait transits lead tanker rates? (research)
-
-PortWatch from 2019 against BDTI and BCTI. No study found. Needs Phase 12.
-
-- [ ] Pre-register lags, test and baseline (random walk) before looking, and log it in `TRIALS.md`.
-- [ ] Report with and without the 2026 Hormuz collapse, which could drive the whole result.
+## Phase 15 - Do strait transits lead tanker rates? [CLOSED 2026-12-17: no, all four locked tests failed]
 
 ## Phase 16 - GPS interference alerts (research)
 

@@ -4,6 +4,31 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-17 - Phase 15 closed: strait transits do not help forecast tanker rates
+
+**Question.** Once PortWatch has published a week, does it help forecast the next four weeks of BDTI (crude) and
+BCTI (products), beyond the index's own recent moves? Rule locked first: `docs/transits/PREREG-transits-vs-tanker-rates.md`.
+Four tests, 278 forecast weeks each, 2021-06 to 2026-11. Positive = squared error removed.
+
+| Signal -> index | against own moves | against "no change" | Holm p | before the Hormuz closure |
+|---|---|---|---|---|
+| Hormuz deadweight -> BDTI | -4.4% | -5.7% | 1.00 | -0.7% |
+| Hormuz deadweight -> BCTI | -7.4% | -9.7% | 1.00 | -6.4% |
+| Cape share (detour) -> BDTI | +0.2% | -1.1% | 1.00 | -3.7% |
+| Cape share (detour) -> BCTI | -2.1% | -4.3% | 1.00 | -4.1% |
+
+All four fail. Nor does anything appear at 1, 2 or 8 weeks, with the release a week later, with Bab el-Mandeb in
+place of Suez, or without 2020. Randomly shifted signals do as well as the real one in 17 to 57 cases of 84.
+
+**One half looks good and is not a lead.** Cape share -> BDTI in the second half: +5.2%, p 0.004 unadjusted. The
+first half is -5.2%, it is worse than nothing up to the closure, and its slope is negative: more detour, lower
+rates, against the mechanism. Only a small effect could still hide here: the test sees several per cent at best.
+
+**Found on the way.** PortWatch is published on Tuesday up to the Sunday before: two days late, not "about a week"
+as the roadmap said. Its licence allows download, derived work and publication with attribution; commercial reuse
+needs permission (copyright@imf.org). Daily transits for 28 straits since 2019 are now in
+`market_data.portwatch_chokepoints` (`loaders.load_portwatch_transits`), refreshed by hand for now.
+
 ## 2026-12-17 - Phase 10.3 and 10.4: the nightly ETA stages resume instead of re-reading history
 
 **Why.** Stages 7b (arrivals) and 7c (samples) re-read the whole 5 GB AIS store every night. Journal,
