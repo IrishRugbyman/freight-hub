@@ -4,6 +4,26 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-22 - The crew's own arrival time is kept from today
+
+The collector now writes it into every 10-minute snapshot (`ais_snapshots.eta`, market-data changelog of the same day), and
+`analytics.reported_eta` gives it a year. Nothing is scored and no page changes. Earlier values were overwritten and are lost.
+
+In the live table at about 03:30 UTC (6,987 ships; 2,661 moving faster than 3 kn):
+
+| Crew's time | All ships | Under way |
+|---|---|---|
+| 0 to 30 days ahead | 33.8% | 65.5% |
+| Already past | 53.6% | 28.5% |
+| More than 30 days ahead | 3.3% | 1.9% |
+| None sent, or not a time | 9.2% | 4.0% |
+
+So the comparison with our ETAs will cover about two ships under way in three, and has to say what it does with the rest.
+
+**Found on the way.** The nightly backup restarts the collector, which forgets every ship until its next static message. On
+2026-12-21: 6,084 ships saved before, 1,505 at 02:45, about 3,400 when the 03:20 ETAs were issued. The fix changes which ETAs are
+issued, so it waits for the locked test of 2027-02-08 (`docs/eta/ROADMAP.md`).
+
 ## 2026-12-22 - The next-port list runs every night, in shadow
 
 `analytics.port_list_nightly` (`freight-port-list.timer`, 04:12 UTC) adds the day's tracks to its own store, lists five

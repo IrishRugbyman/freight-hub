@@ -381,4 +381,6 @@ governs production analysis inputs, not test fixtures.
   re-stamps every vessel in memory on each write, and a restart (nightly at 02:30, for the
   backup) leaves the rows of vessels it has forgotten. The true time is `ais_snapshots.pos_ts`.
   Anything that extrapolates from a position must check `pos_ts`, as `eta_serving._load_live` does.
+- **The crew's own ETA** is `ais_snapshots.eta`, raw "MM-DD HH:MM" UTC, from 2026-12-22. Read it with
+  `analytics.reported_eta.parse_reported_eta`; over a quarter of those of ships under way are already past.
 - Great-circle distance comes from `quant_lib.freight` (`haversine_nm`, `haversine_km`, `_vec`).

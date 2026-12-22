@@ -59,10 +59,10 @@ Built: call kinds, reported-destination mining and logging, the `/eta` split. Re
 
 *Goal: know whether the model adds anything, on terms a reviewer would accept.*
 
-- [ ] Log the crew's reported ETA at issue, read from `live_positions.eta`. Parse month-day-hour
-      with year rollover and keep it null when invalid. Tests cover the rollover and bad values.
+- [ ] Score the crew's reported ETA beside the model: for each call, the last `ais_snapshots.eta` at or before issue
+      (stored from 2026-12-22, `analytics.reported_eta` gives it a year). Calls the gate's locked test covers wait until
+      it has run on 2027-02-08. Decide first what to do with times already past at issue.
 - [ ] Log a route-aware baseline, sea-route distance over trailing speed, beside great-circle naive.
-- [ ] Add `eta` to `ais_snapshots` so the baseline exists for backtests from then on.
 - [ ] Publish a paired comparison on identical calls: model minus each baseline, with a bootstrap
       interval resampled by voyage.
 - [ ] Report by true lead and by one shared predicted lead (physics), so every model is compared
@@ -123,6 +123,10 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
 - [ ] Add coverage boxes for the highest-value unobservable ports (Hamburg, Wilhelmshaven, Milford
       Haven), if the collector's subscription allows it.
 
+- [ ] **After 2027-02-08, not before** (it changes which ETAs are issued): the collector should remember each ship's
+      type, length, destination and ETA across a restart. The nightly backup stops it at about 02:30, and a ship is only
+      saved again once its next static message is heard: 6,084 ships before, 1,505 at 02:45, about 3,400 when the
+      03:20 ETAs were issued, 5,710 at 13:45 (2026-12-21).
 - [ ] **After 2027-02-08, not before** (the locked test scores by today's rules), from the audit of 2026-12-22:
       settle a strait passage only once the ship has left the ring; leave out ships that stop inside it; let a ship
       that stays around a port have more than one arrival.
@@ -139,7 +143,7 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
 | Phase | Depends on | Sessions | New data |
 |---|---|---|---|
 | E2 Separate calls | - | 1, then live data | `call_kind` in ledger JSON |
-| E3 Baselines, scoring | E2 | 2, then 30 days of live data | reported ETA, route baseline, `ais_snapshots.eta` |
+| E3 Baselines, scoring | E2 | 2, then 30 days of live data | route baseline |
 | E4 Serve what wins | E3 gate | 1-2 | none |
 | E5 Destination + ETA, what remains | live calls | 1 | none |
 | E6 Independent labels | - | 1-2 | none (MST), GFW later |
