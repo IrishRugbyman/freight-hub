@@ -119,7 +119,14 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
       source (GFW port visits below), so settle that before the next item.
 - [ ] Publish the MyShipTracking precision and recall per target as a recurring check, and use it to
       separate anchorage from berth and flag weak ports (Dunkerque LNG, Algeciras).
-- [ ] Do the same with GFW port visits once Phase 5 of `docs/ROADMAP.md` has the fetcher.
+- [ ] **Port visits from Global Fishing Watch** for the ports AIS does not hear (tested 2026-12-22, CHANGELOG: 77% of the ships
+      that reported such a port are found there, about 4 days late).
+      1. Ask GFW whether a model trained on the visits, on a free public site, is within its terms. Build nothing before the answer.
+      2. Nightly fetch of the last 10 days into `gfw.duckdb`, for our own ships only, types `cargo` and
+         `other_non_fishing` (tankers). Match a port by its list of anchorages: river ports are recorded at the river mouth.
+      3. Give the next-port list a chance at those ports, learned from the visits, in a new pre-registered version: the
+         files of `PREREG-port-list.md` stay as they are. Judge it on nights the first version never saw.
+      Never use a visit's start as an arrival time, and keep the visits apart from our own stops wherever they are shown.
 - [ ] Add coverage boxes for the highest-value unobservable ports (Hamburg, Wilhelmshaven, Milford
       Haven), if the collector's subscription allows it.
 

@@ -4,6 +4,28 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-22 - Global Fishing Watch port visits: good enough to learn from, four days late
+
+Tested as a source of arrivals at ports our AIS does not hear. Sample: `public-global-port-visits-events:latest`, boxes around about 35
+ports, November and early December. Nothing is built or shown.
+
+- **It finds the stops we hear.** Of 5,488 stops of 6 h or more at nine ports, 16 to 29 November, about 92% have a visit by the same ship.
+  Rotterdam is lowest at 84%, Singapore 96% once the box is wide enough.
+- **It finds ships where we hear nothing.** Ships that reported one of 23 such ports from 5 to 18 November: 77% have a visit there
+  within 15 days (Osaka 97%, Laem Chabang 95%, Nagoya and Gdansk 93%, Cork 89%, Vancouver 87%, Busan 73%, Fujairah 55%,
+  Suez 23%). At Rotterdam and Zeebrugge, which we hear, 77% and 79%: the rest changed plan or were missed.
+- **It is about four days late.** On 2026-12-22 at 23:00 UTC no visit was later than 12-18. Our stops of 12-18 were 72% there, of 12-17 83%,
+  of a week or more before about 90%. Usable to learn and to score, not to say where a ship is now.
+- **River ports are recorded at the river mouth.** Of 96 ships bound for Hamburg none has a visit at Hamburg, 86% have one between the Elbe and
+  the Weser, mostly under the unnamed `deu-deu-611`. A port needs its own list of anchorages, not a circle.
+- **A visit starts earlier than our stop**, by 1 to 10 h (median) at most ports, because it opens at the outer anchorage. Its start
+  is not an arrival time in our sense.
+- **Correction.** The note of 2026-10-29 said GFW files tankers under `cargo`. In these visits 523 of 536 Aframax, Suezmax,
+  VLCC and ULCC are `other_non_fishing` and 8 are `cargo`. A `cargo` filter would leave the tankers out.
+- **Licence.** Non-commercial use only (CC BY-NC 4.0). The API terms also say one may not "create any derivative products from the
+  API". That sentence is about the API's software, but it could be read to cover a model trained on the visits, so it is a question
+  for GFW before anything is built.
+
 ## 2026-12-22 - The crew's own arrival time is kept from today
 
 The collector now writes it into every 10-minute snapshot (`ais_snapshots.eta`, market-data changelog of the same day), and

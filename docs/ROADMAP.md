@@ -72,7 +72,8 @@ They come from a different receiver network and a 3-5 day lag.
 - [ ] **5.1 Fetcher.** `registry/fetch_gfw.py`: daily timer after the MST crawl, with
       `OnFailure=alert-email@%N.service`. Pulls `/4wings/report` per configured
       polygon (start with Hormuz, then Bab-el-Mandeb and Suez), for AIS presence
-      (`cargo`, daily distinct MMSI) and radar presence (per pass, matched vs
+      (`cargo` and `other_non_fishing`: tankers are in the second, checked on port visits 2026-12-22;
+      daily distinct MMSI) and radar presence (per pass, matched vs
       unmatched). Re-pull the trailing 10 days each run, because GFW backfills late
       passes. Serialise requests (one concurrent report), retry on 524 via the
       last-report endpoint. Tests: response parsing, pass grouping, idempotent upsert.
@@ -97,8 +98,8 @@ They come from a different receiver network and a 3-5 day lag.
       Hormuz/Bab-el-Mandeb, with a length cut if the per-detection data carries one
       (unconfirmed). Do not publish until the small-craft share is measured; until
       then it is a research note, not a tile.
-- [ ] Revisit after 5.1-5.2: whether GFW port visits (all vessel types) can serve as
-      arrival labels for `research/supply-nowcast` and as a cross-check on MST port calls.
+- [ ] Port visits: tested 2026-12-22, plan in `docs/eta/ROADMAP.md` (E6). Then try them as arrival labels for
+      `research/supply-nowcast`.
 
 ---
 
