@@ -169,6 +169,9 @@ _EARLY_STOP_FRAC = 0.20
 _MIN_ROWS_FOR_EARLY_STOP = 50_000
 _FALLBACK_BOOST_ROUND = 400
 
+# Trees run together at prediction time (`_predict_in_tree_blocks`): small enough to stay in cache.
+_TREE_BLOCK = 200
+
 # Promotion band for interval coverage (roadmap): a challenger cell is only
 # promoted if its realised P10-P90 coverage stays honest.
 _COVERAGE_BAND = (0.75, 0.85)
@@ -465,6 +468,24 @@ def fitted_rounds(models: dict) -> dict[str, int]:
     return {name: int(b.num_trees()) for name, b in models.items()}
 
 
+def _predict_in_tree_blocks(booster, X: pd.DataFrame) -> np.ndarray:
+    """``booster.predict(X)``, running every row through a few trees at a time.
+
+    LightGBM takes each row through all trees before the next row. The P50 heads have
+    8000 trees, far more than the CPU cache holds, so every row reloaded the whole model
+    from memory. A block of trees stays in cache for all rows: 0.47 ms of CPU per row
+    against 3.56 (2026-12-21). The sum is the same up to float rounding (about 1e-13).
+    """
+    # As predict() does by default: an early-stopped booster ends at its best round.
+    n_trees = booster.best_iteration if booster.best_iteration > 0 else booster.num_trees()
+    out = booster.predict(X, start_iteration=0, num_iteration=min(_TREE_BLOCK, n_trees))
+    for start in range(_TREE_BLOCK, n_trees, _TREE_BLOCK):
+        out += booster.predict(
+            X, start_iteration=start, num_iteration=min(_TREE_BLOCK, n_trees - start)
+        )
+    return out
+
+
 def predict_quantiles(models: dict, df: pd.DataFrame, target: str = "raw") -> np.ndarray:
     """Predict monotone (P10, P50, P90) hours for each row. Shape (n, 3).
 
@@ -475,7 +496,7 @@ def predict_quantiles(models: dict, df: pd.DataFrame, target: str = "raw") -> np
     Rows the target cannot predict (``logratio`` with no physics) come back NaN.
     """
     X = _prepare(df, target)
-    raw = np.vstack([models[q].predict(X) for q in _Q_ORDER]).T
+    raw = np.vstack([_predict_in_tree_blocks(models[q], X) for q in _Q_ORDER]).T
     return np.sort(_to_hours(raw, df, target), axis=1)
 
 

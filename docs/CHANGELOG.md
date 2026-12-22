@@ -4,6 +4,28 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-21 - ML scoring 6 times faster, and phase 10 closed
+
+**Resumed nights read live (10.5).** 12-18 to 12-21: all 96 targets resumed every night, stage 7b takes 47 to 58 s
+(1,991 to 2,143 s before), sample building 16 to 26 s (about 830 s). Process peak 3.5 to 3.9 GB, under the 5 GB
+cap. Whole pass 19 to 26 min on the three nights it did not wait for a retrain.
+
+**But stage 7c.5 (ML scoring) had slowed down**, from about 180 s to 731 to 1,067 s since 12-17.
+
+**Cost.** LightGBM takes each row through all trees before the next row. The P50 heads have 8,000 trees, more than
+the CPU cache holds, so every row reloaded the model from memory.
+
+**Fix.** `eta_ml._predict_in_tree_blocks` runs all rows through 200 trees at a time and adds up the blocks. Live
+serving and the retrain use it too. Same busy server, 8 threads, logratio P50 head: 0.62 to 0.08 ms per row. Blocks
+of 50, 100, 400 and 800 were slower.
+
+**Checked** on the whole table (5,365,945 rows): 174 s, where the 12-21 night took 1,067 s. All 82 stored metric rows
+come out the same, to 1e-12.
+
+**Not explained:** why the step slowed on 12-17 exactly. That night the samples began to be read back from the
+table, in another row order, but order made no difference in a test on a busy server. Two of the slow nights were
+otherwise quiet, so other jobs are not the main cause.
+
 ## 2026-12-17 - Phase 15 closed: strait transits do not help forecast tanker rates
 
 **Question.** Once PortWatch has published a week, does it help forecast the next four weeks of BDTI (crude) and

@@ -359,8 +359,30 @@ class _ConstHead:
     def __init__(self, value: float) -> None:
         self.value = value
 
-    def predict(self, X: pd.DataFrame) -> np.ndarray:
+    best_iteration = 0
+
+    def num_trees(self) -> int:
+        return 1
+
+    def predict(self, X: pd.DataFrame, **_kwargs) -> np.ndarray:
         return np.full(len(X), self.value)
+
+
+@pytest.mark.parametrize("best_iteration", [0, 17])
+def test_tree_blocks_predict_what_the_whole_model_predicts(monkeypatch, best_iteration):
+    """Oracle: LightGBM's own one-pass predict(), early-stopped or not, missing values included."""
+    monkeypatch.setattr(eta_ml, "_TREE_BLOCK", 7)  # 30 trees, 17 used: neither is a multiple
+    train, _, test = eta_ml.time_voyage_split(_synth_samples())
+    booster = eta_ml.train_quantiles(train, rounds={"lo": 30, "mid": 30, "hi": 30})["mid"]
+    booster.best_iteration = best_iteration
+    X = eta_ml._prepare(test)
+    X.loc[X.index[::3], ["draught", "route_dist_nm"]] = np.nan
+    whole = booster.predict(X)
+    np.testing.assert_allclose(eta_ml._predict_in_tree_blocks(booster, X), whole, rtol=1e-10)
+    # The two cases differ, so using the wrong tree count cannot pass both.
+    assert not np.allclose(
+        booster.predict(X, num_iteration=17), booster.predict(X, num_iteration=30)
+    )
 
 
 def test_train_quantiles_reuses_given_round_counts():

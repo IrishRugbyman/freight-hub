@@ -22,14 +22,7 @@ positions and counts. The one real model (ETA: at 24-48 h to ports, 13.7 h media
 naive, out of time, on the labels of 2026-11-09) is buried in `/analytics`, two pages are frozen, and the supply nowcast is not on the site.
 Same arc as energy ROADMAP Phases 90-93, sharing its forecast ledger.
 
-## Phase 10 - Derived job footprint
-
-10.1 to 10.4 done (2026-12-10 and 2026-12-17), see CHANGELOG. Remaining:
-
-- [ ] **10.5 Verify live.** The night of 2026-12-17 does one full rebuild (no saved state yet), so
-      the first resumed nights are 12-18 and 12-19. Read their journal: "resumed 96" in 7b, stage
-      times, `peak RSS` lines and `MemoryPeak`, against the 2026-12-17 CHANGELOG figures. Then
-      update the timings in the batch-jobs section of `backend/CLAUDE.md`.
+## Phase 10 - Derived job footprint [COMPLETE 2026-12-21]
 
 ## Phase 7 - Credibility fixes [COMPLETE 2026-10-29]
 
