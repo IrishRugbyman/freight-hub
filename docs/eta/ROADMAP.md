@@ -102,9 +102,12 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
 - [ ] Publish the calibration of the logged `p_arrive` on live calls beside the walk-forward, once 30
       calls per band have passed their deadline (from about 2026-12-28). Then refit
       (`python -m analytics.eta_arrival_prob`) if it has drifted.
-- [ ] **Serve the ranked port list** (`analytics.port_list`: first port right 81% of the time against 51%, CHANGELOG
-      2026-12-22). Build it offline: nightly stops and message tables kept incrementally, a weekly refit, a chance per port.
-      Live only after 2027-02-08, since it changes which calls are issued. Quote a figure on the page only from live nights.
+- [ ] **Switch on the ranked port list**, after the gate's locked test has run on 2027-02-08. It has run nightly in shadow since
+      2026-12-22 (`analytics.port_list_nightly`). Before `SERVE_PORT_LIST = True` and an API restart:
+      `python -m analytics.port_list_nightly --score` on the saved lists (first port right near 80%, chances that come
+      true); show chances with `formatChance` in `VesselDetail.tsx`, and "not heard by our AIS" where a port has none; check that
+      "reroute?" still means something when the next stop is only for bunkers. Any figure on the page comes from the saved
+      nights.
 - [ ] Measure how fast the ranker ages: score the frozen fit week by week on nights from 2026-12-14, after 2027-02-08.
 - [ ] The time from 24 h out: with the right port known, the median error is still about 20 h at 24 to 48 h.
 

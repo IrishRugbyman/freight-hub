@@ -1,0 +1,16 @@
+# Nightly trigger for the shadow next-port list.
+#
+# 04:12 UTC: after the derived stages of 03:20, whose ETAs it stores beside its own ports, and
+# before the registry crawler at 04:30. If those stages run late the list is still made, without
+# their times.
+
+[Unit]
+Description=Run the freight next-port list nightly
+# NO Requires= here, see ~/ops/fix-timer-requires.sh.
+
+[Timer]
+OnCalendar=*-*-* 04:12:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

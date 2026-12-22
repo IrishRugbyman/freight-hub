@@ -30,6 +30,7 @@ _DEFAULT_AIS_DB = "~/quant/market-data/data/ais_positions.duckdb"
 _DEFAULT_ANALYTICS_DB = Path(__file__).resolve().parents[1] / "data" / "freight_analytics.duckdb"
 _DEFAULT_REGISTRY_DB = Path(__file__).resolve().parents[1] / "data" / "vessel_registry.duckdb"
 _DEFAULT_MST_DB = Path(__file__).resolve().parents[1] / "data" / "mst.duckdb"
+_DEFAULT_PORT_LIST_DB = Path(__file__).resolve().parents[1] / "data" / "port_list.duckdb"
 _DEFAULT_ROUTES_SNAPSHOT = Path(__file__).resolve().parents[1] / "data" / "routes.json"
 
 _PG_DSN = os.environ.get("DATABASE_URL", "postgresql:///market_data")
@@ -61,6 +62,14 @@ def mst_db_path() -> Path:
     /api/vessels/{mmsi}/myshiptracking endpoint.
     """
     return Path(os.environ.get("MST_DB", str(_DEFAULT_MST_DB)))
+
+
+def port_list_db_path() -> Path:
+    """Path to the next-port list's DuckDB (overridable via PORT_LIST_DB).
+
+    Written nightly by ``analytics.port_list_nightly``.
+    """
+    return Path(os.environ.get("PORT_LIST_DB", str(_DEFAULT_PORT_LIST_DB)))
 
 
 def query(sql: str, params: list | None = None, retries: int = 30, db: Path | None = None):

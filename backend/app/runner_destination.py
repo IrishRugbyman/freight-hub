@@ -8,9 +8,27 @@ candidates.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pandas as pd
 
 from . import db
+
+#: Serve the ranked next-port list (`analytics.port_list_nightly`) instead of
+#: `destination_predictions`. Off until the locked test of `docs/eta/PREREG-gate.md` has run on
+#: 2027-02-08; `docs/eta/ROADMAP.md` (E5) says what to check first.
+SERVE_PORT_LIST = False
+
+#: A list older than this is not served: the ship has likely moved on.
+_PORT_LIST_MAX_AGE_H = 48
+
+_PORT_LIST = (
+    "SELECT mmsi, rank, target_id, target_name, target_type, target_lat, target_lon, "
+    "       prob, 'ml' AS method, reported_match, gc_dist_nm, issued_at AS as_of "
+    "FROM next_ports "
+    "WHERE mmsi = ? AND issued_at = (SELECT max(issued_at) FROM next_ports WHERE issued_at >= ?) "
+    "ORDER BY rank"
+)
 
 _SELECT = (
     "SELECT mmsi, rank, target_id, target_name, target_type, target_lat, target_lon, "
@@ -46,11 +64,15 @@ def _row_to_dict(r) -> dict:
 
 def vessel_destination(mmsi: int) -> list[dict]:
     """Ranked candidate destinations for one vessel, most likely first."""
-    df = db.query(
-        _SELECT + " WHERE mmsi = ? ORDER BY rank",
-        [int(mmsi)],
-        db=db.analytics_db_path(),
-    )
+    if SERVE_PORT_LIST:
+        oldest = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=_PORT_LIST_MAX_AGE_H)
+        df = db.query(_PORT_LIST, [int(mmsi), oldest], db=db.port_list_db_path())
+    else:
+        df = db.query(
+            _SELECT + " WHERE mmsi = ? ORDER BY rank",
+            [int(mmsi)],
+            db=db.analytics_db_path(),
+        )
     if df.empty:
         return []
     return [_row_to_dict(r) for _, r in df.iterrows()]

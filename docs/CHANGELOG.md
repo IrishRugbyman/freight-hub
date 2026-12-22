@@ -4,6 +4,36 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-22 - The next-port list runs every night, in shadow
+
+`analytics.port_list_nightly` (`freight-port-list.timer`, 04:12 UTC) adds the day's tracks to its own store, lists five
+ports for every ship under way and saves them in `data/port_list.duckdb`. It issues no ledger call and no page reads it.
+The switch is `app/runner_destination.py: SERVE_PORT_LIST`, off: turned on, the vessel card's "Predicted destination"
+shows this list. A normal night takes about 25 s and 0.4 GB, a weekly refit 2 min and 1.2 GB.
+
+- **Same list as the replay.** For the nights of 11-20, 11-26 and 12-07, a store cut at the issue time and the full one
+  give the same ports in the same order for all 903 ships.
+- **Chance per port**: that AIS sees the ship stop there next within 7 days, for all ships under way and not only
+  those that stop. Over four weeks out of sample, stated 65 / 75 / 85 / 94% came true 71 / 79 / 83 / 91%. In the newest week
+  alone the top band was 94% stated, 84% seen (141 ports).
+- **Weekly refit** on the newest 35 settled nights, refused if it no longer beats today's rule. First one: first port right
+  82.1%, today's rule 63.2% (3,980 ship-nights, each week ranked by a fit on older nights).
+
+**Found on the way: ports we cannot hear.** The ranker learns from stops AIS heard. A ship that had just left Rotterdam for
+Cork was listed Rotterdam 57%, Cork 3%, because the next stop we hear is its return. 135 of 440 ships reported such a
+port that night. The list now puts it first, with no chance. Among the ship-nights of the locked test:
+
+| Port the crew reported | Ship-nights | Published | Crew's port, else nearest | New list |
+|---|---|---|---|---|
+| Heard by AIS (10 ships or more in 60 days) | 2,371 | 56.9% | 81.0% | 86.3% |
+| Hardly heard (1 to 9) | 23 | 26.1% | 17.4% | 60.9% |
+| Never heard | 311 | 27.3% | 1.3% | 61.1% |
+| None we can read | 523 | 39.2% | 27.5% | 66.9% |
+
+Without the 311 the list is right about 83% of the time and the published one 53%, so they do not flatter the test. But on
+those 311 "right" means the next stop we hear, which may come after the real one. Where the crew's port is heard, most of the
+gain over the published score is simply trusting the crew at once.
+
 ## 2026-12-22 - A ranked list names the next port 81% of the time, against 51%
 
 **What it is.** `analytics.port_list` lists the ports a ship may stop at next and ranks them with a LightGBM classifier.

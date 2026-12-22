@@ -101,6 +101,7 @@ Use `fresh_cutoff()` / `visible_cutoff()` from `app/common.py` rather than re-de
 | `freight-eta-retrain.timer` | Sun 01:10, gated | `analytics/models/eta_*` | 4G |
 | `freight-dest-retrain.timer` | Sat 02:20, gated | `analytics/models/dest_*` | 6G |
 | `freight-api-errors.timer` | every 5 min | `/var/lib/freight-api-errors/state.json` | - |
+| `freight-port-list.timer` | 04:12 daily, in shadow; refits weekly | `data/port_list.duckdb`, `data/port_list/live.json` | 3G |
 | `freight-brief.timer` | 06:30 UTC daily, `analytics.brief_email --send` | `data/brief_email_state.json` (reads the DB read-only) | 512M |
 
 The four analytics/retrain jobs serialise on `flock data/.analytics.lock` (1 h wait). Every
@@ -288,7 +289,10 @@ score and leaves the fit alone; its truth is `port_stops` (raw tracks), never th
 
 **`port_list` ranks a ship's likely next ports, offline** (2026-12-22). Its tables may hold only stops and voyages known
 at issue: a voyage still open at issue must never enter them (pinned in `tests/test_port_list.py`). `port_list_judge` was
-run once under the hash-locked `docs/eta/PREREG-port-list.md`: do not edit either file's rule and rerun it as a test.
+run once under the hash-locked `docs/eta/PREREG-port-list.md`: do not edit either file, not even its formatting.
+`port_list_nightly` imports them and runs in shadow (`data/port_list.duckdb`, own timer, no analytics lock); nothing serves it
+until `runner_destination.SERVE_PORT_LIST` is on, after 2027-02-08. A reported port where AIS hears no ship stop goes first with
+`prob` NULL: the ranker cannot know about it and would name the stop after it.
 
 **A cached route is only valid for the coordinates it was routed to** (`eta_route_cache.target_lat`,
 `target_lon`). A rebuilt port table used to leave old distances behind. Baselines in

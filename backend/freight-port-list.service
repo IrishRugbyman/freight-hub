@@ -1,0 +1,39 @@
+# freight-port-list -- NIGHTLY ranked list of the ports each ship may stop at next.
+#
+# Runs in SHADOW: it writes data/port_list.duckdb and data/port_list/live.json and nothing else.
+# No page reads them until app/runner_destination.py: SERVE_PORT_LIST is turned on, after the locked
+# test of docs/eta/PREREG-gate.md on 2027-02-08. It issues no forecast-ledger call.
+#
+# Once a week the same pass refits the ranker on the newest 35 settled nights. A refit that no
+# longer beats today's rule is refused: the old one stays, the list is still saved, and the unit
+# fails, which sends the alert.
+#
+# No analytics lock: it only reads freight_analytics.duckdb, which is replaced by rename.
+#
+# Install:
+#   sudo cp ~/quant/freight/backend/freight-port-list.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now freight-port-list.timer
+# Check:
+#   systemctl list-timers 'freight-port-list*'
+#   journalctl -u freight-port-list.service -n 50 --no-pager
+
+[Unit]
+Description=Freight next-port list, nightly, in shadow
+After=network-online.target
+OnFailure=alert-email@%N.service
+
+[Service]
+Type=oneshot
+User=lbzgiu
+WorkingDirectory=/home/lbzgiu/quant/freight/backend
+ExecStart=/home/lbzgiu/quant/freight/backend/.venv/bin/python -m analytics.port_list_nightly
+StandardOutput=journal
+StandardError=journal
+Nice=10
+TimeoutStartSec=30min
+
+# Measured 2026-12-22: 1.17 GB peak with a refit (2 min), on 161 days of tracks. HISTORY_DAYS caps
+# the store at 190 days, so this does not grow with the age of the collector.
+MemoryAccounting=yes
+MemoryMax=3G

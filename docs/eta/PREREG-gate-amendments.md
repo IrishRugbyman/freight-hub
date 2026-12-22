@@ -32,3 +32,11 @@ They touch H5 and the strait cases most. H1 to H4 are port cases: a missed call 
 
 **What had been seen.** The audit read no outcome of a covered call. The public record, which pools covered and earlier
 calls, was read the day before.
+
+## 2026-12-22 - A second port list runs in shadow
+
+**What changes.** Nothing covered by the test. From this date a nightly job lists likely next ports for each ship in its own
+database. It issues no ledger call, and no page shows it.
+
+**What it sees.** Its weekly refit reads where ships stopped, covered nights included, and prints how often the port was right.
+It computes no error of a time and reads no outcome of a call, so H1 to H5 stay unseen.
