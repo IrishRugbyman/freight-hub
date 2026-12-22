@@ -259,7 +259,6 @@ def test_reliability_sets_the_stated_chance_against_the_share_that_arrived():
 
 def test_end_to_end_separates_the_wrong_port_from_the_wrong_time():
     # One ship, 10 kn, two guesses. It stops at B after 9 h. The nearest guess, A, is wrong.
-    coords = {"a": (0.0, 1.0), "b": (0.0, 2.0)}
     base = {"mmsi": 1, "issued_at": T0, "kind": "passage", "chain_h": 99.0}
     oof = pd.DataFrame(
         [
@@ -270,14 +269,70 @@ def test_end_to_end_separates_the_wrong_port_from_the_wrong_time():
     )  # fmt: skip
     oof.loc[oof["target_id"] == "b", "naive_h"] = 11.0  # under 12 h: served distance / speed
     pos = pd.DataFrame([{"mmsi": 1, "issued_at": T0, "lat": 0.0, "lon": 0.0, "sog": 10.0}])
-    arr = _arrivals((1, "b", T0 + timedelta(hours=9)), (1, "a", T0 + timedelta(hours=40)))
-    out = ap.end_to_end(oof, arr, coords, pos)
+    stops = pd.DataFrame(
+        [(1, T0 + timedelta(hours=40), 0.0, 1.0), (1, T0 + timedelta(hours=9), 0.0, 2.0)],
+        columns=["mmsi", "arrival_ts", "lat", "lon"],
+    )
+    out = ap.end_to_end(oof, stops, pos)
     assert (out["ship_nights_with_a_port_call"], out["true_port_listed"]) == (1, 1.0)
     likely, near = out["likeliest"], out["nearest"]
     assert (likely["right_port"], likely["end_to_end_med_abs_err_h"]) == (1.0, 2.0)
     assert (near["right_port"], near["end_to_end_med_abs_err_h"]) == (0.0, 3.0)
     assert near["known_port_med_abs_err_h"] == 2.0
     assert near["mean_err_cost_of_wrong_port_h"] == 1.0
+
+
+# -- the true next port call --------------------------------------------------
+
+ROTTERDAM_RING = pd.DataFrame([{"lat": 51.95, "lon": 4.05, "reach_nm": 15.0}])
+_MID_ATLANTIC = (45.0, -35.0)
+_LEIXOES = (41.18, -8.70)  # a seaport we do not watch
+
+
+def _stops(*tracks):
+    """`port_stops` of one ship per track: (hours after T0, lat, lon, sog[, hours to the fix])."""
+    rows = [
+        (T0 + timedelta(hours=f[0]), T0 + timedelta(hours=f[4] if len(f) > 4 else f[0]), m, *f[1:4])
+        for m, track in enumerate(tracks, 1)
+        for f in track
+    ]
+    c = duckdb.connect(":memory:")
+    c.execute(
+        "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, pos_ts TIMESTAMP, mmsi BIGINT, "
+        "lat DOUBLE, lon DOUBLE, sog DOUBLE)"
+    )
+    c.executemany("INSERT INTO ais_snapshots VALUES (?, ?, ?, ?, ?, ?)", rows)
+    return ap.port_stops(
+        lambda sql, params=None: c.execute(sql, params or []).df(),
+        list(range(1, len(tracks) + 1)),
+        T0,
+        T0 + timedelta(days=3),
+        ROTTERDAM_RING,
+    )
+
+
+def test_port_stops_finds_a_call_at_a_port_we_do_not_watch():
+    s = _stops([(0, 41.0, -9.5, 12.0), *((h, *_LEIXOES, 0.1) for h in (5, 6, 7, 8))])
+    assert s["arrival_ts"].tolist() == [pd.Timestamp(T0 + timedelta(hours=5))]
+    assert (s["lat"].iloc[0], s["lon"].iloc[0]) == pytest.approx(_LEIXOES)
+
+
+def test_port_stops_gives_a_stop_in_a_watched_ring_that_ports_position():
+    s = _stops([(h, 52.0, 3.9, 0.2) for h in (1, 2, 4)])
+    assert s[["lat", "lon"]].to_numpy().tolist() == [[51.95, 4.05]]
+
+
+def test_port_stops_ignores_drifting_short_silent_and_repeated_stops():
+    at_sea = [(h, *_MID_ATLANTIC, 0.3) for h in (1, 2, 5)]
+    short = [(1, *_LEIXOES, 0.0), (2.9, *_LEIXOES, 0.0)]
+    silent = [(1, *_LEIXOES, 0.0), (8, *_LEIXOES, 0.0)]  # 7 h without a word between the two
+    repeated = [(h, *_LEIXOES, 0.0, 1) for h in (1, 3, 5, 26)]  # one position, carried forward
+    assert _stops(at_sea, short, silent, repeated).empty
+
+
+def test_port_stops_across_midnight_is_one_call():
+    s = _stops([(h, *_LEIXOES, 0.1) for h in range(1, 49, 3)])
+    assert s["arrival_ts"].tolist() == [pd.Timestamp(T0 + timedelta(hours=1))]
 
 
 # -- serving ----------------------------------------------------------------

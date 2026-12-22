@@ -125,7 +125,8 @@ export function ArrivalChanceCard() {
             <div>
               <h3 className="mb-1 text-sm font-medium">What a wrong port costs</h3>
               <p className="mb-2 max-w-3xl text-xs text-muted-foreground">
-                The error against the ship&apos;s next port call, whichever port it was, on the same{' '}
+                The error against the ship&apos;s next port call, at any port, whether or not we forecast it,
+                on the same{' '}
                 {data.end_to_end.ship_nights_with_a_port_call.toLocaleString()} ship-nights. The other{' '}
                 {(data.end_to_end.ship_nights - data.end_to_end.ship_nights_with_a_port_call).toLocaleString()} had
                 no port call seen within {data.end_to_end.next_call_days} days. The right port was on the list{' '}

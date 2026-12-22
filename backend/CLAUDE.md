@@ -282,7 +282,8 @@ recent the change (CHANGELOG 2026-12-14). Changing which calls are issued before
 **`eta_arrival_prob` says how likely the ship is to go there** (`p_arrive`, 2026-12-14): the chance that
 AIS sees it arrive before the call expires. Added after the gate, it never changes or drops an ETA. A
 ridge logistic fit committed in `app/static/eta_arrival_prob.json`, rewritten only by hand. Training and
-serving share `features`, which may read only what was known at issue. Not the destination predictor's
+serving share `features`, which may read only what was known at issue. `--end-to-end-only` rewrites the wrong-port
+score and leaves the fit alone; its truth is `port_stops` (raw tracks), never the mined arrival tables. Not the destination predictor's
 `prob`, which assumes the right port is on the shortlist.
 
 **A cached route is only valid for the coordinates it was routed to** (`eta_route_cache.target_lat`,

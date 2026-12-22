@@ -40,9 +40,17 @@ import pandas as pd
 from app.ports import call_kind_of
 
 from analytics import eta_destinations, eta_gate, eta_ledger
-from analytics.destination_resolver import SAME_PORT_NM
+from analytics.destination_resolver import _GAZETTEER, SAME_PORT_NM
 from analytics.destination_resolver import resolve as resolve_destination
 from analytics.eta_backtest import lead_bucket
+from analytics.eta_labels import (
+    _PORT_MIN_DWELL_H,
+    _PORT_MIN_STOP_FIXES,
+    _PORT_REACH_NM,
+    _PORT_STOP_SOG_KN,
+    _STOP_SPELL_GAP_H,
+    read_ais,
+)
 from quant_lib.freight import haversine_nm_vec
 
 log = logging.getLogger(__name__)
@@ -464,12 +472,68 @@ def score(oof: pd.DataFrame) -> dict:
 NEXT_CALL_DAYS = 7
 
 
-def next_port_call(
-    oof: pd.DataFrame, port_arrivals: pd.DataFrame, coords: dict[str, tuple[float, float]]
+def port_stops(
+    ais_query, mmsis: list[int], lo: datetime, hi: datetime, watched: pd.DataFrame
 ) -> pd.DataFrame:
-    """Per (mmsi, issued_at) with port calls: the first port the vessel was then seen stopping at."""
+    """Every port call of ``mmsis`` in [lo, hi), from received positions: mmsi, arrival_ts, lat, lon.
+
+    The stop rule of `eta_arrivals`, without its rings. The mined tables cannot serve as truth here:
+    they hold a reported port only for ships already called there, so 20% of next calls were missing
+    and 5.5% were given to a later port (CHANGELOG 2026-12-22).
+    A stop inside the ring of a ``watched`` port (lat, lon, reach_nm) takes that port's position;
+    any other counts when a seaport is within `_PORT_REACH_NM`, which leaves out ships drifting.
+    """
+    days = pd.date_range(pd.Timestamp(lo).normalize(), hi, freq="D")
+    fixes = [
+        read_ais(
+            ais_query,
+            "SELECT mmsi, pos_ts, any_value(lat) AS lat, any_value(lon) AS lon, "
+            "any_value(sog) AS sog FROM ais_snapshots WHERE snapshot_ts >= ? AND snapshot_ts < ? "
+            "AND pos_ts IS NOT NULL AND mmsi IN (SELECT UNNEST(?::BIGINT[])) GROUP BY mmsi, pos_ts",
+            [d.to_pydatetime(), (d + pd.Timedelta(days=1)).to_pydatetime(), mmsis],
+        )
+        for d in days
+    ]
+    # A silent ship's last position is repeated the next day.
+    t = pd.concat(fixes).drop_duplicates(["mmsi", "pos_ts"])
+    t = t.sort_values(["mmsi", "pos_ts"], ignore_index=True)
+    slow = t["sog"] <= _PORT_STOP_SOG_KN  # a missing speed is not stopped
+    silent = t["pos_ts"].diff() > pd.Timedelta(hours=_STOP_SPELL_GAP_H)
+    new_spell = (t["mmsi"] != t["mmsi"].shift()) | ~slow.shift(fill_value=False) | silent
+    s = (
+        t[slow]
+        .groupby(new_spell.cumsum()[slow])
+        .agg(
+            mmsi=("mmsi", "first"),
+            arrival_ts=("pos_ts", "first"),
+            last=("pos_ts", "last"),
+            n=("pos_ts", "size"),
+            lat=("lat", "median"),
+            lon=("lon", "median"),
+        )
+    )
+    long_enough = s["last"] - s["arrival_ts"] >= pd.Timedelta(hours=_PORT_MIN_DWELL_H)
+    s = s[long_enough & (s["n"] >= _PORT_MIN_STOP_FIXES)]
+    sea = pd.read_csv(_GAZETTEER).dropna(subset=["lat", "lon"])
+    w_lat, w_lon, w_reach = (watched[c].to_numpy(float) for c in ("lat", "lon", "reach_nm"))
+    s_lat, s_lon = sea["lat"].to_numpy(float), sea["lon"].to_numpy(float)
+    rows = []
+    for r in s.itertuples():
+        lat, lon = float(r.lat), float(r.lon)
+        dist = haversine_nm_vec(w_lat, w_lon, lat, lon)
+        dist = np.where(dist <= w_reach, dist, np.inf)
+        if len(dist) and np.isfinite(dist.min()):
+            lat, lon = w_lat[dist.argmin()], w_lon[dist.argmin()]
+        elif haversine_nm_vec(s_lat, s_lon, lat, lon).min() > _PORT_REACH_NM:
+            continue
+        rows.append((int(r.mmsi), r.arrival_ts, lat, lon))
+    return pd.DataFrame(rows, columns=["mmsi", "arrival_ts", "lat", "lon"])
+
+
+def next_port_call(oof: pd.DataFrame, stops: pd.DataFrame) -> pd.DataFrame:
+    """Per (mmsi, issued_at) with port calls: the first of ``stops`` (`port_stops`) after issue."""
     nights = oof.loc[oof["kind"] != "passage", ["mmsi", "issued_at"]].drop_duplicates()
-    by = {m: g.sort_values("arrival_ts") for m, g in port_arrivals.groupby("mmsi")}
+    by = {m: g.sort_values("arrival_ts") for m, g in stops.groupby("mmsi")}
     rows = []
     for r in nights.itertuples(index=False):
         g = by.get(r.mmsi)
@@ -480,22 +544,21 @@ def next_port_call(
             (g["arrival_ts"] >= lo)
             & (g["arrival_ts"] <= r.issued_at + timedelta(days=NEXT_CALL_DAYS))
         ]
-        if hit.empty or str(hit["target_id"].iloc[0]) not in coords:
+        if hit.empty:
             continue
-        lat, lon = coords[str(hit["target_id"].iloc[0])]
-        actual = (hit["arrival_ts"].iloc[0] - r.issued_at).total_seconds() / 3600.0
-        rows.append((r.mmsi, r.issued_at, lat, lon, actual))
+        first = hit.iloc[0]
+        actual = (first["arrival_ts"] - r.issued_at).total_seconds() / 3600.0
+        rows.append((r.mmsi, r.issued_at, first["lat"], first["lon"], actual))
     return pd.DataFrame(rows, columns=["mmsi", "issued_at", "true_lat", "true_lon", "actual_h"])
 
 
-def end_to_end(
-    oof: pd.DataFrame, port_arrivals: pd.DataFrame, coords: dict, position: pd.DataFrame
-) -> dict:
+def end_to_end(oof: pd.DataFrame, stops: pd.DataFrame, position: pd.DataFrame) -> dict:
     """Error of the top port's ETA against the error had the port been known, same ship-nights.
 
     The pick is the port with the highest `p`, or, for comparison, the nearest one. The time is the
     one the gate serves. With the port known, it is the served time if that port was among the
-    calls, else distance / speed to it. ``position``: lat, lon, sog per (mmsi, issued_at).
+    calls, else distance / speed to it. ``stops``: `port_stops`. ``position``: lat, lon, sog per
+    (mmsi, issued_at).
     """
     kept = eta_gate.kept_cases(eta_gate.load_gate())
     calls = oof[oof["kind"] != "passage"].copy()
@@ -505,7 +568,7 @@ def end_to_end(
         for k, h in zip(calls["kind"], naive, strict=True)
     ]
     calls["served_h"] = np.where(use_chain, calls["chain_h"].astype(float), naive)
-    truth = next_port_call(oof, port_arrivals, coords).merge(position, on=["mmsi", "issued_at"])
+    truth = next_port_call(oof, stops).merge(position, on=["mmsi", "issued_at"])
     d = calls.merge(truth, on=["mmsi", "issued_at"])
     d["right"] = (
         haversine_nm_vec(
@@ -558,27 +621,31 @@ def end_to_end(
 # ---------------------------------------------------------------------------
 
 
-def run(issued_before: datetime, fitted_on: str | None = None) -> dict:
-    """Fit on the live ledger's calls issued before ``issued_before`` and write `PROB_FILE`."""
+def run(
+    issued_before: datetime, fitted_on: str | None = None, end_to_end_only: bool = False
+) -> dict:
+    """Fit on the live ledger's calls issued before ``issued_before`` and write `PROB_FILE`.
+
+    ``end_to_end_only`` rewrites that block alone, on the calls the committed fit was made on: the
+    fit, which serving reads, and the walk-forward stay as they are.
+    """
     from analytics.eta_labels import ANALYTICS_DB, _default_ais_query
     from analytics.eta_ledger_heard import OUT, SIGNAL_RULE_FROM
 
+    committed = json.loads(PROB_FILE.read_text()) if end_to_end_only else {}
+    if end_to_end_only:
+        issued_before = datetime.fromisoformat(committed["calls_until"]) + timedelta(seconds=1)
     conn = duckdb.connect(str(ANALYTICS_DB), read_only=True)
     try:
-        coords = {
-            str(t): (float(la), float(lo))
-            for t, la, lo in conn.execute(
-                "SELECT target_id, lat, lon FROM eta_destination_targets UNION ALL "
-                "SELECT target_id, lat, lon FROM eta_targets"
-            ).fetchall()
-        }
+        targets = conn.execute(
+            "SELECT target_id, lat, lon, reach_nm, true AS is_port FROM eta_destination_targets "
+            "UNION ALL SELECT target_id, lat, lon, reach_nm, target_type <> 'chokepoint' "
+            "FROM eta_targets"
+        ).df()
         arrivals = conn.execute(eta_ledger._ALL_ARRIVALS).df()
-        is_port = conn.execute(
-            "SELECT target_id FROM eta_targets WHERE target_type <> 'chokepoint' UNION "
-            "SELECT target_id FROM eta_destination_targets"
-        ).df()["target_id"]
     finally:
         conn.close()
+    coords = {str(r.target_id): (float(r.lat), float(r.lon)) for r in targets.itertuples()}
     heard = json.loads(OUT.read_text())["ledger_ids"]
     rows = eta_ledger._loader().load_scored("freight", since=SIGNAL_RULE_FROM, include_ids=heard)
     rows = rows[pd.to_datetime(rows["issued_at"], utc=True) < eta_ledger._utc(issued_before)]
@@ -593,29 +660,40 @@ def run(issued_before: datetime, fitted_on: str | None = None) -> dict:
     sog = (calls["gc_dist_nm"].astype(float) / calls["naive_h"].astype(float)).rename("sog")
     speed = calls[["mmsi", "issued_at"]].assign(sog=sog).groupby(["mmsi", "issued_at"]).median()
     pos = pos.merge(speed.reset_index(), on=["mmsi", "issued_at"])
-    out = {
-        "fitted_on": fitted_on or datetime.now(UTC).date().isoformat(),
-        "calls_from": calls["issued_at"].min().isoformat(),
-        "calls_until": calls["issued_at"].max().isoformat(),
-        "n_calls": len(calls),
-        **fit(f, calls["y"].to_numpy(), calls["mmsi"].to_numpy()),
-        "walk_forward": {
-            "nights_from": oof["issued_at"].min().isoformat(),
-            "nights_until": oof["issued_at"].max().isoformat(),
-            "all": score(oof),
-            "by_kind": {k: score(g) for k, g in oof.groupby("kind")},
-            "crew_agreement": [
-                {
-                    "kind": str(k),
-                    "relation": str(r),
-                    "n": len(g),
-                    "arrived": round(float(g.mean()), 4),
-                }
-                for (k, r), g in calls["y"].groupby([f["kind"], f["relation"]])
-            ],
-        },
-        "end_to_end": end_to_end(oof, arrivals[arrivals["target_id"].isin(is_port)], coords, pos),
-    }
+    stops = port_stops(
+        _default_ais_query,
+        sorted({int(m) for m in oof["mmsi"]}),
+        oof["issued_at"].min(),
+        oof["issued_at"].max() + timedelta(days=NEXT_CALL_DAYS),
+        targets[targets["is_port"]],
+    )
+    e2e = end_to_end(oof, stops, pos)
+    if end_to_end_only:
+        out = {**committed, "end_to_end": e2e}
+    else:
+        out = {
+            "fitted_on": fitted_on or datetime.now(UTC).date().isoformat(),
+            "calls_from": calls["issued_at"].min().isoformat(),
+            "calls_until": calls["issued_at"].max().isoformat(),
+            "n_calls": len(calls),
+            **fit(f, calls["y"].to_numpy(), calls["mmsi"].to_numpy()),
+            "walk_forward": {
+                "nights_from": oof["issued_at"].min().isoformat(),
+                "nights_until": oof["issued_at"].max().isoformat(),
+                "all": score(oof),
+                "by_kind": {k: score(g) for k, g in oof.groupby("kind")},
+                "crew_agreement": [
+                    {
+                        "kind": str(k),
+                        "relation": str(r),
+                        "n": len(g),
+                        "arrived": round(float(g.mean()), 4),
+                    }
+                    for (k, r), g in calls["y"].groupby([f["kind"], f["relation"]])
+                ],
+            },
+            "end_to_end": e2e,
+        }
     PROB_FILE.write_text(json.dumps(out, indent=1) + "\n")
     load_model.cache_clear()
     return out
@@ -630,6 +708,12 @@ if __name__ == "__main__":
         default=datetime.now(UTC).replace(tzinfo=None),
         help="use only calls issued before this UTC time (default: now)",
     )
-    result = run(ap.parse_args().issued_before)
+    ap.add_argument(
+        "--end-to-end-only",
+        action="store_true",
+        help="rewrite only the wrong-port score, on the committed fit's calls; the fit stays",
+    )
+    args = ap.parse_args()
+    result = run(args.issued_before, end_to_end_only=args.end_to_end_only)
     print(json.dumps({k: result[k] for k in ("n_calls", "walk_forward", "end_to_end")}, indent=1))
     print({c: round(w, 2) for c, w in zip(result["columns"], result["weights"], strict=True)})

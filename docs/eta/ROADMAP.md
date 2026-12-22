@@ -102,13 +102,9 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
 - [ ] Publish the calibration of the logged `p_arrive` on live calls beside the walk-forward, once 30
       calls per band have passed their deadline (from about 2026-12-28). Then refit
       (`python -m analytics.eta_arrival_prob`) if it has drifted.
-- [ ] List the right port more often (63% today): the crew's port first, then the ship's past ports, not
+- [ ] List the right port more often (54% today): the crew's port first, then the ship's past ports, not
       only the three nearest ahead. It changes which calls are issued, so before 2027-02-01 it needs a note
       in [`PREREG-gate-amendments.md`](PREREG-gate-amendments.md).
-
-- [ ] **Correct the published right-port score** (CHANGELOG 2026-12-22): take the true next stop from the raw
-      tracks in `eta_arrival_prob.end_to_end`, not from our arrival tables. 51% instead of 58%. Changes no call,
-      so it need not wait for the locked test.
 
 ## Phase E6 - Independent labels and coverage
 

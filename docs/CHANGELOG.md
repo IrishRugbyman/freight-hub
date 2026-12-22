@@ -4,6 +4,23 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-22 - The right-port score uses the ship's real next stop
+
+`eta_arrival_prob.port_stops` finds every stop of 2 h or more from the positions received, at any port, and
+`end_to_end` scores against those (why: next entry). Published figures, same calls:
+
+| | Before | Now |
+|---|---|---|
+| Likeliest port is right | 58.5% | 51.0% (49 to 53) |
+| Nearest port is right | 46.9% | 41.9% |
+| True port on the list | 62.7% | 53.8% |
+| Median error, likeliest port | 7.7 h | 8.2 h |
+| Median error, had we known the port | 4.3 h | 3.3 h |
+| Mean cost of a wrong port | 4.3 h | 7.0 h (6.0 to 7.9) |
+
+`python -m analytics.eta_arrival_prob --end-to-end-only` rewrites that block of the committed file and nothing else:
+the fit behind the chances shown on the site is unchanged, and so are the ETAs and the ledger.
+
 ## 2026-12-22 - Audit of the ETA scorer and arrival labels
 
 **Method.** 17,427 live calls (5,391 ships) issued 2026-11-09 to 12-13, checked against the positions really received

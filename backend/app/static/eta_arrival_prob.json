@@ -679,42 +679,42 @@
   ]
  },
  "end_to_end": {
-  "ship_nights": 5988,
-  "ship_nights_with_a_port_call": 2459,
-  "true_port_listed": 0.6271,
+  "ship_nights": 6116,
+  "ship_nights_with_a_port_call": 3228,
+  "true_port_listed": 0.5378,
   "next_call_days": 7,
   "likeliest": {
-   "right_port": 0.5848,
+   "right_port": 0.5096,
    "right_port_ci": [
-    0.5648,
-    0.6056
+    0.4913,
+    0.5278
    ],
-   "end_to_end_med_abs_err_h": 7.66,
-   "known_port_med_abs_err_h": 4.3,
-   "med_abs_err_when_right_h": 2.66,
-   "med_abs_err_when_wrong_h": 32.1,
-   "right_and_within_6h": 0.3916,
-   "mean_err_cost_of_wrong_port_h": 4.26,
+   "end_to_end_med_abs_err_h": 8.16,
+   "known_port_med_abs_err_h": 3.28,
+   "med_abs_err_when_right_h": 2.46,
+   "med_abs_err_when_wrong_h": 28.65,
+   "right_and_within_6h": 0.3532,
+   "mean_err_cost_of_wrong_port_h": 6.98,
    "mean_err_cost_ci": [
-    3.4056,
-    5.1119
+    6.0321,
+    7.9439
    ]
   },
   "nearest": {
-   "right_port": 0.4685,
+   "right_port": 0.4188,
    "right_port_ci": [
-    0.4478,
-    0.4895
+    0.3998,
+    0.4376
    ],
-   "end_to_end_med_abs_err_h": 8.63,
-   "known_port_med_abs_err_h": 4.3,
-   "med_abs_err_when_right_h": 2.05,
-   "med_abs_err_when_wrong_h": 25.22,
-   "right_and_within_6h": 0.3408,
-   "mean_err_cost_of_wrong_port_h": 4.96,
+   "end_to_end_med_abs_err_h": 8.83,
+   "known_port_med_abs_err_h": 3.28,
+   "med_abs_err_when_right_h": 2.01,
+   "med_abs_err_when_wrong_h": 24.75,
+   "right_and_within_6h": 0.3107,
+   "mean_err_cost_of_wrong_port_h": 7.37,
    "mean_err_cost_ci": [
-    4.1248,
-    5.7617
+    6.5231,
+    8.2753
    ]
   }
  }
