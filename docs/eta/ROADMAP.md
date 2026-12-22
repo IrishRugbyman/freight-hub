@@ -106,6 +106,10 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
       only the three nearest ahead. It changes which calls are issued, so before 2027-02-01 it needs a note
       in [`PREREG-gate-amendments.md`](PREREG-gate-amendments.md).
 
+- [ ] **Correct the published right-port score** (CHANGELOG 2026-12-22): take the true next stop from the raw
+      tracks in `eta_arrival_prob.end_to_end`, not from our arrival tables. 51% instead of 58%. Changes no call,
+      so it need not wait for the locked test.
+
 ## Phase E6 - Independent labels and coverage
 
 *Goal: measure label quality with data the miner did not produce.*
@@ -117,6 +121,10 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
 - [ ] Do the same with GFW port visits once Phase 5 of `docs/ROADMAP.md` has the fetcher.
 - [ ] Add coverage boxes for the highest-value unobservable ports (Hamburg, Wilhelmshaven, Milford
       Haven), if the collector's subscription allows it.
+
+- [ ] **After 2027-02-08, not before** (the locked test scores by today's rules), from the audit of 2026-12-22:
+      settle a strait passage only once the ship has left the ring; leave out ships that stop inside it; let a ship
+      that stays around a port have more than one arrival.
 
 ## Phase E7 - Congestion features
 

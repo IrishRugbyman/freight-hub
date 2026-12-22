@@ -20,3 +20,15 @@ reported-port share of H5. H1 to H3 cover guessed ports, whose targets and ETAs 
 **The first night.** Its 545 calls, 101 of them for reported ports (16 at 12-24 h), were issued under
 the old rule. They stay in the test, as registered. H4 and H5 are also published without that night's
 reported-port calls, for information only: the registered version decides.
+
+## 2026-12-22 - Known scoring flaws, left as they are
+
+An audit of calls issued up to 2026-12-13 found three flaws in how outcomes are settled (`docs/CHANGELOG.md`, same
+date): strait passages settled while the ship is still approaching (6% of them), ships that stop inside a strait's ring
+(9%), and later port calls missed when a ship never leaves the ring (1.5% to 4.4% of expired calls).
+
+**What changes.** Nothing. The registered test scores by the ledger's own rules, so these stay until it has run.
+They touch H5 and the strait cases most. H1 to H4 are port cases: a missed call is left out of them, not misjudged.
+
+**What had been seen.** The audit read no outcome of a covered call. The public record, which pools covered and earlier
+calls, was read the day before.

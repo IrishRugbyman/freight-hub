@@ -4,6 +4,48 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-22 - Audit of the ETA scorer and arrival labels
+
+**Method.** 17,427 live calls (5,391 ships) issued 2026-11-09 to 12-13, checked against the positions really received
+(`pos_ts`): stops of 2 h or more were found again from the raw tracks, with the miner's thresholds but without its
+rings. Nothing served and no ledger row was changed.
+
+**Wrong: the right-port score is too high.** `end_to_end` looks for the ship's next port call in our arrival tables.
+Those hold reported ports only for ships already called there, so a stop elsewhere was dropped, or replaced by a later
+stop at a port we do watch. Same scorer, same calls (issued to 12-11), true next stop from the raw tracks:
+
+| | Published | Today's tables | Raw next stop, near a seaport |
+|---|---|---|---|
+| Likeliest port is right | 58.5% | 57.6% | **51.0%** (49 to 53) |
+| Nearest port is right | 46.9% | 45.7% | 41.9% |
+| True port on the list | 62.7% | 61.8% | 53.8% |
+| Right port and within 6 h | 39.2% | 37.8% | 35.3% |
+
+Of 3,228 true next stops, 20% were missing from our truth and 5.5% were given another port. Ports left out because the
+ledger had logged them on an earlier night explain 3% of the unlisted ones.
+
+**Flawed, small effect:**
+
+- **Strait passages scored too early.** An approach still open when the miner runs is stored as if it ended there, and
+  the ledger settles it for good. 97 of 1,534 passages (6%) were scored on an arrival that later moved. Median error
+  0.57 h, 0.58 h with the final times.
+- **Ships that stop inside a strait's ring** are 9% of passages, with a median error of 9.6 h against 0.46 h for the rest.
+  Closest approach means little for them.
+- **One arrival per stay.** A ship that never leaves a ring for 24 h gets one arrival, so its later calls there expire.
+  168 of 11,161 expired guessed calls (1.5%) and 86 of 1,964 reported ones (4.4%), a third of them at Durban. The
+  arrival rate of reported ports would be 27.6%, not 24.3%.
+
+**Holds up:**
+
+- Port arrival times: 99% within an hour of the raw track.
+- Stored errors and interval flags: all 3,657 recomputed, no difference.
+- Position age at issue: median 5 minutes. Allowing for it changes no conclusion.
+- Repeated positions are about 40% of backtest samples beyond 24 h, but distance / speed does as well on them.
+
+**Read the 24-48 h backtest with care.** In 49% of its port samples (audited ships, fresh positions) the ship stopped
+somewhere else first, so it was not yet on its way. That does not explain the model's lead: on live arrivals at 24-48 h
+true lead without such a stop, the model is at 7.9 h against 18.8 h (94 arrivals, chosen after the fact).
+
 ## 2026-12-21 - ML scoring 6 times faster, and phase 10 closed
 
 **Resumed nights read live (10.5).** 12-18 to 12-21: all 96 targets resumed every night, stage 7b takes 47 to 58 s
