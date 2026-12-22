@@ -286,6 +286,10 @@ serving share `features`, which may read only what was known at issue. `--end-to
 score and leaves the fit alone; its truth is `port_stops` (raw tracks), never the mined arrival tables. Not the destination predictor's
 `prob`, which assumes the right port is on the shortlist.
 
+**`port_list` ranks a ship's likely next ports, offline** (2026-12-22). Its tables may hold only stops and voyages known
+at issue: a voyage still open at issue must never enter them (pinned in `tests/test_port_list.py`). `port_list_judge` was
+run once under the hash-locked `docs/eta/PREREG-port-list.md`: do not edit either file's rule and rerun it as a test.
+
 **A cached route is only valid for the coordinates it was routed to** (`eta_route_cache.target_lat`,
 `target_lon`). A rebuilt port table used to leave old distances behind. Baselines in
 `analytics/baselines/*.csv` exist to be beaten - regenerate them only deliberately.

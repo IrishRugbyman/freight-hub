@@ -4,6 +4,38 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-22 - A ranked list names the next port 81% of the time, against 51%
+
+**What it is.** `analytics.port_list` lists the ports a ship may stop at next and ranks them with a LightGBM classifier.
+To the crew's port and the nearest ones ahead it adds what earlier ships did: where ships with the same message
+stopped, where ships in the same waters on the same course stopped, the usual next port after the last one, and the
+ship's own past ports. Offline only: nothing served reads it.
+
+**Test**, locked before the look (`docs/eta/PREREG-port-list.md`), run once on the 3,228 ship-nights behind the published
+score (2026-11-14 to 12-11). The ranker was fitted on 09-21 to 10-25. All four hypotheses pass (Holm p 0.0004).
+
+| | Published | New list | Gain (95%) |
+|---|---|---|---|
+| First port is right | 51.0% | **80.6%** | 27.7 to 31.6 points |
+| True port listed, same number of ports | 53.8% | 85.5% | 29.9 to 33.7 points |
+| Right port and within 6 h | 35.3% | 51.6% | |
+| Median error of the first port's time | 8.2 h | 4.1 h | |
+| Mean error | 27.2 h | 22.3 h | 4.2 to 5.8 h |
+| First port is right, next stop over 20 nm away | 47.9% | 75.1% | |
+
+With 3 ports the true one is listed 89.8% of the time, with 5 ports 92.6%.
+
+**The time is better only near the port.** Under 12 h the median error falls from 2.7 to 1.5 h. From 24 to 48 h it does not
+improve (18.7 h, now 19.7 h) although the right port goes from 45% to 79%: that far out, ships stop later than
+distance / speed says.
+
+**Against today's rule itself** (the crew's port, else the nearest one ahead; 64.2%) the gain is 14.8 to 17.9 points. That
+rule does better than the published score mostly because it keeps the crew's port under 10 nm, which serving drops as
+"already there". Without those ports it is right 52.7% of the time (checked after the test).
+
+**Limits.** One autumn, and stops our AIS hears. The ranker needs refitting as messages and trades change; how fast it
+ages has not been measured.
+
 ## 2026-12-22 - The right-port score uses the ship's real next stop
 
 `eta_arrival_prob.port_stops` finds every stop of 2 h or more from the positions received, at any port, and
