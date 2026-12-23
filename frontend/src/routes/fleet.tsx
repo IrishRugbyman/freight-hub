@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { Download, ArrowUpDown, ArrowUp, ArrowDown, AlertTriangle, ShieldAlert, Shield, Activity } from 'lucide-react'
 import {
@@ -128,8 +128,9 @@ function KpiTile({
   )
 }
 
-function FleetKPIBar({ kpis, onHighRisk, onCritical, onOfac }: {
+function FleetKPIBar({ kpis, onElevated, onHighRisk, onCritical, onOfac }: {
   kpis: FleetKPIs
+  onElevated: () => void
   onHighRisk: () => void
   onCritical: () => void
   onOfac: () => void
@@ -149,7 +150,7 @@ function FleetKPIBar({ kpis, onHighRisk, onCritical, onOfac }: {
           sub="score >= 25"
           color={RISK_TEXT.elevated}
           icon={<Activity size={10} />}
-          onClick={onHighRisk}
+          onClick={onElevated}
         />
         <KpiTile
           label="High Risk"
@@ -199,10 +200,10 @@ function FleetPage() {
   const [ownerInput, setOwnerInput] = useState(search.owner ?? '')
   const debouncedQ = useDebounce(qInput, 350)
   const debouncedOwner = useDebounce(ownerInput, 350)
-  const firstRender = useRef(true)
 
   useEffect(() => {
-    if (firstRender.current) { firstRender.current = false; return }
+    // Nothing typed since the URL was set (page load, Clear, a tile): keep its page number.
+    if (debouncedQ === (search.q ?? '')) return
     navigate({
       search: (prev) => ({ ...prev, q: debouncedQ || undefined, page: undefined }),
       replace: true,
@@ -210,7 +211,7 @@ function FleetPage() {
   }, [debouncedQ])
 
   useEffect(() => {
-    if (firstRender.current) return
+    if (debouncedOwner === (search.owner ?? '')) return
     navigate({
       search: (prev) => ({ ...prev, owner: debouncedOwner || undefined, page: undefined }),
       replace: true,
@@ -258,15 +259,12 @@ function FleetPage() {
     navigate({ search: {}, replace: true })
   }
 
-  // The tile counts every ship type, so its list starts from no other filter.
-  function showSanctioned() {
+  // A tile counts the whole registry, every ship type, so its list starts from no other filter.
+  function showTile(filter: Pick<FleetParams, 'risk_min' | 'ofac_only'>) {
     setQInput('')
     setOwnerInput('')
-    navigate({ search: { ofac_only: true, types: 'all' }, replace: true })
-  }
-
-  function showRiskFrom(risk_min: number) {
-    set({ risk_min, ofac_only: undefined, sort: 'risk_score', order: 'desc' })
+    const byRisk = filter.risk_min != null && ({ sort: 'risk_score', order: 'desc' } as const)
+    navigate({ search: { ...filter, ...byRisk, types: 'all' }, replace: true })
   }
 
   const hasFilters = !!(
@@ -294,9 +292,10 @@ function FleetPage() {
       {kpisData && (
         <FleetKPIBar
           kpis={kpisData}
-          onHighRisk={() => showRiskFrom(50)}
-          onCritical={() => showRiskFrom(75)}
-          onOfac={showSanctioned}
+          onElevated={() => showTile({ risk_min: 25 })}
+          onHighRisk={() => showTile({ risk_min: 50 })}
+          onCritical={() => showTile({ risk_min: 75 })}
+          onOfac={() => showTile({ ofac_only: true })}
         />
       )}
       {/* Filter bar */}
@@ -412,7 +411,7 @@ function FleetPage() {
 
           {/* High risk preset */}
           <button
-            onClick={() => showRiskFrom(50)}
+            onClick={() => set({ risk_min: 50, sort: 'risk_score', order: 'desc' })}
             className={`h-7 rounded border px-2 text-xs transition-colors ${
               search.risk_min === 50
                 ? 'border-red-400/40 bg-red-400/10 text-red-400'

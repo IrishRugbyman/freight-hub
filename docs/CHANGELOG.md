@@ -4,6 +4,13 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-23 - Every Fleet tile opens the list it counts
+
+Elevated (score 25 and over) opened the list for 50 and over, and all three risk tiles kept the page's default of tankers and bulk carriers
+while counting every ship type. Each tile now drops the other filters and shows all types, so number and list agree (6,733 / 2,801 / 858 / 173).
+The "High risk" button in the filter bar still adds to the filters already set. Reloading `/fleet` also keeps the page number: the search-box
+effect ran on load and reset it to page 1.
+
 ## 2026-12-23 - The OFAC tile lists only sanctioned ships
 
 On `/fleet` the tile opened the list of risk scores of 75 and over, which mixes the 173 sanctioned ships with others. `/api/fleet` and its CSV
