@@ -7749,6 +7749,7 @@ export interface operations {
                 detention_min?: number | null;
                 risk_min?: number | null;
                 live_only?: boolean;
+                ofac_only?: boolean;
                 sort?: string;
                 order?: string;
                 page?: number;
@@ -7819,6 +7820,7 @@ export interface operations {
                 detention_min?: number | null;
                 risk_min?: number | null;
                 live_only?: boolean;
+                ofac_only?: boolean;
                 types?: string | null;
             };
             header?: never;

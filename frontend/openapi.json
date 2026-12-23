@@ -15813,6 +15813,16 @@
           },
           {
             "in": "query",
+            "name": "ofac_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Ofac Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "sort",
             "required": false,
             "schema": {
@@ -16154,6 +16164,16 @@
             "schema": {
               "default": false,
               "title": "Live Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ofac_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Ofac Only",
               "type": "boolean"
             }
           },

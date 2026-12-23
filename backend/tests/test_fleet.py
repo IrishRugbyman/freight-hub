@@ -1134,3 +1134,64 @@ def test_type_group_clause_does_not_match_offshore_as_ore():
     assert "%ore%" not in patterns
     assert clause.count("ILIKE") == len(patterns)
     assert type_group_clause(None) is None
+
+
+# ---- ofac_only filter ----
+
+
+def _make_ofac_client(tmp_path, monkeypatch) -> TestClient:
+    """Two sanctioned ships of different types, a critical unlisted one, and one never checked."""
+    ais_file = tmp_path / "ais.duckdb"
+    ais_conn = duckdb.connect(str(ais_file))
+    ais_conn.execute(_AIS_SCHEMA)
+    ais_conn.close()
+
+    ships = [
+        ("LISTED TANKER", "Crude Oil Tanker", 100, True),
+        ("LISTED BOXSHIP", "Container Ship", 100, True),
+        ("CRITICAL UNLISTED", "Crude Oil Tanker", 90, False),
+        ("NEVER CHECKED", "Bulk Carrier", 80, None),
+    ]
+    setup_pg_vessels(
+        monkeypatch,
+        [
+            {
+                "imo": 9800001 + i,
+                "ship_name": name,
+                "ship_type": ship_type,
+                "risk_score": score,
+                "ofac_sanctioned": listed,
+                "fetch_ok": True,
+                "fetched_ts": _NOW,
+            }
+            for i, (name, ship_type, score, listed) in enumerate(ships)
+        ],
+    )
+    monkeypatch.setenv("AIS_POSITIONS_DB", str(ais_file))
+    from app.main import app
+
+    return TestClient(app)
+
+
+def test_fleet_ofac_only_lists_every_sanctioned_ship_and_no_other(tmp_path, monkeypatch):
+    client = _make_ofac_client(tmp_path, monkeypatch)
+    r = client.get("/api/fleet?ofac_only=true&types=all")
+    assert _names(r) == {"LISTED TANKER", "LISTED BOXSHIP"}
+    assert r.json()["total"] == client.get("/api/fleet/kpis").json()["ofac_count"]
+
+
+def test_fleet_ofac_only_combines_with_ship_type(tmp_path, monkeypatch):
+    client = _make_ofac_client(tmp_path, monkeypatch)
+    assert _names(client.get("/api/fleet?ofac_only=true&types=tanker,bulk")) == {"LISTED TANKER"}
+
+
+def test_fleet_without_ofac_only_keeps_unlisted_ships(tmp_path, monkeypatch):
+    client = _make_ofac_client(tmp_path, monkeypatch)
+    assert client.get("/api/fleet").json()["total"] == 4
+
+
+def test_fleet_ofac_only_applies_to_csv_export(tmp_path, monkeypatch):
+    client = _make_ofac_client(tmp_path, monkeypatch)
+    text = client.get("/api/fleet/export?ofac_only=true").text
+    assert "LISTED TANKER" in text and "LISTED BOXSHIP" in text
+    assert "CRITICAL UNLISTED" not in text and "NEVER CHECKED" not in text

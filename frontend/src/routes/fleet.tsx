@@ -31,6 +31,7 @@ export const Route = createFileRoute('/fleet')({
     detention_min: typeof s.detention_min === 'number' ? s.detention_min : undefined,
     risk_min: typeof s.risk_min === 'number' ? s.risk_min : undefined,
     live_only: s.live_only === true || s.live_only === 'true',
+    ofac_only: s.ofac_only === true || s.ofac_only === 'true' || undefined,
     sort: typeof s.sort === 'string' ? s.sort : undefined,
     order: s.order === 'desc' ? 'desc' : s.order === 'asc' ? 'asc' : undefined,
     page: typeof s.page === 'number' ? s.page : undefined,
@@ -257,11 +258,22 @@ function FleetPage() {
     navigate({ search: {}, replace: true })
   }
 
+  // The tile counts every ship type, so its list starts from no other filter.
+  function showSanctioned() {
+    setQInput('')
+    setOwnerInput('')
+    navigate({ search: { ofac_only: true, types: 'all' }, replace: true })
+  }
+
+  function showRiskFrom(risk_min: number) {
+    set({ risk_min, ofac_only: undefined, sort: 'risk_score', order: 'desc' })
+  }
+
   const hasFilters = !!(
     search.q || search.flag || search.owner || search.paris_mou ||
     search.tokyo_mou || search.class_society || search.pi_club ||
     search.kind || search.segment || search.detention_min != null ||
-    search.risk_min != null || search.live_only ||
+    search.risk_min != null || search.live_only || search.ofac_only ||
     (search.types != null && search.types !== DEFAULT_TYPES)
   )
 
@@ -282,9 +294,9 @@ function FleetPage() {
       {kpisData && (
         <FleetKPIBar
           kpis={kpisData}
-          onHighRisk={() => set({ risk_min: 50, sort: 'risk_score', order: 'desc' })}
-          onCritical={() => set({ risk_min: 75, sort: 'risk_score', order: 'desc' })}
-          onOfac={() => set({ risk_min: 75, sort: 'risk_score', order: 'desc' })}
+          onHighRisk={() => showRiskFrom(50)}
+          onCritical={() => showRiskFrom(75)}
+          onOfac={showSanctioned}
         />
       )}
       {/* Filter bar */}
@@ -387,9 +399,20 @@ function FleetPage() {
             Live only
           </label>
 
+          {/* Sanctioned only toggle */}
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              className="accent-primary"
+              checked={search.ofac_only === true}
+              onChange={(e) => set({ ofac_only: e.target.checked || undefined })}
+            />
+            OFAC only
+          </label>
+
           {/* High risk preset */}
           <button
-            onClick={() => set({ risk_min: 50, sort: 'risk_score', order: 'desc' })}
+            onClick={() => showRiskFrom(50)}
             className={`h-7 rounded border px-2 text-xs transition-colors ${
               search.risk_min === 50
                 ? 'border-red-400/40 bg-red-400/10 text-red-400'

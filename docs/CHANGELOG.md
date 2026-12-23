@@ -4,6 +4,13 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-23 - The OFAC tile lists only sanctioned ships
+
+On `/fleet` the tile opened the list of risk scores of 75 and over, which mixes the 173 sanctioned ships with others. `/api/fleet` and its CSV
+export now take `ofac_only`, and the tile uses it. It also drops the other filters and shows every ship type, because the tile counts them all:
+36 of the 173 are not tankers or bulk carriers, the page's default. An "OFAC only" box in the filter bar shows the filter and
+combines with the rest. The High Risk and Critical tiles switch it off.
+
 ## 2026-12-23 - Browsers check for a new version on every visit
 
 nginx sent no `Cache-Control`, so a browser guessed how long to keep a page and could show the old site after a deploy (seen while testing

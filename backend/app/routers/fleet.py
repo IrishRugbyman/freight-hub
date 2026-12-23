@@ -44,6 +44,7 @@ def fleet(
     detention_min: float | None = None,
     risk_min: int | None = None,
     live_only: bool = False,
+    ofac_only: bool = False,
     sort: str = "ship_name",
     order: str = "asc",
     page: int = 1,
@@ -67,6 +68,7 @@ def fleet(
         detention_min=detention_min,
         risk_min=risk_min,
         live_only=live_only,
+        ofac_only=ofac_only,
         sort=sort,
         order=order,
         page=page,
@@ -305,6 +307,7 @@ def fleet_export(
     detention_min: float | None = None,
     risk_min: int | None = None,
     live_only: bool = False,
+    ofac_only: bool = False,
     types: str | None = None,
 ):
     """Download current filtered fleet as CSV."""
@@ -325,6 +328,7 @@ def fleet_export(
         detention_min=detention_min,
         risk_min=risk_min,
         live_only=live_only,
+        ofac_only=ofac_only,
         types=types,
     )
     return StreamingResponse(

@@ -129,6 +129,7 @@ def _load_registry(
     detention_min: float | None,
     risk_min: int | None = None,
     types: str | None = None,
+    ofac_only: bool = False,
 ) -> pd.DataFrame:
     where = ["fetch_ok = true"]
     params: list = []
@@ -178,6 +179,8 @@ def _load_registry(
     if risk_min is not None:
         where.append("risk_score >= %s")
         params.append(risk_min)
+    if ofac_only:
+        where.append("ofac_sanctioned = true")
 
     # Select only Equasis registry columns; live-position columns (mmsi, kind, segment,
     # region, lat, lon, sog, live_name) come from the subsequent live_positions join.
@@ -209,6 +212,7 @@ def query_fleet(
     detention_min: float | None = None,
     risk_min: int | None = None,
     live_only: bool = False,
+    ofac_only: bool = False,
     sort: str = "ship_name",
     order: str = "asc",
     page: int = 1,
@@ -235,6 +239,7 @@ def query_fleet(
         detention_min,
         risk_min,
         types=types,
+        ofac_only=ofac_only,
     )
 
     if reg_df.empty:
@@ -430,6 +435,7 @@ def export_csv(
     detention_min: float | None = None,
     risk_min: int | None = None,
     live_only: bool = False,
+    ofac_only: bool = False,
     types: str | None = None,
 ) -> str:
     # Reuse query_fleet but fetch all pages at once
@@ -449,6 +455,7 @@ def export_csv(
         detention_min,
         risk_min,
         types=types,
+        ofac_only=ofac_only,
     )
     if reg_df.empty:
         return "imo,ship_name,flag,owner\n"

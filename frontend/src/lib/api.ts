@@ -330,6 +330,8 @@ export interface FleetParams {
   detention_min?: number
   risk_min?: number
   live_only?: boolean
+  /** Only ships on the OFAC sanctions list. */
+  ofac_only?: boolean
   sort?: string
   order?: 'asc' | 'desc'
   page?: number
@@ -354,6 +356,7 @@ function fleetUrl(p: FleetParams): string {
   if (p.detention_min != null) q.set('detention_min', String(p.detention_min))
   if (p.risk_min != null) q.set('risk_min', String(p.risk_min))
   if (p.live_only) q.set('live_only', 'true')
+  if (p.ofac_only) q.set('ofac_only', 'true')
   if (p.sort) q.set('sort', p.sort)
   if (p.order) q.set('order', p.order)
   if (p.page && p.page > 1) q.set('page', String(p.page))
