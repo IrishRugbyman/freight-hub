@@ -174,7 +174,7 @@ CREATE TABLE live_positions (
 CREATE TABLE ais_snapshots (
     snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
     region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-    sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+    sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
     PRIMARY KEY (snapshot_ts, mmsi)
 );
 """
@@ -346,7 +346,7 @@ def test_crawl_aborts_on_lock(tmp_path, monkeypatch):
     reg_file = tmp_path / "registry.duckdb"
 
     # Stub out network-touching deps: OFAC list + event counts.
-    monkeypatch.setattr("registry.ofac.fetch_sanctioned_imos", lambda: set())
+    monkeypatch.setattr("registry.crawl.fetch_sanctioned_imos", lambda: set())
 
     calls = []
 

@@ -5,7 +5,7 @@ read-only to discover candidate IMOs, then scrapes Equasis at a polite rate.
 
 Run:
     cd backend
-    python -m registry.crawl [--limit N] [--dry-run]
+    python -m registry.crawl [--limit N] [--dry-run] [--sanctions-only]
 
 Priority order per run:
   1. IMOs currently live that have never been fetched
@@ -16,6 +16,7 @@ Priority order per run:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import os
@@ -31,6 +32,8 @@ from app.db import analytics_db_path as _analytics_db_path
 from app.db import query as _db_query
 from app.equasis import EquasisAccountLocked, get_ship_info
 
+from registry.ofac import SanctionsListError, fetch_sanctioned_imos
+from registry.risk import OFAC_INDICATOR
 from registry.risk import risk_score as _risk_score
 
 _PG_DSN = os.environ.get("DATABASE_URL", "postgresql:///market_data")
@@ -239,20 +242,17 @@ def run(
     except Exception as exc:
         logger.debug("Could not load event counts: %s", exc)
 
-    # Fetch OFAC SDN sanctioned vessel IMOs (non-fatal if network is unavailable)
-    from .ofac import fetch_sanctioned_imos
-
-    sanctioned_imos: set[int] = fetch_sanctioned_imos()
-    logger.info("OFAC: %d sanctioned vessel IMOs loaded", len(sanctioned_imos))
-
-    # Update ofac_sanctioned flag for all vessels already in the registry
-    if sanctioned_imos and not reg_df.empty:
-        for imo_val in reg_df["imo"].astype(int).tolist():
-            flag_val = imo_val in sanctioned_imos
-            reg_conn.execute(
-                "UPDATE vessel_registry SET ofac_sanctioned = ? WHERE imo = ?",
-                [flag_val, imo_val],
-            )
+    # An unreadable list means unknown: the stored flags stay, the crawl goes on, and the
+    # run fails at the end so that the alert goes out.
+    sanctioned_imos: set[int] | None = None
+    sanctions_error: SanctionsListError | None = None
+    try:
+        sanctioned_imos = fetch_sanctioned_imos()
+    except SanctionsListError as exc:
+        sanctions_error = exc
+        logger.error("sanctions flags not refreshed: %s", exc)
+    if sanctioned_imos and not dry_run:
+        refresh_sanctions(reg_conn, sanctioned_imos)
 
     n_new = n_refreshed = n_failed = 0
     existing_imos = set(reg_df["imo"].astype(int).tolist()) if not reg_df.empty else set()
@@ -283,7 +283,7 @@ def run(
         fetch_ok = data is not None and bool(_meaningful & data.keys())
 
         if fetch_ok:
-            is_sanctioned = imo in sanctioned_imos
+            is_sanctioned = None if sanctioned_imos is None else imo in sanctioned_imos
             score, indicators = _risk_score(
                 imo=imo,
                 ship_type=data.get("ship_type"),
@@ -296,7 +296,7 @@ def run(
                 event_counts=event_counts_by_imo.get(imo, {}),
                 owner=data.get("owner"),
                 single_ship_owner=bool(data.get("owner") and data["owner"] in single_ship_owners),
-                ofac_sanctioned=is_sanctioned,
+                ofac_sanctioned=bool(is_sanctioned),
             )
             mmsi = imo_to_mmsi.get(imo)
             _upsert(reg_conn, imo, mmsi, data, now, score, json.dumps(indicators), is_sanctioned)
@@ -323,6 +323,54 @@ def run(
         )
 
     reg_conn.close()
+    if sanctions_error is not None:
+        raise sanctions_error
+
+
+def refresh_sanctions(reg_conn: duckdb.DuckDBPyConnection, sanctioned_imos: set[int]) -> int:
+    """Set ``ofac_sanctioned`` on every known vessel, in the registry file and in PG.
+
+    PG ``vessels`` is what the API reads. A listed vessel's stored score goes to 100 at once,
+    and one taken off the list loses the score that the listing gave it until its next fetch.
+    Returns the number of listed vessels in PG.
+    """
+    if not sanctioned_imos:
+        raise ValueError("an empty sanctions list would mark every vessel as clear")
+    imos = sorted(sanctioned_imos)
+    reg_conn.execute(
+        "UPDATE vessel_registry SET ofac_sanctioned = (imo IN (SELECT unnest(?::BIGINT[])))", [imos]
+    )
+    indicators = json.dumps([OFAC_INDICATOR])
+    with contextlib.closing(psycopg2.connect(_PG_DSN)) as pg, pg, pg.cursor() as cur:
+        cur.execute(
+            "UPDATE vessels SET ofac_sanctioned = (imo = ANY(%s)) "
+            "WHERE ofac_sanctioned IS DISTINCT FROM (imo = ANY(%s))",
+            [imos, imos],
+        )
+        cur.execute(
+            "UPDATE vessels SET risk_score = 100, risk_indicators = %s "
+            "WHERE ofac_sanctioned AND fetch_ok AND risk_indicators IS DISTINCT FROM %s",
+            [indicators, indicators],
+        )
+        cur.execute(
+            "UPDATE vessels SET risk_score = NULL, risk_indicators = NULL "
+            "WHERE NOT ofac_sanctioned AND risk_indicators = %s",
+            [indicators],
+        )
+        cur.execute(
+            "SELECT count(*), count(*) FILTER (WHERE fetch_ok) FROM vessels WHERE ofac_sanctioned"
+        )
+        known, in_registry = cur.fetchone()
+    logger.info(
+        "OFAC: %d listed vessels, %d known to us, %d in the registry", len(imos), known, in_registry
+    )
+    return known
+
+
+def refresh_sanctions_only(reg_path: Path | None = None) -> int:
+    """Refresh the sanctions flags without fetching anything from Equasis."""
+    with contextlib.closing(duckdb.connect(str(reg_path or _REGISTRY_DB))) as reg_conn:
+        return refresh_sanctions(reg_conn, fetch_sanctioned_imos())
 
 
 def _upsert(
@@ -417,7 +465,7 @@ def _upsert(
                 fetch_ok = EXCLUDED.fetch_ok,
                 risk_score = EXCLUDED.risk_score,
                 risk_indicators = EXCLUDED.risk_indicators,
-                ofac_sanctioned = EXCLUDED.ofac_sanctioned,
+                ofac_sanctioned = COALESCE(EXCLUDED.ofac_sanctioned, vessels.ofac_sanctioned),
                 updated_at = now()
             """,
             values,
@@ -452,5 +500,11 @@ if __name__ == "__main__":
         help=f"Max vessels to fetch per run (default {_MAX_PER_RUN})",
     )
     parser.add_argument("--dry-run", action="store_true", help="Print candidates without fetching")
+    parser.add_argument(
+        "--sanctions-only", action="store_true", help="Refresh the OFAC flags, no Equasis fetch"
+    )
     args = parser.parse_args()
-    run(limit=args.limit, dry_run=args.dry_run)
+    if args.sanctions_only:
+        refresh_sanctions_only()
+    else:
+        run(limit=args.limit, dry_run=args.dry_run)

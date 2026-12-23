@@ -38,6 +38,7 @@ _IG_CLUBS = [
 # Scoring weights (0-100 scale)
 # ---------------------------------------------------------------------------
 _W_OFAC = 100  # OFAC SDN sanction (immediate max score)
+OFAC_INDICATOR = "OFAC SDN sanctioned vessel"
 _W_OLD_TANKER = 20  # tanker AND age >= 15y
 _W_OLD_TANKER_SEVERE = 30  # tanker AND age >= 25y (override of above)
 _W_NO_PI = 20  # no P&I or not an IG member
@@ -92,7 +93,7 @@ def risk_score(
     OFAC sanction immediately returns score=100 (overrides all other indicators).
     """
     if ofac_sanctioned:
-        return 100, ["OFAC SDN sanctioned vessel"]
+        return _W_OFAC, [OFAC_INDICATOR]
 
     score = 0
     fired: list[str] = []
