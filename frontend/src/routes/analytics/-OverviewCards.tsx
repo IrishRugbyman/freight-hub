@@ -309,7 +309,7 @@ export function FleetAtTimeCard() {
                       <div key={`${row.kind}-${row.segment}`} className="flex items-center gap-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30">
                         <span className="w-28 shrink-0 font-medium">{row.segment}</span>
                         <span className="w-12 shrink-0 tabular-nums text-primary font-semibold">{row.count}</span>
-                        <div className="flex min-w-0 gap-2 text-muted-foreground">
+                        <div className="flex min-w-0 flex-wrap gap-x-2 text-muted-foreground">
                           <span>L: {row.laden_count}</span>
                           <span>B: {row.ballast_count}</span>
                           <span>U/W: {row.underway_count}</span>

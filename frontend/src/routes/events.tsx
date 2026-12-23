@@ -164,8 +164,8 @@ function EventRow({ ev, onSelect }: { ev: AisEvent; onSelect: (ev: AisEvent) => 
       </span>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className="font-medium">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="min-w-0 break-words font-medium">
             {ev.vessel_name || `MMSI ${ev.mmsi}`}
           </span>
           {ev.type === 'sts' && ev.vessel2_name && (
@@ -175,7 +175,7 @@ function EventRow({ ev, onSelect }: { ev: AisEvent; onSelect: (ev: AisEvent) => 
             <span className="text-xs text-muted-foreground">{ev.segment}</span>
           )}
         </div>
-        <div className="text-xs text-muted-foreground">
+        <div className="break-words text-xs text-muted-foreground">
           {ev.region && <span className="mr-2">{regionLabel(ev.region)}</span>}
           {ev.type === 'reroute' && typeof ev.details.old_destination === 'string' && (
             <span>

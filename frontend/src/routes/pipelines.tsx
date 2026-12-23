@@ -442,10 +442,10 @@ function PipelinesPage() {
         {PIPELINE_STATUS_NOTE}
       </p>
 
-      {/* Body: map left + list right */}
-      <div className="min-h-0 flex-1 flex overflow-hidden">
+      {/* Body: map left + list right, stacked on phones */}
+      <div className="min-h-0 flex-1 flex flex-col overflow-hidden md:flex-row">
         {/* Map */}
-        <div className="relative flex-1 min-w-0">
+        <div className="relative h-2/5 shrink-0 min-w-0 md:h-auto md:flex-1">
           {isLoading && (
             <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-background/50">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -491,7 +491,7 @@ function PipelinesPage() {
         </div>
 
         {/* Right panel: detail + list */}
-        <div className="w-80 shrink-0 border-l border-border/60 bg-background flex flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 border-t border-border/60 bg-background flex flex-col overflow-hidden md:w-80 md:flex-none md:border-l md:border-t-0">
           {/* Selected detail card */}
           {selected && (
             <PipelineDetailCard

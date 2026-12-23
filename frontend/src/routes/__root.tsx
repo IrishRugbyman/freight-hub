@@ -35,7 +35,7 @@ function NavLinks({ eventCount }: { eventCount: number | undefined }) {
       <NavItem to="/eta">ETA</NavItem>
       <NavItem to="/fleet">Fleet</NavItem>
       <NavItem to="/pipelines">Pipelines</NavItem>
-      <span className="mx-1.5 hidden h-3.5 w-px bg-border md:inline-block" />
+      <span className="mx-1.5 hidden h-3.5 w-px bg-border lg:inline-block" />
       <NavItem to="/analytics">Analytics</NavItem>
       <NavItem to="/events">
         <span className="flex items-center gap-1.5">
@@ -48,7 +48,7 @@ function NavLinks({ eventCount }: { eventCount: number | undefined }) {
         </span>
       </NavItem>
       <NavItem to="/cycle">Cycle</NavItem>
-      <span className="mx-1.5 hidden h-3.5 w-px bg-border md:inline-block" />
+      <span className="mx-1.5 hidden h-3.5 w-px bg-border lg:inline-block" />
       <NavItem to="/routes">Routes</NavItem>
       <NavItem to="/dispersion">Dispersion</NavItem>
     </>
@@ -86,12 +86,12 @@ function RootLayout() {
           <Ship size={16} className="text-primary" strokeWidth={2.5} />
           <span className="text-sm font-semibold tracking-tight">Freight Hub</span>
         </Link>
-        <nav aria-label="Main" className="hidden items-center gap-0.5 md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-0.5 lg:flex">
           <NavLinks eventCount={eventCount} />
         </nav>
         <a
           href="https://quant.lbzgiu.xyz"
-          className="ml-auto hidden text-xs text-muted-foreground/60 transition-colors hover:text-muted-foreground md:inline"
+          className="ml-auto hidden text-xs text-muted-foreground/60 transition-colors hover:text-muted-foreground lg:inline"
         >
           quant portfolio
         </a>
@@ -102,7 +102,7 @@ function RootLayout() {
           aria-controls="mobile-nav"
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
           onClick={() => setMenuOpen((o) => !o)}
-          className="ml-auto flex h-9 w-9 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-foreground md:hidden"
+          className="ml-auto flex h-9 w-9 items-center justify-center rounded-md border border-border text-muted-foreground hover:text-foreground lg:hidden"
         >
           {menuOpen ? <X size={18} /> : <Menu size={18} />}
         </button>
@@ -112,7 +112,7 @@ function RootLayout() {
           id="mobile-nav"
           ref={panelRef}
           aria-label="Main"
-          className="flex flex-col gap-0.5 border-b border-border bg-card px-3 py-2 md:hidden [&_a]:py-2.5"
+          className="flex flex-col gap-0.5 border-b border-border bg-card px-3 py-2 lg:hidden [&_a]:py-2.5"
           onClick={(e) => {
             if ((e.target as HTMLElement).closest('a')) setMenuOpen(false)
           }}

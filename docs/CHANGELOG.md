@@ -4,6 +4,13 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-23 - Phone layout
+
+Four analytics tabs were 27 to 233 px wider than a phone screen. The two-column grids had no column rule below `lg`, so a card grew to its
+content: every such grid now starts with `grid-cols-1`. List rows printed name, type and region with no break point between them, so once the
+cards fitted, the text ran under the figures: the figures now drop to a second line when both do not fit. The site menu needs 948 px, so
+the menu button now stays until 1024 px (it was 768). On a phone the pipelines map is above its list, no longer a 70 px strip beside it.
+
 ## 2026-12-23 - Four numbers on the site were wrong
 
 | Shown before | Now (01:40 UTC) | Cause |

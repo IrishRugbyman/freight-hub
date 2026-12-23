@@ -676,14 +676,14 @@ function UpcomingArrivalsCard() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
+      <CardHeader className="gap-2 pb-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <CardTitle className="text-sm font-semibold">Upcoming chokepoint arrivals</CardTitle>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             Predicted inbound vessels (median ETA) - {data?.total ?? 0} within {horizonH}h
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5 sm:items-end">
           <div className="flex gap-1">
             {[24, 48, 72].map(h => (
               <button
@@ -699,7 +699,7 @@ function UpcomingArrivalsCard() {
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap justify-end gap-0.5">
+          <div className="flex flex-wrap gap-0.5 sm:justify-end">
             {CP_OPTIONS.map(opt => (
               <button
                 key={opt.id ?? 'all'}
@@ -775,7 +775,7 @@ export default function ChokepointsTab() {
       <UpcomingArrivalsCard />
       <ChokepointHeatmapCard />
       <TransitRateTimelineCard />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <TransitsCard />
         <CongestionCard />
       </div>

@@ -319,7 +319,7 @@ function CyclePage() {
           <Loader2 size={14} className="animate-spin" /> Loading the three clocks...
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {subs?.subsectors.map((s) => <SubsectorCard key={s.id} sub={s} />)}
         </div>
       )}
@@ -340,7 +340,7 @@ function CyclePage() {
           </div>
         )}
         {isError && <p className="text-sm text-destructive">Failed to load the signal registry.</p>}
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {sortSignals(signals).map((s) => (
             <SignalCard key={s.id} signal={s} />
           ))}

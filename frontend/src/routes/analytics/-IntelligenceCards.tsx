@@ -163,13 +163,13 @@ export function DestinationChangesCard() {
         ) : (
           <div className="space-y-0.5 max-h-72 overflow-y-auto pr-1">
             {rows.map(row => (
-              <div key={row.mmsi} className="flex cursor-pointer items-center gap-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30" onClick={() => goToTracker(row.mmsi, row.lat, row.lon)}>
-                <div className="min-w-0 flex-1">
+              <div key={row.mmsi} className="flex cursor-pointer flex-wrap items-center gap-x-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30" onClick={() => goToTracker(row.mmsi, row.lat, row.lon)}>
+                <div className="flex min-w-[45%] flex-1 flex-wrap items-baseline">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
                   {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="ml-auto min-w-0 break-words text-right">
                   <span className="text-muted-foreground line-through">{row.from_dest}</span>
                   <span className="mx-1 text-muted-foreground">{'→'}</span>
                   <span className="font-semibold text-amber-400">{row.to_dest}</span>
@@ -232,15 +232,15 @@ export function StsProximityCard() {
           <div className="space-y-1">
             {[...riskPairs, ...normalPairs].slice(0, 30).map((pair, i) => (
               <div key={i} className={`cursor-pointer rounded px-2 py-1.5 ${pair.risk_region ? 'border-l-2 border-orange-500/60 bg-orange-500/8' : 'bg-muted/20 hover:bg-muted/30'}`} onClick={() => goToTracker(pair.mmsi_a, pair.lat, pair.lon)}>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-x-2">
+                  <div className="flex min-w-[45%] flex-1 flex-wrap items-baseline text-sm">
                     <span className="font-medium">{pair.name_a ?? `MMSI ${pair.mmsi_a}`}</span>
                     <span className="mx-1 text-muted-foreground text-xs">{pair.segment_a ?? pair.kind_a} {pair.sog_a != null ? `${pair.sog_a} kn` : ''}</span>
                     <span className="text-muted-foreground/50">+</span>
                     <span className="ml-1 font-medium">{pair.name_b ?? `MMSI ${pair.mmsi_b}`}</span>
                     <span className="mx-1 text-muted-foreground text-xs">{pair.segment_b ?? pair.kind_b} {pair.sog_b != null ? `${pair.sog_b} kn` : ''}</span>
                   </div>
-                  <div className="shrink-0 text-right">
+                  <div className="ml-auto min-w-0 break-words text-right">
                     <span className={`text-xs tabular-nums ${pair.risk_region ? 'text-orange-400' : 'text-muted-foreground'}`}>
                       {pair.dist_m < 1000 ? `${Math.round(pair.dist_m)} m` : `${(pair.dist_m / 1000).toFixed(1)} km`}
                     </span>
@@ -299,15 +299,15 @@ export function StsOffendersCard() {
         ) : (
           <div className="space-y-0.5">
             {rows.map((row, i) => (
-              <div key={row.mmsi} className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs ${row.ofac ? 'bg-red-500/10 border-l-2 border-red-500/50' : 'bg-muted/15 hover:bg-muted/30'}`} onClick={() => goToTracker(row.mmsi, row.lat, row.lon)}>
+              <div key={row.mmsi} className={`flex cursor-pointer flex-wrap items-center gap-x-2 rounded px-2 py-1 text-xs ${row.ofac ? 'bg-red-500/10 border-l-2 border-red-500/50' : 'bg-muted/15 hover:bg-muted/30'}`} onClick={() => goToTracker(row.mmsi, row.lat, row.lon)}>
                 <span className="w-5 shrink-0 text-muted-foreground/60 tabular-nums">{i + 1}</span>
-                <div className="min-w-0 flex-1">
+                <div className="flex min-w-[45%] flex-1 flex-wrap items-baseline">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.ofac && <span className="ml-1 rounded bg-red-500/20 px-1 text-[9px] font-bold text-red-400 uppercase">OFAC</span>}
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
                   {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
                 </div>
-                <div className="shrink-0 text-right tabular-nums">
+                <div className="ml-auto min-w-0 break-words text-right tabular-nums">
                   <span className="font-semibold text-orange-400">{row.sts_events}</span>
                   <span className="ml-1 text-muted-foreground/60">({row.as_initiator}+{row.as_counterpart})</span>
                 </div>
@@ -362,13 +362,13 @@ export function ReroutesCard() {
         ) : (
           <div className="space-y-0.5 max-h-72 overflow-y-auto pr-1">
             {rows.map((row: RerouteRiskEvent, i: number) => (
-              <div key={`${row.mmsi}-${i}`} className="flex cursor-pointer items-center gap-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30" onClick={() => goToTracker(row.mmsi)}>
-                <div className="min-w-0 flex-1">
+              <div key={`${row.mmsi}-${i}`} className="flex cursor-pointer flex-wrap items-center gap-x-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30" onClick={() => goToTracker(row.mmsi)}>
+                <div className="flex min-w-[45%] flex-1 flex-wrap items-baseline">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
                   {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="ml-auto min-w-0 break-words text-right">
                   {row.old_destination && (
                     <span className="text-muted-foreground line-through">{row.old_destination}</span>
                   )}
@@ -441,11 +441,11 @@ export function RiskEventsCard() {
         ) : (
           <div className="space-y-0.5 max-h-80 overflow-y-auto pr-1">
             {rows.map(ev => (
-              <div key={ev.event_id} className="flex cursor-pointer items-center gap-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30" onClick={() => goToTracker(ev.mmsi, ev.lat, ev.lon)}>
+              <div key={ev.event_id} className="flex cursor-pointer flex-wrap items-center gap-x-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30" onClick={() => goToTracker(ev.mmsi, ev.lat, ev.lon)}>
                 <span className={`w-16 shrink-0 text-[10px] font-semibold ${alertColor(ev.event_type)}`}>
                   {EVENT_TYPE_LABELS[ev.event_type] ?? ev.event_type}
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="flex min-w-[45%] flex-1 flex-wrap items-baseline">
                   <span className="font-medium">{ev.name ?? `MMSI ${ev.mmsi}`}</span>
                   {ev.segment && <span className="ml-1 text-muted-foreground">{ev.segment}</span>}
                   {ev.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(ev.region)}</span>}
@@ -454,7 +454,7 @@ export function RiskEventsCard() {
                     <span className="ml-1 text-[10px] text-muted-foreground/70">{ev.old_destination} {'→'} {ev.new_destination}</span>
                   )}
                 </div>
-                <div className="shrink-0 flex items-center gap-1 text-right">
+                <div className="ml-auto min-w-0 break-words flex items-center gap-1 text-right">
                   {riskBadge(ev.risk_score, ev.ofac)}
                   {ev.risk_score2 != null && riskBadge(ev.risk_score2, ev.ofac2)}
                   <span className="ml-1 text-muted-foreground/60 tabular-nums text-[10px]">
@@ -700,11 +700,11 @@ export default function IntelligenceTab() {
       <ShadowFleetCard />
       <FleetFlagsCard />
       <AnomalyWatchlistCard />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <DestinationChangesCard />
         <ReroutesCard />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <StsProximityCard />
         <StsOffendersCard />
       </div>

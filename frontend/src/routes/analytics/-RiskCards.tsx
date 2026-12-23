@@ -225,14 +225,14 @@ export function OwnerIntelligenceCard() {
         ) : (
           <div className="space-y-0.5 max-h-80 overflow-y-auto pr-1">
             {rows.map((row, i) => (
-              <div key={row.owner} className="flex items-center gap-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30">
+              <div key={row.owner} className="flex flex-wrap items-center gap-x-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30">
                 <span className="w-5 shrink-0 text-muted-foreground/60 tabular-nums">{i + 1}</span>
-                <div className="min-w-0 flex-1">
+                <div className="flex min-w-[45%] flex-1 flex-wrap items-baseline">
                   <span className="font-medium">{row.owner}</span>
                   {row.top_segment && <span className="ml-1 text-muted-foreground">{row.top_segment}</span>}
                   {row.flags.length > 0 && <span className="ml-1 text-muted-foreground/60">{row.flags.slice(0, 2).join(', ')}</span>}
                 </div>
-                <div className="shrink-0 text-right tabular-nums">
+                <div className="ml-auto min-w-0 break-words text-right tabular-nums">
                   <span className="font-medium">{row.vessel_count}v</span>
                   {row.high_risk_count > 0 && (
                     <span className="ml-1 rounded bg-red-500/20 px-1 text-[9px] font-bold text-red-400">{row.high_risk_count} hi-risk</span>
@@ -679,13 +679,13 @@ export default function RiskTab() {
     <div className="space-y-6">
       <VesselRiskLeaderboardCard />
       <OwnerIntelligenceCard />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <OwnerRiskCard />
         <FlagRiskCard />
       </div>
       <FlagMismatchCard />
       <FleetAgeCard />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <TransitRiskCard />
         <AnchorageDwellCard />
       </div>

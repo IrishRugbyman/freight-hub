@@ -34,7 +34,7 @@ export default function PortsCargoTab() {
       <DestinationFlowCard />
       <CargoStateChangesCard />
       <CargoTransitionsCard />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <LadenCard />
         <DensityCard />
       </div>

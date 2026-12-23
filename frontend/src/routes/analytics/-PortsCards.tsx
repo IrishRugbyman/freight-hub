@@ -610,8 +610,8 @@ export function DensityCard() {
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Fleet Density</CardTitle>
-          <div className="flex gap-2">
-            <select className="rounded border border-border bg-secondary px-2 py-1 text-xs" value={region} onChange={(e) => setRegion(e.target.value)}>
+          <div className="flex min-w-0 max-w-full flex-wrap gap-2">
+            <select className="max-w-full rounded border border-border bg-secondary px-2 py-1 text-xs" value={region} onChange={(e) => setRegion(e.target.value)}>
               {DENSITY_REGIONS.map((r) => <option key={r} value={r}>{regionLabel(r)}</option>)}
             </select>
             <select className="rounded border border-border bg-secondary px-2 py-1 text-xs" value={days} onChange={(e) => setDays(Number(e.target.value))}>

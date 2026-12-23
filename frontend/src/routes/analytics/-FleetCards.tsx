@@ -80,11 +80,11 @@ export function SpeedAnomaliesCard() {
         ) : (
           <div className="space-y-0.5 max-h-80 overflow-y-auto pr-1">
             {rows.map(row => (
-              <div key={row.mmsi} className={`flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs ${row.anomaly_type === 'fast' ? 'bg-orange-500/8 hover:bg-orange-500/15' : 'bg-blue-500/8 hover:bg-blue-500/15'}`} onClick={() => goToTracker(row.mmsi, row.lat, row.lon)}>
+              <div key={row.mmsi} className={`flex cursor-pointer flex-wrap items-center gap-x-2 rounded px-2 py-1 text-xs ${row.anomaly_type === 'fast' ? 'bg-orange-500/8 hover:bg-orange-500/15' : 'bg-blue-500/8 hover:bg-blue-500/15'}`} onClick={() => goToTracker(row.mmsi, row.lat, row.lon)}>
                 <span className={`w-12 shrink-0 rounded px-1 py-0.5 text-center text-[10px] font-bold ${row.anomaly_type === 'fast' ? 'bg-orange-500/20 text-orange-400' : 'bg-blue-500/20 text-blue-400'}`}>
                   {row.anomaly_type === 'fast' ? 'FAST' : 'SLOW'}
                 </span>
-                <div className="min-w-0 flex-1">
+                <div className="flex min-w-[45%] flex-1 flex-wrap items-baseline">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
                   {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
@@ -94,7 +94,7 @@ export function SpeedAnomaliesCard() {
                     </span>
                   )}
                 </div>
-                <div className="shrink-0 text-right tabular-nums">
+                <div className="ml-auto min-w-0 break-words text-right tabular-nums">
                   <span className="font-semibold">{row.sog.toFixed(1)} kn</span>
                   <span className="ml-1 text-muted-foreground">(med {row.segment_median_sog.toFixed(1)})</span>
                   <span className={`ml-2 font-bold ${row.anomaly_type === 'fast' ? 'text-orange-400' : 'text-blue-400'}`}>
@@ -352,8 +352,8 @@ export function SlowSteamersCard() {
         ) : (
           <div className="space-y-0.5 max-h-80 overflow-y-auto pr-1">
             {rows.map(row => (
-              <div key={row.mmsi} className="flex cursor-pointer items-center gap-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30" onClick={() => goToTracker(row.mmsi)}>
-                <div className="min-w-0 flex-1">
+              <div key={row.mmsi} className="flex cursor-pointer flex-wrap items-center gap-x-2 rounded bg-muted/15 px-2 py-1 text-xs hover:bg-muted/30" onClick={() => goToTracker(row.mmsi)}>
+                <div className="flex min-w-[45%] flex-1 flex-wrap items-baseline">
                   <span className="font-medium">{row.name ?? `MMSI ${row.mmsi}`}</span>
                   {row.segment && <span className="ml-1 text-muted-foreground">{row.segment}</span>}
                   {row.region && <span className="ml-1 text-muted-foreground/60">{regionLabel(row.region)}</span>}
@@ -363,7 +363,7 @@ export function SlowSteamersCard() {
                     </span>
                   )}
                 </div>
-                <div className="shrink-0 text-right tabular-nums">
+                <div className="ml-auto min-w-0 break-words text-right tabular-nums">
                   <span className="font-semibold text-blue-400">{row.sog.toFixed(1)} kn</span>
                   <span className="ml-1 text-muted-foreground">(med {row.segment_median_sog.toFixed(1)})</span>
                   <span className="ml-2 text-muted-foreground/60 text-[10px]">{row.pct_of_median.toFixed(0)}%</span>
@@ -489,11 +489,11 @@ export default function FleetTab() {
     <div className="space-y-6">
       <OwnerFleetStatusCard />
       <SpeedAnomaliesCard />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SpeedTrendCard />
         <FleetSpeedCard />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <RegionUtilCard />
         <FleetUtilizationCard />
       </div>

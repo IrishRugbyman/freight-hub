@@ -204,7 +204,7 @@ function VersusInSample({ oot }: { oot: EtaOotResponse }) {
   if (!actual.s?.published || !actual.n?.published) return null
   return (
     <div className="rounded-md border border-border bg-muted/20 px-4 py-3">
-      <div className="grid gap-3 text-xs tabular-nums md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 text-xs tabular-nums md:grid-cols-3">
         <div>
           <div className="text-muted-foreground">24-48 h, bucketed by true lead (out of time)</div>
           <div className="mt-0.5 text-sm">
