@@ -13,6 +13,10 @@ weeks. A small logistic fit on out-of-fold scores of **all** ships under way cor
 without a receiver it names the stop we hear *after* it: Rotterdam for a ship that has just left
 Rotterdam for Cork. Such a port, when the crew reports it, comes first and has no chance (NULL).
 
+**With visits** (`USE_VISITS`), stops that only Global Fishing Watch saw count too
+(`analytics.port_visits`), so such a port is ranked and gets a chance like any other. The switch
+waits for `docs/eta/PREREG-port-list-visits.md`.
+
     python -m analytics.port_list_nightly            # the nightly pass
     python -m analytics.port_list_nightly --refit    # and refit now, whatever the age
     python -m analytics.port_list_nightly --score    # how the saved lists did
@@ -35,6 +39,7 @@ from app.common import write_atomic
 from app.db import analytics_db_path, port_list_db_path
 
 from analytics import port_list as pl
+from analytics import port_visits as pv
 from analytics.destination_resolver import _GAZETTEER, SAME_PORT_NM
 from analytics.eta_arrival_prob import ridge_logit
 from analytics.eta_destinations import MIN_STOPPED_VESSELS, OBSERVED_WINDOW_DAYS
@@ -44,6 +49,8 @@ log = logging.getLogger(__name__)
 
 MODEL_FILE = pl.DATA / "live.json"
 
+#: Learn from and list with the port visits of Global Fishing Watch as well as our own stops.
+USE_VISITS = False
 #: Tracks kept. The locked test's nights had up to 186 days of history.
 HISTORY_DAYS = 190
 #: Nights a ranker is fitted on, as in the locked test.
@@ -54,6 +61,8 @@ REFIT_DAYS = 7
 TOP_K = 5
 #: A night's next stops are all known after the 7-day window and the 2 h that make a stop.
 _SETTLE = pl._MAX_LEAD + pl._PORT_MIN_DWELL_H * pl._HOUR
+#: With visits: also until most ships have left and the visit is published.
+_SETTLE_VISITS = _SETTLE + 8 * pd.Timedelta(days=1)
 _DAY = pd.Timedelta(days=1)
 _P_CLIP = 1e-4
 #: Messages read to name a place, and how old a served time may be to go with tonight's list.
@@ -142,14 +151,30 @@ def load_world(
     watched: pd.DataFrame,
     now: pd.Timestamp,
     fleet: pd.DataFrame | None = None,
+    rivers: pd.DataFrame | None = None,
 ) -> pl.World:
-    """What is known at ``now``, with the ships of ``fleet`` as tonight's."""
+    """What is known at ``now``, with the ships of ``fleet`` as tonight's.
+
+    ``rivers``: `port_visits.river_ports`, to count the visits of Global Fishing Watch as stops.
+    """
     spells = conn.execute("SELECT * FROM spells WHERE t0 <= ?", [now]).df()
     nights = conn.execute("SELECT * FROM nights WHERE issued_at < ?", [now]).df()
     if fleet is not None:
         nights = pd.concat([nights, fleet[nights.columns]], ignore_index=True)
-    stops, lat, lon, heads = pl.assign_places(pl.join_spells(spells), watched, now)
+    stops = pl.join_spells(spells)
+    if rivers is not None:
+        segments = nights.groupby("mmsi")["segment"].first()
+        stops = pv.add_visits(stops, pv.load_visits(now), rivers, segments)
+        return pv.world_with_visits(stops, nights, watched, now)
+    stops, lat, lon, heads = pl.assign_places(stops, watched, now)
     return pl.World(stops, pl.under_way(nights, stops), lat, lon, heads, len(watched))
+
+
+def rivers_at(conn: duckdb.DuckDBPyConnection, now: pd.Timestamp) -> pd.DataFrame:
+    """`port_visits.river_ports` from what is known at ``now``."""
+    spells = conn.execute("SELECT * FROM spells WHERE t0 <= ?", [now]).df()
+    nights = conn.execute("SELECT * FROM nights WHERE issued_at < ?", [now]).df()
+    return pv.river_ports(pv.load_visits(now), nights, pl.join_spells(spells))
 
 
 def watched_ports() -> pd.DataFrame:
@@ -233,7 +258,7 @@ def share_out(prob: np.ndarray, row: np.ndarray) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 
-def out_of_fold(d: pd.DataFrame, end: pd.Timestamp) -> pd.DataFrame:
+def out_of_fold(d: pd.DataFrame, end: pd.Timestamp, settle: pd.Timedelta = _SETTLE) -> pd.DataFrame:
     """The `TOP_K` ports of each ship-night in the `FOLDS` weeks to ``end``, never seen in the fit.
 
     Each week is ranked by a fit on the `TRAIN_NIGHTS` nights that had settled when it began.
@@ -243,7 +268,7 @@ def out_of_fold(d: pd.DataFrame, end: pd.Timestamp) -> pd.DataFrame:
     for k in range(FOLDS):
         start = end - (FOLDS - k) * 7 * _DAY
         test = d[(d["issued_at"] >= start) & (d["issued_at"] < start + 7 * _DAY)]
-        until = start - _SETTLE
+        until = start - settle
         train = d[(d["issued_at"] < until) & (d["issued_at"] >= until - TRAIN_NIGHTS * _DAY)]
         if test.empty or train["issued_at"].nunique() < TRAIN_NIGHTS // 2:
             continue
@@ -272,10 +297,14 @@ def reliability(prob, right) -> list[dict]:
 
 def refit(world: pl.World, now: pd.Timestamp) -> dict:
     """Fit the ranker and the chance on settled nights; raise if it no longer beats today's rule."""
-    end = (now - _SETTLE).normalize()  # nights before this day have settled
-    first = end - (FOLDS * 7 + TRAIN_NIGHTS + _SETTLE.ceil("D").days) * _DAY
+    visits = "inside" in world.nights
+    settle = _SETTLE_VISITS if visits else _SETTLE
+    end = (now - settle).normalize()  # nights before this day have settled
+    first = end - (FOLDS * 7 + TRAIN_NIGHTS + settle.ceil("D").days) * _DAY
     d = pl.add_features(pl.candidates(world, first, end - _DAY), world.nights)
-    oof = out_of_fold(d, end)
+    if visits:
+        d = d[~d["row"].map(world.nights["inside"]).astype(bool)]
+    oof = out_of_fold(d, end, settle)
 
     rule = d[d["listed_today"] & d["row"].isin(oof["row"])]
     rule = pl.top_ports(rule, np.where(rule["place"] == -1, 1e6, -rule["dist"]), k=1)
@@ -302,6 +331,7 @@ def refit(world: pl.World, now: pd.Timestamp) -> dict:
         "reliability": held,
         "chance": fit_chance(oof["score"], oof["naive_h"], oof["right"]),
         "features": pl.FEATURES,
+        "visits": visits,
         "ranker": pl.fit_ranker(last).model_to_string(),
     }
     report = {k: v for k, v in fit.items() if k not in ("ranker", "features", "chance")}
@@ -314,12 +344,13 @@ def refit(world: pl.World, now: pd.Timestamp) -> dict:
 
 
 def load_fit() -> dict | None:
-    """The fit in use, None before the first one or if it was made for other features."""
+    """The fit in use, None before the first one or if it was made for other features or stops."""
     try:
         fit = json.loads(MODEL_FILE.read_text())
     except FileNotFoundError:
         return None
-    return fit if fit["features"] == pl.FEATURES else None
+    same = fit["features"] == pl.FEATURES and fit.get("visits", False) == USE_VISITS
+    return fit if same else None
 
 
 # ---------------------------------------------------------------------------
@@ -369,7 +400,7 @@ def build_list(
     """`TOP_K` ports for every ship under way at ``now``: the rows of `next_ports`.
 
     ``served``: tonight's `eta_predictions` (mmsi, target_lat, target_lon, eta_p50_h), whose time is
-    kept for a port that is also there. ``heard_stops``: `recent_stops`.
+    kept for a port that is also there. ``heard_stops``: `recent_stops`, not used with visits.
     """
     c = pl.candidates(world, now, now)
     if c.empty:
@@ -378,7 +409,9 @@ def build_list(
     ranker = lgb.Booster(model_str=fit["ranker"])
     top = pl.top_ports(d, ranker.predict(d[pl.FEATURES].astype(float)), k=TOP_K)
     p = chance(fit["chance"], top["score"], top["naive_h"])
-    top = unheard_first(top.assign(prob=share_out(p, top["row"].to_numpy())), d, heard_stops)
+    top = top.assign(prob=share_out(p, top["row"].to_numpy())).reset_index(drop=True)
+    if not fit.get("visits"):
+        top = unheard_first(top, d, heard_stops)
     # The crew's port has no place id: it is the gazetteer's port at that very position.
     n_lat, n_lon = names["lat"].to_numpy(float), names["lon"].to_numpy(float)
     ids = [

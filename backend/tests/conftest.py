@@ -206,7 +206,14 @@ def _isolate_local_dbs(tmp_path, monkeypatch) -> None:
     depending on it). Fixtures that need data set the variable again, after this runs.
     """
     missing = tmp_path / "_unseeded"
-    for var in ("AIS_POSITIONS_DB", "ANALYTICS_DB", "REGISTRY_DB", "MST_DB", "PORT_LIST_DB"):
+    for var in (
+        "AIS_POSITIONS_DB",
+        "ANALYTICS_DB",
+        "REGISTRY_DB",
+        "MST_DB",
+        "PORT_LIST_DB",
+        "GFW_DB",
+    ):
         monkeypatch.setenv(var, str(missing / f"{var.lower()}.duckdb"))
     # Same for promoted ML artifacts: a model trained on this machine would otherwise
     # switch serving from the physics path to ML under the tests' feet.

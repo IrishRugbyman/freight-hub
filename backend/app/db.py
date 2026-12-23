@@ -31,6 +31,7 @@ _DEFAULT_ANALYTICS_DB = Path(__file__).resolve().parents[1] / "data" / "freight_
 _DEFAULT_REGISTRY_DB = Path(__file__).resolve().parents[1] / "data" / "vessel_registry.duckdb"
 _DEFAULT_MST_DB = Path(__file__).resolve().parents[1] / "data" / "mst.duckdb"
 _DEFAULT_PORT_LIST_DB = Path(__file__).resolve().parents[1] / "data" / "port_list.duckdb"
+_DEFAULT_GFW_DB = Path(__file__).resolve().parents[1] / "data" / "gfw.duckdb"
 _DEFAULT_ROUTES_SNAPSHOT = Path(__file__).resolve().parents[1] / "data" / "routes.json"
 
 _PG_DSN = os.environ.get("DATABASE_URL", "postgresql:///market_data")
@@ -70,6 +71,14 @@ def port_list_db_path() -> Path:
     Written nightly by ``analytics.port_list_nightly``.
     """
     return Path(os.environ.get("PORT_LIST_DB", str(_DEFAULT_PORT_LIST_DB)))
+
+
+def gfw_db_path() -> Path:
+    """Path to the Global Fishing Watch DuckDB (overridable via GFW_DB).
+
+    Written nightly by ``registry.fetch_gfw``.
+    """
+    return Path(os.environ.get("GFW_DB", str(_DEFAULT_GFW_DB)))
 
 
 def query(sql: str, params: list | None = None, retries: int = 30, db: Path | None = None):
