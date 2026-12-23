@@ -58,6 +58,7 @@ from datetime import UTC, datetime, timedelta
 import duckdb
 import numpy as np
 import pandas as pd
+from app.common import TRANSITS_WITHHELD
 
 log = logging.getLogger(__name__)
 
@@ -521,6 +522,8 @@ def _transit_series(
     first = _first_seen(conn, "transit_events", "chokepoint", "entered_ts")
     out = []
     for cp, grp in spans.groupby("zone"):
+        if cp in TRANSITS_WITHHELD:
+            continue
         starts = np.sort(grp["start_ts"].to_numpy())
         cur = grp[grp["start_ts"] > ends[0] - timedelta(hours=WINDOW_H)]
         by_dir = cur["direction"].value_counts().to_dict()

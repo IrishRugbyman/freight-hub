@@ -31,13 +31,6 @@ Same arc as energy ROADMAP Phases 90-93, sharing its forecast ledger.
 Moved to [`eta/ROADMAP.md`](eta/ROADMAP.md), phases E1-E7. If the API's ledger read gets
 slow at volume, add a SQL aggregate loader in market-data instead of pulling every scored row.
 
-## Live map: real position age
-
-- [ ] The map, fleet and port pages age vessels by `live_positions.updated_ts`, which is the collector's
-      write time, so a silent ship reads as current for hours. On 2026-12-12 at 11:11, 1,112 of 5,154
-      vessels had not been heard for over an hour. Add `pos_ts` to `live_positions` (market-data
-      collector) and base `fresh_cutoff` / `stale` / `age_minutes` on it.
-
 ## Phase 9 - Daily brief and live signals
 
 Remaining: tune `analytics/brief_alerts.yaml` from the first weeks of digests, plus the two items below.
@@ -129,8 +122,8 @@ falsifier.
 Duplicates fixed 2026-12-14 (CHANGELOG). Against PortWatch, only Dover tracks real tanker traffic.
 
 - [ ] Decide, strait by strait, whether our own count stays on the site. Candidates to withhold or
-      replace with PortWatch (Phase 12): Singapore, Cape of Good Hope, Panama, Suez. Suez is already
-      withheld on `/cycle` (2026-12-14), not yet on the analytics pages.
+      replace with PortWatch (Phase 12): Singapore, Cape of Good Hope, Panama. Suez is withheld everywhere
+      (`common.TRANSITS_WITHHELD`); withholding another one means adding it there.
 - [ ] "Bulk" covers every AIS cargo code, container ships included. Relabel it across the site, or
       separate real bulk carriers with the vessel registry.
 - [ ] Check whether `anchored_episodes` readers count fragments too (same sliding window).

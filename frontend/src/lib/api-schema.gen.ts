@@ -243,6 +243,9 @@ export interface paths {
          * Analytics Chokepoint Status
          * @description Live vessel counts and transit statistics per major chokepoint.
          *     Combines live_positions (current traffic) with transit_events (historical throughput).
+         *
+         *     A strait no receiver covers has no row: zero ships there would read as no traffic. One in
+         *     ``TRANSITS_WITHHELD`` keeps its live counts and has null transit figures.
          */
         get: operations["analytics_chokepoint_status_api_analytics_chokepoint_status_get"];
         put?: never;
@@ -1415,6 +1418,8 @@ export interface paths {
         /**
          * Analytics Transits
          * @description Daily chokepoint transit counts grouped by direction and vessel kind.
+         *
+         *     ``withheld`` is true, with no series, for a strait in ``TRANSITS_WITHHELD``.
          */
         get: operations["analytics_transits_api_analytics_transits_get"];
         put?: never;
@@ -2709,9 +2714,9 @@ export interface components {
             /** Live Waiting */
             live_waiting: number;
             /** N Transits 24H */
-            n_transits_24h: number;
+            n_transits_24h: number | null;
             /** N Transits 7D */
-            n_transits_7d: number;
+            n_transits_7d: number | null;
             /** Pct Fwd Direction */
             pct_fwd_direction: number | null;
         };
@@ -4388,6 +4393,8 @@ export interface components {
             gaps_24h: number;
             /** Laden Pct */
             laden_pct: number;
+            /** Laden Tankers */
+            laden_tankers: number;
             /** Reroutes 24H */
             reroutes_24h: number;
             /** Sts 24H */
@@ -5411,6 +5418,11 @@ export interface components {
             days: number;
             /** Series */
             series: components["schemas"]["TransitDay"][];
+            /**
+             * Withheld
+             * @default false
+             */
+            withheld: boolean;
         };
         /**
          * UpcomingArrivalsResponse

@@ -13,7 +13,7 @@ from quant_lib.freight import flag_from_mmsi, haversine_km_vec, to_iso2
 
 from .. import db
 from ..common import fresh_cutoff, iso, str_or_none, valid_imo
-from ..live import live_all
+from ..live import LIVE_HEARD, live_all
 from ..ports import canonical_destination, norm_dest
 from ..reroutes import REROUTE_DEST_SQL, real_reroute_counts, real_reroutes
 from ..schemas import (
@@ -79,7 +79,7 @@ def analytics_high_risk_positions(min_risk: int = 60):
     placeholders = ",".join(["?" for _ in ifo_list])
     live_df = db.query(
         f"SELECT mmsi, imo, lat, lon, name, segment, kind "
-        f"FROM live_positions "
+        f"FROM {LIVE_HEARD} "
         f"WHERE updated_ts > ? AND imo IN ({placeholders}) AND segment != 'Small'",
         [cutoff, *ifo_list],
     )

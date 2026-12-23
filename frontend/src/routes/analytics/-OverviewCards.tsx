@@ -36,7 +36,7 @@ export function MarketSummaryCard() {
   const { data, isLoading } = useMarketSummary()
 
   const kpis = data ? [
-    { label: 'Laden vessels', value: data.total_laden.toLocaleString(), sub: `${data.laden_pct}% of fleet` },
+    { label: 'Laden vessels', value: data.total_laden.toLocaleString(), sub: `${data.laden_pct}% of ships with a known load` },
     { label: 'Transits 24h', value: data.transits_24h.toLocaleString(), sub: 'chokepoint crossings' },
     { label: 'Reroutes 24h', value: data.reroutes_24h.toLocaleString(), sub: 'destination changes' },
     { label: 'STS 24h', value: data.sts_24h.toLocaleString(), sub: 'ship-to-ship transfers' },

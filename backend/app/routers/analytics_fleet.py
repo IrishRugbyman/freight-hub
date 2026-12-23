@@ -10,8 +10,8 @@ from fastapi import APIRouter
 from quant_lib.freight import flag_from_mmsi
 
 from .. import db
-from ..common import fresh_cutoff, iso, str_or_none, valid_imo
-from ..live import live_all
+from ..common import TRANSITS_WITHHELD, fresh_cutoff, iso, str_or_none, valid_imo
+from ..live import LIVE_HEARD, live_all
 from ..schemas import (
     AnalyticsZone,
     DensityDay,
@@ -54,7 +54,7 @@ def analytics_speed():
     cutoff = fresh_cutoff()
     df = db.query(
         "SELECT kind, segment, nav_status, sog "
-        "FROM live_positions "
+        f"FROM {LIVE_HEARD} "
         "WHERE updated_ts > ? AND kind IS NOT NULL AND segment IS NOT NULL AND segment != 'Small'",
         [cutoff],
     )
@@ -155,7 +155,7 @@ def analytics_region_util():
     cutoff = fresh_cutoff()
     df = db.query(
         "SELECT region, nav_status, sog "
-        "FROM live_positions "
+        f"FROM {LIVE_HEARD} "
         "WHERE updated_ts > ? AND region IS NOT NULL AND segment != 'Small'",
         [cutoff],
     )
@@ -723,8 +723,9 @@ def analytics_market_summary():
             ev_counts[str(r["type"])] = int(r["cnt"])
 
     tr_df = db.query(
-        "SELECT COUNT(*) AS cnt FROM transit_events WHERE entered_ts >= ? AND segment != 'Small'",
-        [since_24h],
+        "SELECT COUNT(*) AS cnt FROM transit_events WHERE entered_ts >= ? AND segment != 'Small' "
+        "AND NOT list_contains(?, chokepoint)",
+        [since_24h, list(TRANSITS_WITHHELD)],
         db=db.analytics_db_path(),
     )
     transits_24h = int(tr_df.iloc[0]["cnt"]) if not tr_df.empty else 0
@@ -790,6 +791,7 @@ def analytics_market_summary():
         as_of=iso(now_ts) or "",
         total_fleet=total_fleet,
         total_laden=total_laden,
+        laden_tankers=sum(r.laden for r in seg_rows if r.kind == "tanker"),
         total_ballast=total_ballast,
         laden_pct=laden_pct,
         transits_24h=transits_24h,

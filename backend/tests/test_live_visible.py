@@ -48,7 +48,7 @@ def _client(tmp_path, monkeypatch, registry_rows: list[dict]) -> TestClient:
     )
     # The ghost: seen 6h ago in snapshots, no longer in live_positions.
     conn.execute(
-        "INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             _NOW - timedelta(hours=6),
             _GHOST_MMSI,

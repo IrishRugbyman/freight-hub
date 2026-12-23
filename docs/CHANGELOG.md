@@ -4,6 +4,27 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-23 - Four numbers on the site were wrong
+
+| Shown before | Now (01:40 UTC) | Cause |
+|---|---|---|
+| OFAC sanctioned: 0 | 173 in the registry | The Treasury file changed its XML namespace, the parser found nothing, and an empty list was stored as "no ship is listed" |
+| Laden tankers: 1,225 | 224 | Laden bulk carriers were counted too, and so were silent ships |
+| 6,666 vessels reporting in the last 3 h | 4,969 | The collector's write time was read as the time a ship was heard |
+| Hormuz: 0 ships, covered | No coverage | One ship heard there on 17-18 December was enough to count as coverage for a week |
+
+- **Sanctions.** 1,541 listed ships, 443 known to us, 173 in the registry, 63 heard in the last 7 days. Each goes to a risk score of
+  100. The check looks for ships only. A list that cannot be read, or holds under 500 ships, now fails the nightly
+  crawl after its fetches and keeps the old flags. The flags in PostgreSQL, which the site reads, had never been refreshed
+  for ships already stored: only the DuckDB copy was. `--sanctions-only` refreshes both without asking Equasis anything.
+- **Age.** `LIVE_HEARD` (`app/live.py`) replaces the write time by `ais_snapshots.pos_ts` in every query about recency. The collector is
+  unchanged, and so are the ETAs issued: `eta_serving` already read `pos_ts`. Ages can read up to 10 minutes high. Ocean-going ships went from
+  2,549 to 1,776, and every analytics count that uses them fell too.
+- **Coverage.** A basin is covered when ships were heard on more than half as many days as in the best basin over the week. Hormuz
+  and the Arab Gulf drop out (2 and 3 days of 8); nothing else changes.
+- **Suez transits** are withheld on the analytics pages and in the brief, as on `/cycle` since 2026-12-14. The brief's first item had been
+  "Suez transits 18 against a usual 1". Ships now in the canal are still shown.
+
 ## 2026-12-22 - Global Fishing Watch port visits: good enough to learn from, four days late
 
 Tested as a source of arrivals at ports our AIS does not hear. Sample: `public-global-port-visits-events:latest`, boxes around about 35

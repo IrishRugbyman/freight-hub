@@ -82,7 +82,7 @@ CREATE TABLE ais_snapshots (
     snapshot_ts TIMESTAMP, mmsi BIGINT,
     kind VARCHAR, segment VARCHAR, region VARCHAR,
     lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-    sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+    sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
     PRIMARY KEY (snapshot_ts, mmsi)
 );
 """
@@ -307,7 +307,10 @@ def client_with_snaps(tmp_path, monkeypatch) -> TestClient:
     conn.executemany(
         "INSERT INTO live_positions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _SEED
     )
-    conn.executemany("INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", _SNAP_SEED)
+    conn.executemany(
+        "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        _SNAP_SEED,
+    )
     conn.close()
 
     monkeypatch.setenv("AIS_POSITIONS_DB", str(db_file))
@@ -579,7 +582,10 @@ def analytics_client(tmp_path, monkeypatch) -> TestClient:
     ais_conn.executemany(
         "INSERT INTO live_positions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _SEED
     )
-    ais_conn.executemany("INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", _SNAP_SEED)
+    ais_conn.executemany(
+        "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        _SNAP_SEED,
+    )
     ais_conn.close()
 
     an_file = tmp_path / "freight_analytics.duckdb"

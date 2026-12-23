@@ -9,8 +9,8 @@ import pandas as pd
 from fastapi import APIRouter
 
 from .. import db
-from ..common import iso, str_or_none
-from ..live import live_all
+from ..common import TRANSITS_WITHHELD, iso, str_or_none
+from ..live import covered_regions, live_all
 from ..schemas import (
     ChokepointAnomalyResponse,
     ChokepointAnomalyRow,
@@ -31,8 +31,13 @@ router = APIRouter()
 
 @router.get("/api/analytics/transits", response_model=TransitsResponse)
 def analytics_transits(chokepoint: str = "suez", days: int = 30):
-    """Daily chokepoint transit counts grouped by direction and vessel kind."""
+    """Daily chokepoint transit counts grouped by direction and vessel kind.
+
+    ``withheld`` is true, with no series, for a strait in ``TRANSITS_WITHHELD``.
+    """
     d = max(1, min(days, 365))
+    if chokepoint in TRANSITS_WITHHELD:
+        return TransitsResponse(chokepoint=chokepoint, days=d, series=[], withheld=True)
     cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=d)
     df = db.query(
         "SELECT entered_ts, direction, kind FROM transit_events "
@@ -60,8 +65,9 @@ def analytics_transit_rate_timeline(hours: int = 72, chokepoints_csv: str = ""):
     cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=h)
     df = db.query(
         "SELECT entered_ts, chokepoint, laden FROM transit_events "
-        "WHERE entered_ts >= ? AND segment != 'Small' ORDER BY entered_ts",
-        [cutoff],
+        "WHERE entered_ts >= ? AND segment != 'Small' AND NOT list_contains(?, chokepoint) "
+        "ORDER BY entered_ts",
+        [cutoff, list(TRANSITS_WITHHELD)],
         db=db.analytics_db_path(),
     )
     now = datetime.now(UTC)
@@ -108,13 +114,13 @@ def _merged_transit_spans(since: datetime, kind: str = "") -> pd.DataFrame:
     Returns columns: mmsi, zone (= chokepoint), start_ts, end_ts, kind, segment.
     """
     kind_cond = " AND kind = ?" if kind else ""
-    params: list = [since] + ([kind] if kind else [])
+    params: list = [since, list(TRANSITS_WITHHELD)] + ([kind] if kind else [])
     return db.query(
         "WITH frags AS ("
         "  SELECT mmsi, chokepoint AS zone, entered_ts AS start_ts, exited_ts AS end_ts, "
         "         kind, segment "
         "  FROM transit_events "
-        f"  WHERE exited_ts >= ?{kind_cond}"
+        f"  WHERE exited_ts >= ? AND NOT list_contains(?, chokepoint){kind_cond}"
         "), ordered AS ("
         "  SELECT *, max(end_ts) OVER ("
         "      PARTITION BY mmsi, zone ORDER BY start_ts "
@@ -250,8 +256,12 @@ def analytics_chokepoint_heatmap(
     now_ts = datetime.now(UTC).replace(tzinfo=None)
     cutoff = now_ts - timedelta(days=days)
 
-    where_clauses = ["entered_ts >= ?", "segment != 'Small'"]
-    params: list = [cutoff]
+    where_clauses = [
+        "entered_ts >= ?",
+        "segment != 'Small'",
+        "NOT list_contains(?, chokepoint)",
+    ]
+    params: list = [cutoff, list(TRANSITS_WITHHELD)]
     if kind:
         where_clauses.append("kind = ?")
         params.append(kind)
@@ -332,9 +342,9 @@ def analytics_chokepoint_anomaly(window_hours: int = 6, baseline_hours: int = 48
     recent_df = db.query(
         "SELECT chokepoint, count(*) AS cnt "
         "FROM transit_events "
-        "WHERE entered_ts >= ? AND segment != 'Small' "
+        "WHERE entered_ts >= ? AND segment != 'Small' AND NOT list_contains(?, chokepoint) "
         "GROUP BY chokepoint",
-        [window_start],
+        [window_start, list(TRANSITS_WITHHELD)],
         db=db.analytics_db_path(),
     )
 
@@ -345,8 +355,8 @@ def analytics_chokepoint_anomaly(window_hours: int = 6, baseline_hours: int = 48
         "  count(*) AS cnt "
         "FROM transit_events "
         "WHERE entered_ts >= ? AND entered_ts < ? AND segment != 'Small' "
-        "GROUP BY 1, 2",
-        [baseline_start, window_start],
+        "AND NOT list_contains(?, chokepoint) GROUP BY 1, 2",
+        [baseline_start, window_start, list(TRANSITS_WITHHELD)],
         db=db.analytics_db_path(),
     )
 
@@ -459,6 +469,9 @@ def analytics_chokepoint_status():
     """
     Live vessel counts and transit statistics per major chokepoint.
     Combines live_positions (current traffic) with transit_events (historical throughput).
+
+    A strait no receiver covers has no row: zero ships there would read as no traffic. One in
+    ``TRANSITS_WITHHELD`` keeps its live counts and has null transit figures.
     """
     now_dt = datetime.now(UTC).replace(tzinfo=None)
     cutoff_24h = now_dt - timedelta(hours=24)
@@ -524,13 +537,17 @@ def analytics_chokepoint_status():
 
     # 3. Build response
     rows: list[ChokepointStatusRow] = []
+    covered = covered_regions()
     for cp in _TRACKED_CHOKEPOINTS:
+        if cp not in covered:
+            continue
         live = live_by_region.get(cp, {"total": 0, "transiting": 0, "waiting": 0})
         stats = transit_stats.get(cp, {"n_7d": 0, "n_24h": 0, "hours": [], "n_fwd": 0})
 
         avg_h = round(sum(stats["hours"]) / len(stats["hours"]), 1) if stats["hours"] else None
         n_7d = stats["n_7d"]
         pct_fwd = round(stats["n_fwd"] / n_7d * 100, 1) if n_7d > 0 else None
+        withheld = cp in TRANSITS_WITHHELD
 
         rows.append(
             ChokepointStatusRow(
@@ -538,10 +555,10 @@ def analytics_chokepoint_status():
                 live_total=live["total"],
                 live_transiting=live["transiting"],
                 live_waiting=live["waiting"],
-                avg_transit_h_7d=avg_h,
-                n_transits_24h=stats["n_24h"],
-                n_transits_7d=n_7d,
-                pct_fwd_direction=pct_fwd,
+                avg_transit_h_7d=None if withheld else avg_h,
+                n_transits_24h=None if withheld else stats["n_24h"],
+                n_transits_7d=None if withheld else n_7d,
+                pct_fwd_direction=None if withheld else pct_fwd,
             )
         )
 

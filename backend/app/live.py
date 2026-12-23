@@ -38,11 +38,29 @@ _LIVE_CACHE_TTL = 30.0  # seconds
 _LIVE_STALE_MAX_S = 300.0
 # Lock-retry budget for reads on the uptime-monitored /api/health path: 10 x 0.3 s.
 HEALTH_RETRIES = 10
+# ``live_positions`` with ``updated_ts`` replaced by the time each vessel was last *heard*.
+# The collector stamps every vessel in memory at each write, so its own ``updated_ts`` reads
+# as "now" for a ship silent for hours (a quarter of the fleet on 2026-12-23). The true time is
+# ``ais_snapshots.pos_ts``, written every 10 minutes, so an age can read up to 10 minutes high.
+# A vessel in no snapshot yet has only just been heard and keeps the write time.
+# Use it in FROM wherever a query filters on, or shows, how recent a position is.
+LIVE_HEARD = """(
+    SELECT l.* REPLACE (least(l.updated_ts, coalesce(h.pos_ts, l.updated_ts)) AS updated_ts)
+    FROM live_positions l
+    LEFT JOIN (
+        SELECT mmsi, max(pos_ts) AS pos_ts FROM ais_snapshots
+        WHERE snapshot_ts > (SELECT max(updated_ts) FROM live_positions) - INTERVAL 24 HOUR
+        GROUP BY mmsi
+    ) h USING (mmsi)
+) AS live_heard"""
 _feed_cache_lock = _threading.Lock()
 _feed_cache: dict = {"status": None, "ts": 0.0, "path": ""}
 
-# Self-healing coverage flag: a region has terrestrial AIS coverage iff the collector
-# has captured any snapshot there in the trailing window. Nine of the 24 subscribed
+# Self-healing coverage flag: a region has terrestrial AIS coverage iff ships were heard there
+# on more than half the days of the trailing window (counted against the best-heard region, so
+# an outage of the whole feed does not blank the map). "Any snapshot" was not enough: one ship
+# heard in Hormuz for an hour on 2026-12-17 made the strait read as covered, with no traffic,
+# for a week. Nine of the 24 subscribed
 # basins (Hormuz, Arab Gulf, Bab-el-Mandeb, etc.) are permanently empty because
 # aisstream.io's free terrestrial network has no receivers there - not a config bug,
 # and unfixable without paid satellite AIS. Rather than hardcode a dead-list, we derive
@@ -54,7 +72,7 @@ _COVERAGE_WINDOW_DAYS = 7
 
 
 def live_all(retries: int = 30):
-    """Return the full live_positions DataFrame, served from a 30s in-process cache.
+    """Every vessel heard within ``db.STALE_HOURS``, served from a 30s in-process cache.
 
     On a locked read, a cached frame younger than ``_LIVE_STALE_MAX_S`` stands in;
     an older one does not, so a long lock shows as no data rather than old data.
@@ -72,7 +90,7 @@ def live_all(retries: int = 30):
         ):
             return _live_cache["df"]
     df = db.query(
-        "SELECT * FROM live_positions WHERE updated_ts > ?",
+        f"SELECT * FROM {LIVE_HEARD} WHERE updated_ts > ?",
         [fresh_cutoff()],
         retries=retries,
     )
@@ -116,7 +134,7 @@ def live_visible():
     cutoff = visible_cutoff()
 
     # Source 1: live fleet (may have been trimmed to 24h by collector, or shorter after restart)
-    live_df = db.query("SELECT * FROM live_positions WHERE updated_ts > ?", [cutoff])
+    live_df = db.query(f"SELECT * FROM {LIVE_HEARD} WHERE updated_ts > ?", [cutoff])
     live_mmsis: set = set(live_df["mmsi"].tolist()) if not live_df.empty else set()
 
     # Source 2: last-known snapshot per MMSI for vessels not in live_positions.
@@ -124,15 +142,16 @@ def live_visible():
     ghost_df = db.query(
         """
         SELECT mmsi, kind, segment, region, lat, lon, sog, nav_status, draught,
-               destination, ship_type, length_m, snapshot_ts AS updated_ts
+               destination, ship_type, length_m, heard_ts AS updated_ts
         FROM (
-            SELECT *, ROW_NUMBER() OVER (PARTITION BY mmsi ORDER BY snapshot_ts DESC) AS rn
+            SELECT *, coalesce(pos_ts, snapshot_ts) AS heard_ts,
+                   ROW_NUMBER() OVER (PARTITION BY mmsi ORDER BY snapshot_ts DESC) AS rn
             FROM ais_snapshots
             WHERE snapshot_ts > ?
         ) sub
-        WHERE rn = 1
+        WHERE rn = 1 AND heard_ts > ?
         """,
-        [cutoff],
+        [cutoff, cutoff],
     )
     if not ghost_df.empty:
         if live_mmsis:
@@ -186,11 +205,10 @@ def live_visible():
 
 
 def covered_regions() -> set[str]:
-    """Regions with any AIS snapshot in the trailing window (1h-cached).
+    """Regions where ships were heard on most days of the trailing window (1h-cached).
 
-    The discriminator for "has terrestrial coverage": basins with real receivers are
-    never empty over a week, the nine dead basins have produced zero rows since
-    collection began. Self-heals within the window if a basin ever comes online.
+    Basins with receivers are heard every day; the others are silent or, rarely, give one
+    ship for a few hours. Self-heals within days if a basin ever comes online.
     """
     import time
 
@@ -203,7 +221,10 @@ def covered_regions() -> set[str]:
             return _coverage_cache["regions"]
     cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=_COVERAGE_WINDOW_DAYS)
     df = db.query(
-        "SELECT DISTINCT region FROM ais_snapshots WHERE snapshot_ts > ? AND region IS NOT NULL",
+        "WITH days AS ("
+        "  SELECT region, count(DISTINCT date_trunc('day', coalesce(pos_ts, snapshot_ts))) AS n "
+        "  FROM ais_snapshots WHERE snapshot_ts > ? AND region IS NOT NULL GROUP BY region"
+        ") SELECT region FROM days WHERE n * 2 > (SELECT max(n) FROM days)",
         [cutoff],
     )
     if df.empty:
@@ -222,12 +243,12 @@ def covered_regions() -> set[str]:
 
 
 def query_live(where: str = "", params: list | None = None, retries: int = 30):
-    """Fresh live_positions rows with an optional extra WHERE clause."""
+    """Rows of vessels heard within ``db.STALE_HOURS``, with an optional extra WHERE clause."""
     if not where and not params:
         return live_all(retries=retries)
     clause = f" AND {where}" if where else ""
     return db.query(
-        f"SELECT * FROM live_positions WHERE updated_ts > ?{clause}",
+        f"SELECT * FROM {LIVE_HEARD} WHERE updated_ts > ?{clause}",
         [fresh_cutoff(), *(params or [])],
         retries=retries,
     )

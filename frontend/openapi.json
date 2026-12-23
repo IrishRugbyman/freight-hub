@@ -1966,12 +1966,26 @@
             "type": "integer"
           },
           "n_transits_24h": {
-            "title": "N Transits 24H",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Transits 24H"
           },
           "n_transits_7d": {
-            "title": "N Transits 7D",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Transits 7D"
           },
           "pct_fwd_direction": {
             "anyOf": [
@@ -7519,6 +7533,10 @@
             "title": "Laden Pct",
             "type": "number"
           },
+          "laden_tankers": {
+            "title": "Laden Tankers",
+            "type": "integer"
+          },
           "reroutes_24h": {
             "title": "Reroutes 24H",
             "type": "integer"
@@ -7548,6 +7566,7 @@
           "as_of",
           "total_fleet",
           "total_laden",
+          "laden_tankers",
           "total_ballast",
           "laden_pct",
           "transits_24h",
@@ -11184,12 +11203,18 @@
             },
             "title": "Series",
             "type": "array"
+          },
+          "withheld": {
+            "default": false,
+            "title": "Withheld",
+            "type": "boolean"
           }
         },
         "required": [
           "chokepoint",
           "days",
-          "series"
+          "series",
+          "withheld"
         ],
         "title": "TransitsResponse",
         "type": "object"
@@ -12724,7 +12749,7 @@
     },
     "/api/analytics/chokepoint-status": {
       "get": {
-        "description": "Live vessel counts and transit statistics per major chokepoint.\nCombines live_positions (current traffic) with transit_events (historical throughput).",
+        "description": "Live vessel counts and transit statistics per major chokepoint.\nCombines live_positions (current traffic) with transit_events (historical throughput).\n\nA strait no receiver covers has no row: zero ships there would read as no traffic. One in\n``TRANSITS_WITHHELD`` keeps its live counts and has null transit figures.",
         "operationId": "analytics_chokepoint_status_api_analytics_chokepoint_status_get",
         "responses": {
           "200": {
@@ -14958,7 +14983,7 @@
     },
     "/api/analytics/transits": {
       "get": {
-        "description": "Daily chokepoint transit counts grouped by direction and vessel kind.",
+        "description": "Daily chokepoint transit counts grouped by direction and vessel kind.\n\n``withheld`` is true, with no series, for a strait in ``TRANSITS_WITHHELD``.",
         "operationId": "analytics_transits_api_analytics_transits_get",
         "parameters": [
           {

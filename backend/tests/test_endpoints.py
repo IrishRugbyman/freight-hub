@@ -728,7 +728,7 @@ def reroute_client(tmp_path, monkeypatch):
         snapshot_ts TIMESTAMP, mmsi BIGINT,
         kind VARCHAR, segment VARCHAR, region VARCHAR,
         lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -914,7 +914,7 @@ def dwell_client(tmp_path, monkeypatch):
         snapshot_ts TIMESTAMP, mmsi BIGINT,
         kind VARCHAR, segment VARCHAR, region VARCHAR,
         lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -1090,7 +1090,7 @@ def cargo_client(tmp_path, monkeypatch):
         snapshot_ts TIMESTAMP, mmsi BIGINT,
         kind VARCHAR, segment VARCHAR, region VARCHAR,
         lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -1114,31 +1114,31 @@ def cargo_client(tmp_path, monkeypatch):
     # Vessel 7001: loading (8m -> 20m)
     for ts in early:
         conn.execute(
-            "INSERT INTO ais_snapshots VALUES (?,7001,'tanker','VLCC','hormuz',25.0,56.0,80,330,0.5,1,8.0,'DUBAI')",
+            "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,7001,'tanker','VLCC','hormuz',25.0,56.0,80,330,0.5,1,8.0,'DUBAI')",
             [ts],
         )
     for ts in late:
         conn.execute(
-            "INSERT INTO ais_snapshots VALUES (?,7001,'tanker','VLCC','hormuz',25.1,56.1,80,330,0.3,1,20.0,'FUJAIRAH')",
+            "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,7001,'tanker','VLCC','hormuz',25.1,56.1,80,330,0.3,1,20.0,'FUJAIRAH')",
             [ts],
         )
 
     # Vessel 7002: discharging (18m -> 7m)
     for ts in early:
         conn.execute(
-            "INSERT INTO ais_snapshots VALUES (?,7002,'bulk','Capesize','singapore_malacca',1.3,103.7,71,200,0.2,1,18.0,'SINGAPORE')",
+            "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,7002,'bulk','Capesize','singapore_malacca',1.3,103.7,71,200,0.2,1,18.0,'SINGAPORE')",
             [ts],
         )
     for ts in late:
         conn.execute(
-            "INSERT INTO ais_snapshots VALUES (?,7002,'bulk','Capesize','singapore_malacca',1.35,103.75,71,200,0.1,1,7.0,'SINGAPORE')",
+            "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,7002,'bulk','Capesize','singapore_malacca',1.35,103.75,71,200,0.1,1,7.0,'SINGAPORE')",
             [ts],
         )
 
     # Vessel 7003: stable draught (no transition)
     for ts in early + late:
         conn.execute(
-            "INSERT INTO ais_snapshots VALUES (?,7003,'tanker','MR','ara',51.9,4.5,80,90,8.0,0,5.0,'ROTTERDAM')",
+            "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,7003,'tanker','MR','ara',51.9,4.5,80,90,8.0,0,5.0,'ROTTERDAM')",
             [ts],
         )
     conn.close()
@@ -1234,7 +1234,7 @@ def slow_client(tmp_path, monkeypatch):
         snapshot_ts TIMESTAMP, mmsi BIGINT,
         kind VARCHAR, segment VARCHAR, region VARCHAR,
         lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -1414,7 +1414,7 @@ def risk_events_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -1613,7 +1613,7 @@ def congestion_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -1780,7 +1780,7 @@ def chokepoint_congestion_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -1823,19 +1823,19 @@ def chokepoint_congestion_client(tmp_path, monkeypatch):
     an_conn = duckdb.connect(str(an_file))
     an_conn.execute(an_schema)
 
-    # Currently mid-transit at suez: closed fragments ending now (6h, 8h dwell).
+    # Currently mid-transit at gibraltar: closed fragments ending now (6h, 8h dwell).
     for i in range(2):
         an_conn.execute(
             "INSERT INTO transit_events VALUES (?,?,?,?,'northbound','tanker','VLCC',true)",
-            [6300 + i, "suez", now - timedelta(hours=6 + i * 2), now],
+            [6300 + i, "gibraltar", now - timedelta(hours=6 + i * 2), now],
         )
-    # Historical completed transits at suez (past days) - the baseline.
+    # Historical completed transits at gibraltar (past days) - the baseline.
     for i in range(3):
         start = now - timedelta(days=3 + i, hours=12)
         end = start + timedelta(hours=12)
         an_conn.execute(
             "INSERT INTO transit_events VALUES (?,?,?,?,'northbound','tanker','VLCC',true)",
-            [7300 + i, "suez", start, end],
+            [7300 + i, "gibraltar", start, end],
         )
 
     # Currently mid-transit at panama, entered <2h ago -> no historical baseline.
@@ -1870,8 +1870,8 @@ def test_chokepoint_congestion_structure(chokepoint_congestion_client):
 def test_chokepoint_congestion_current_vessels(chokepoint_congestion_client):
     r = chokepoint_congestion_client.get("/api/analytics/chokepoint-congestion?days=14")
     rows = {row["chokepoint"]: row for row in r.json()["rows"]}
-    assert "suez" in rows
-    assert rows["suez"]["current_vessels"] == 2
+    assert "gibraltar" in rows
+    assert rows["gibraltar"]["current_vessels"] == 2
     assert "panama" in rows
     assert rows["panama"]["current_vessels"] == 1
 
@@ -1894,20 +1894,20 @@ def test_chokepoint_congestion_dwell_hours(chokepoint_congestion_client):
     r = chokepoint_congestion_client.get("/api/analytics/chokepoint-congestion?days=14")
     rows = {row["chokepoint"]: row for row in r.json()["rows"]}
     # The fixture seeds 2 vessels currently transiting, 6h and 8h -> avg ~7h.
-    suez = rows["suez"]
-    assert suez["avg_current_dwell_hours"] is not None
-    assert 5.0 <= suez["avg_current_dwell_hours"] <= 10.0
+    gibraltar = rows["gibraltar"]
+    assert gibraltar["avg_current_dwell_hours"] is not None
+    assert 5.0 <= gibraltar["avg_current_dwell_hours"] <= 10.0
 
 
 def test_chokepoint_congestion_baseline_higher_than_current(chokepoint_congestion_client):
     r = chokepoint_congestion_client.get("/api/analytics/chokepoint-congestion?days=14")
     rows = {row["chokepoint"]: row for row in r.json()["rows"]}
-    suez = rows["suez"]
+    gibraltar = rows["gibraltar"]
     # baseline_avg_dwell_hours mixes in the two currently-transiting spans that
     # overlap the baseline window (same behavior as port-congestion's baseline calc),
     # so it sits between the 12h historical transits and the 6h/8h in-progress ones.
-    assert 8.0 <= suez["baseline_avg_dwell_hours"] <= 12.0
-    assert suez["congestion_factor"] > 0
+    assert 8.0 <= gibraltar["baseline_avg_dwell_hours"] <= 12.0
+    assert gibraltar["congestion_factor"] > 0
 
 
 # ---------------------------------------------------------------------------
@@ -1942,7 +1942,7 @@ def flow_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -2109,6 +2109,11 @@ def test_market_summary_laden_count(flow_client):
     r = flow_client.get("/api/analytics/market-summary")
     d = r.json()
     assert d["total_laden"] == 3  # 8001, 8002, 8003 seeded as laden
+    laden = {
+        k: sum(r["laden"] for r in d["by_segment"] if r["kind"] == k) for k in ("tanker", "bulk")
+    }
+    assert d["laden_tankers"] == laden["tanker"] == 2  # the two VLCCs
+    assert laden["bulk"] == 1  # a laden bulker is not a tanker
     assert d["total_ballast"] == 1  # 8004 seeded as ballast
     assert d["laden_pct"] == pytest.approx(75.0, abs=1.0)
 
@@ -2170,7 +2175,7 @@ def risk_leaderboard_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -2704,7 +2709,7 @@ def test_chokepoint_heatmap_no_data_returns_empty(tmp_path, monkeypatch):
         "CREATE TABLE ais_snapshots (snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR,"
         " segment VARCHAR, region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER,"
         " length_m DOUBLE, sog DOUBLE, nav_status INTEGER, draught DOUBLE,"
-        " destination VARCHAR, PRIMARY KEY (snapshot_ts, mmsi))"
+        " destination VARCHAR, pos_ts TIMESTAMP, PRIMARY KEY (snapshot_ts, mmsi))"
     )
     ais_conn.close()
     monkeypatch.setenv("AIS_POSITIONS_DB", str(ais_file))
@@ -2752,7 +2757,7 @@ def trade_lane_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """
@@ -3225,7 +3230,7 @@ def sts_proximity_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -3505,7 +3510,7 @@ def region_momentum_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -3669,7 +3674,7 @@ def event_rate_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -3817,7 +3822,7 @@ def transit_rate_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -3865,9 +3870,9 @@ def transit_rate_client(tmp_path, monkeypatch):
             (9401, "dover_channel", h0, None, "northbound", "tanker", "VLCC", True),
             (9402, "dover_channel", h0, None, "southbound", "bulk", "Capesize", True),
             (9403, "dover_channel", h0, None, "northbound", "tanker", "Suezmax", False),
-            (9404, "suez", h0, None, "northbound", "tanker", "VLCC", True),
-            (9405, "suez", h1, None, "northbound", "tanker", "VLCC", False),
-            (9406, "suez", h1, None, "southbound", "bulk", "Capesize", True),
+            (9404, "gibraltar", h0, None, "northbound", "tanker", "VLCC", True),
+            (9405, "gibraltar", h1, None, "northbound", "tanker", "VLCC", False),
+            (9406, "gibraltar", h1, None, "southbound", "bulk", "Capesize", True),
         ],
     )
     an_conn.close()
@@ -3916,21 +3921,21 @@ def test_transit_rate_dover_counts(transit_rate_client):
     assert pt["laden_count"] == 2
 
 
-def test_transit_rate_suez_prev_hour(transit_rate_client):
+def test_transit_rate_gibraltar_prev_hour(transit_rate_client):
     r = transit_rate_client.get("/api/analytics/transit-rate-timeline?hours=72")
     d = r.json()
-    suez_pts = [p for p in d["points"] if p["chokepoint"] == "suez"]
-    assert len(suez_pts) == 2
-    total = sum(p["count"] for p in suez_pts)
+    gibraltar_pts = [p for p in d["points"] if p["chokepoint"] == "gibraltar"]
+    assert len(gibraltar_pts) == 2
+    total = sum(p["count"] for p in gibraltar_pts)
     assert total == 3
 
 
 def test_transit_rate_chokepoint_filter(transit_rate_client):
     r = transit_rate_client.get(
-        "/api/analytics/transit-rate-timeline?hours=72&chokepoints_csv=suez"
+        "/api/analytics/transit-rate-timeline?hours=72&chokepoints_csv=gibraltar"
     )
     d = r.json()
-    assert all(p["chokepoint"] == "suez" for p in d["points"])
+    assert all(p["chokepoint"] == "gibraltar" for p in d["points"])
     assert "dover_channel" not in d["chokepoints"]
 
 
@@ -3938,7 +3943,7 @@ def test_transit_rate_chokepoints_list(transit_rate_client):
     r = transit_rate_client.get("/api/analytics/transit-rate-timeline?hours=72")
     d = r.json()
     assert "dover_channel" in d["chokepoints"]
-    assert "suez" in d["chokepoints"]
+    assert "gibraltar" in d["chokepoints"]
 
 
 # ---------------------------------------------------------------------------
@@ -3977,7 +3982,7 @@ def anchorage_occ_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -4176,7 +4181,7 @@ def fleet_history_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -4190,7 +4195,7 @@ def fleet_history_client(tmp_path, monkeypatch):
     ais_conn = duckdb.connect(str(ais_file))
     ais_conn.execute(ais_schema)
     ais_conn.executemany(
-        "INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             (
                 snap_ts,
@@ -4334,7 +4339,7 @@ def dest_changes_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -4346,7 +4351,7 @@ def dest_changes_client(tmp_path, monkeypatch):
     """)
     # Vessel 1: changed from NLROT -> CNSHA (genuine reroute)
     conn.executemany(
-        "INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             (t1, 9701, "tanker", "VLCC", "ara", 52.0, 4.0, 80, 330, 12.0, 0, 18.0, "NLROT"),
             (t2, 9701, "tanker", "VLCC", "ara", 52.1, 4.1, 80, 330, 13.0, 0, 17.5, "CNSHA"),
@@ -4552,7 +4557,7 @@ def owner_intel_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -4795,7 +4800,7 @@ def chokepoint_anomaly_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -4835,7 +4840,7 @@ def chokepoint_anomaly_client(tmp_path, monkeypatch):
         laden VARCHAR, updated_ts TIMESTAMP
     );
     """)
-    # Baseline: suez with varying hourly counts (1-3) to produce non-zero std
+    # Baseline: gibraltar with varying hourly counts (1-3) to produce non-zero std
     # so that z_score can be computed
     baseline_entries = []
     mmsi_counter = 9000
@@ -4846,7 +4851,7 @@ def chokepoint_anomaly_client(tmp_path, monkeypatch):
             baseline_entries.append(
                 (
                     mmsi_counter,
-                    "suez",
+                    "gibraltar",
                     now - timedelta(hours=h + 0.1 + v * 0.01),
                     now - timedelta(hours=h - 0.1 + 0.5 + v * 0.01),
                     "N",
@@ -4856,12 +4861,12 @@ def chokepoint_anomaly_client(tmp_path, monkeypatch):
                 )
             )
             mmsi_counter += 1
-    # Recent: suez 20 vessels in last 2h (massive spike vs baseline avg of 2)
+    # Recent: gibraltar 20 vessels in last 2h (massive spike vs baseline avg of 2)
     for v in range(20):
         baseline_entries.append(
             (
                 8000 + v,
-                "suez",
+                "gibraltar",
                 now - timedelta(hours=1.0, minutes=v),
                 now - timedelta(hours=0.5, minutes=v),
                 "N",
@@ -4928,11 +4933,11 @@ def test_chokepoint_anomaly_detects_spike(chokepoint_anomaly_client):
         "/api/analytics/chokepoint-anomaly?window_hours=2&baseline_hours=24"
     )
     d = r.json()
-    suez = next(row for row in d["rows"] if row["chokepoint"] == "suez")
-    assert suez["recent_count"] == 20
-    assert suez["z_score"] is not None
-    assert suez["z_score"] > 2.0
-    assert suez["direction"] == "high"
+    gibraltar = next(row for row in d["rows"] if row["chokepoint"] == "gibraltar")
+    assert gibraltar["recent_count"] == 20
+    assert gibraltar["z_score"] is not None
+    assert gibraltar["z_score"] > 2.0
+    assert gibraltar["direction"] == "high"
 
 
 def test_chokepoint_anomaly_detects_low(chokepoint_anomaly_client):
@@ -4990,7 +4995,7 @@ def cargo_state_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -5026,7 +5031,7 @@ def cargo_state_client(tmp_path, monkeypatch):
         ],
     )
     conn.executemany(
-        "INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         [
             (
                 snap_entry,
@@ -5170,6 +5175,9 @@ def speed_anomaly_client(tmp_path, monkeypatch):
     ais_file = tmp_path / "ais_sa.duckdb"
     conn = duckdb.connect(str(ais_file))
     conn.execute("""
+    CREATE TABLE ais_snapshots (
+        snapshot_ts TIMESTAMP, mmsi BIGINT, region VARCHAR, pos_ts TIMESTAMP
+    );
     CREATE TABLE live_positions (
         mmsi BIGINT PRIMARY KEY, name VARCHAR, lat DOUBLE, lon DOUBLE,
         sog DOUBLE, cog DOUBLE, heading DOUBLE, destination VARCHAR,
@@ -5318,6 +5326,9 @@ def port_arrival_client(tmp_path, monkeypatch):
     ais_file = tmp_path / "ais_pa.duckdb"
     conn = duckdb.connect(str(ais_file))
     conn.execute("""
+    CREATE TABLE ais_snapshots (
+        snapshot_ts TIMESTAMP, mmsi BIGINT, region VARCHAR, pos_ts TIMESTAMP
+    );
     CREATE TABLE live_positions (
         mmsi BIGINT PRIMARY KEY, name VARCHAR, lat DOUBLE, lon DOUBLE,
         sog DOUBLE, cog DOUBLE, heading DOUBLE, destination VARCHAR,
@@ -5498,6 +5509,9 @@ def crude_client(tmp_path, monkeypatch):
     ais_file = tmp_path / "ais_cow.duckdb"
     conn = duckdb.connect(str(ais_file))
     conn.execute("""
+    CREATE TABLE ais_snapshots (
+        snapshot_ts TIMESTAMP, mmsi BIGINT, region VARCHAR, pos_ts TIMESTAMP
+    );
     CREATE TABLE live_positions (
         mmsi BIGINT PRIMARY KEY, name VARCHAR, lat DOUBLE, lon DOUBLE,
         sog DOUBLE, cog DOUBLE, heading DOUBLE, destination VARCHAR,
@@ -5704,6 +5718,9 @@ def chokepoint_status_client(tmp_path, monkeypatch):
     ais_file = tmp_path / "ais_cps.duckdb"
     conn = duckdb.connect(str(ais_file))
     conn.execute("""
+    CREATE TABLE ais_snapshots (
+        snapshot_ts TIMESTAMP, mmsi BIGINT, region VARCHAR, pos_ts TIMESTAMP
+    );
     CREATE TABLE live_positions (
         mmsi BIGINT PRIMARY KEY, name VARCHAR, lat DOUBLE, lon DOUBLE,
         sog DOUBLE, cog DOUBLE, heading DOUBLE, destination VARCHAR,
@@ -5866,7 +5883,8 @@ def chokepoint_status_client(tmp_path, monkeypatch):
     ac.execute(
         "CREATE TABLE vessel_state (mmsi BIGINT PRIMARY KEY, laden VARCHAR, last_draught DOUBLE, max_draught_seen DOUBLE, updated_ts TIMESTAMP)"
     )
-    # transit_events for suez: 3 in last 7d (2 northbound, 1 southbound), 1 in last 24h
+    # transit_events for gibraltar: 3 in last 7d (2 eastbound, 1 westbound), 1 in last 24h.
+    # The suez one must stay unpublished.
     ago2d = (now - __import__("datetime").timedelta(days=2)).isoformat()
     ago5d = (now - __import__("datetime").timedelta(days=5)).isoformat()
     ago1h = (now - __import__("datetime").timedelta(hours=1)).isoformat()
@@ -5878,9 +5896,10 @@ def chokepoint_status_client(tmp_path, monkeypatch):
     ac.executemany(
         "INSERT INTO transit_events VALUES (?,?,?,?,?,?,?,?)",
         [
-            (7001, "suez", ago5d, ago5d, "northbound", "tanker", "VLCC", True),
-            (7002, "suez", ago2d, ago2d, "northbound", "tanker", "Suezmax", True),
-            (7003, "suez", ago1h, ago2h, "southbound", "tanker", "VLCC", False),
+            (7001, "gibraltar", ago5d, ago5d, "eastbound", "tanker", "VLCC", True),
+            (7002, "gibraltar", ago2d, ago2d, "eastbound", "tanker", "Suezmax", True),
+            (7003, "gibraltar", ago1h, ago2h, "westbound", "tanker", "VLCC", False),
+            (7004, "suez", ago1h, ago2h, "southbound", "tanker", "VLCC", False),
             (7006, "dover_channel", ago2d, ago2d, "eastbound", "bulk", "Capesize", None),
         ],
     )
@@ -5923,13 +5942,16 @@ def test_chokepoint_status_suez_counts(chokepoint_status_client):
 def test_chokepoint_status_transit_counts(chokepoint_status_client):
     r = chokepoint_status_client.get("/api/analytics/chokepoint-status")
     d = r.json()
-    suez = next((row for row in d["rows"] if row["chokepoint"] == "suez"), None)
-    assert suez["n_transits_7d"] == 3
+    by_cp = {row["chokepoint"]: row for row in d["rows"]}
+    gib = by_cp["gibraltar"]
+    assert gib["n_transits_7d"] == 3
     # 1 in last 24h (ago1h)
-    assert suez["n_transits_24h"] == 1
-    # 2 northbound out of 3 = 66.7%
-    assert suez["pct_fwd_direction"] is not None
-    assert 60 <= suez["pct_fwd_direction"] <= 70
+    assert gib["n_transits_24h"] == 1
+    # 2 eastbound out of 3 = 66.7%
+    assert gib["pct_fwd_direction"] == pytest.approx(66.7, abs=0.1)
+    suez = by_cp["suez"]  # one passage stored, not published
+    assert (suez["n_transits_24h"], suez["n_transits_7d"]) == (None, None)
+    assert (suez["pct_fwd_direction"], suez["avg_transit_h_7d"]) == (None, None)
 
 
 # ---------------------------------------------------------------------------
@@ -6052,7 +6074,7 @@ def owner_fleet_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     CREATE TABLE vessels (
@@ -6287,6 +6309,9 @@ def eur_inbound_client(tmp_path, monkeypatch):
     ais_file = tmp_path / "ais_eur.duckdb"
     conn = duckdb.connect(str(ais_file))
     conn.execute("""
+    CREATE TABLE ais_snapshots (
+        snapshot_ts TIMESTAMP, mmsi BIGINT, region VARCHAR, pos_ts TIMESTAMP
+    );
     CREATE TABLE live_positions (
         mmsi BIGINT PRIMARY KEY, name VARCHAR, lat DOUBLE, lon DOUBLE,
         sog DOUBLE, cog DOUBLE, heading DOUBLE, destination VARCHAR,
@@ -6498,6 +6523,9 @@ def lng_client(tmp_path, monkeypatch):
     # AIS: one LNG tanker heading to Gate Rotterdam (~150nm from Rotterdam at 14kn -> 10.7h)
     ais = duckdb.connect(str(ais_db))
     ais.execute("""
+    CREATE TABLE ais_snapshots (
+        snapshot_ts TIMESTAMP, mmsi BIGINT, region VARCHAR, pos_ts TIMESTAMP
+    );
         CREATE TABLE live_positions (
             mmsi BIGINT, name TEXT, lat DOUBLE, lon DOUBLE,
             sog DOUBLE, cog DOUBLE, heading DOUBLE,
@@ -6636,7 +6664,7 @@ def _flag_client(tmp_path, monkeypatch):
     CREATE TABLE ais_snapshots (
         snapshot_ts TIMESTAMP, mmsi BIGINT, kind VARCHAR, segment VARCHAR,
         region VARCHAR, lat DOUBLE, lon DOUBLE, ship_type INTEGER, length_m DOUBLE,
-        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR,
+        sog DOUBLE, nav_status INTEGER, draught DOUBLE, destination VARCHAR, pos_ts TIMESTAMP,
         PRIMARY KEY (snapshot_ts, mmsi)
     );
     """

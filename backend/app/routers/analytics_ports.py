@@ -18,7 +18,7 @@ from ..common import (
     str_or_none,
     valid_imo,
 )
-from ..live import live_all
+from ..live import LIVE_HEARD, live_all
 from ..ports import (
     CURATED_PORTS,
     EUR_TERMINALS,
@@ -77,7 +77,7 @@ def analytics_ports(kind: str | None = None, top_n: int = 20):
         f"  COUNT(*) AS cnt, "
         f"  COUNT(CASE WHEN kind='tanker' THEN 1 END) AS tankers, "
         f"  COUNT(CASE WHEN kind='bulk' THEN 1 END) AS bulkers "
-        f"FROM live_positions "
+        f"FROM {LIVE_HEARD} "
         f"WHERE updated_ts > ? {kind_clause} "
         f"  AND segment != 'Small' "
         f"  AND destination IS NOT NULL AND TRIM(destination) != '' "
@@ -86,7 +86,7 @@ def analytics_ports(kind: str | None = None, top_n: int = 20):
     )
 
     total_df = db.query(
-        f"SELECT COUNT(*) AS n FROM live_positions "
+        f"SELECT COUNT(*) AS n FROM {LIVE_HEARD} "
         f"WHERE updated_ts > ? {kind_clause} "
         f"  AND segment != 'Small' "
         f"  AND destination IS NOT NULL AND TRIM(destination) != ''",
@@ -1066,10 +1066,10 @@ async def get_lng_inbound(horizon_h: int = 72):
     # --- 2. Fetch live positions for LNG vessels ---
     imo_list = list(lng_imos)
     live_df = db.query(
-        """
+        f"""
         SELECT mmsi, name, lat, lon, sog, cog, heading, destination, kind,
                segment, region, updated_ts, imo, draught, nav_status, eta
-        FROM live_positions
+        FROM {LIVE_HEARD}
         WHERE imo IS NOT NULL
           AND CAST(imo AS BIGINT) = ANY(?)
           AND updated_ts >= ?

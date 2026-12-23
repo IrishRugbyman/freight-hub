@@ -109,6 +109,10 @@ function anomalyBadge(direction: string, zScore: number | null, pctChange: numbe
 // ---------------------------------------------------------------------------
 // ChokepointStatusCard (Phase 49 - new)
 // ---------------------------------------------------------------------------
+// Why a strait has no transit figures (backend TRANSITS_WITHHELD).
+const WITHHELD_NOTE =
+  'Our receivers hear only a minority of the ships passing here, so a count would follow reception, not traffic.'
+
 function statusRow(row: ChokepointStatusRow) {
   const transitPct = row.live_total > 0 ? Math.round((row.live_transiting / row.live_total) * 100) : 0
   return (
@@ -129,7 +133,11 @@ function statusRow(row: ChokepointStatusRow) {
           {row.avg_transit_h_7d != null && (
             <span>avg {row.avg_transit_h_7d.toFixed(1)}h transit (7d)</span>
           )}
-          <span>{row.n_transits_24h} / {row.n_transits_7d} transits (24h/7d)</span>
+          {row.n_transits_7d == null ? (
+            <span title={WITHHELD_NOTE}>transits not counted</span>
+          ) : (
+            <span>{row.n_transits_24h} / {row.n_transits_7d} transits (24h/7d)</span>
+          )}
           {row.pct_fwd_direction != null && (
             <span>{row.pct_fwd_direction.toFixed(0)}% fwd</span>
           )}
@@ -169,8 +177,8 @@ export function ChokepointStatusCard() {
         {noCoverage.length > 0 && (
           <p className="mt-3 text-[10px] leading-relaxed text-muted-foreground/80 border-t border-border/30 pt-2">
             No terrestrial AIS coverage: <span className="text-muted-foreground">{noCoverage.join(', ')}</span>.
-            The free aisstream.io network has no receivers in these basins, so transits there
-            cannot be observed. Mid-strait coverage needs paid satellite AIS (out of scope).
+            The free aisstream.io network hears no ships there on most days, so traffic
+            cannot be counted. Mid-strait coverage needs paid satellite AIS (out of scope).
           </p>
         )}
       </CardContent>
@@ -363,7 +371,7 @@ export function ChokepointHeatmapCard() {
 // ---------------------------------------------------------------------------
 export function TransitRateTimelineCard() {
   const [hours, setHours] = useState(72)
-  const [selectedCPs, setSelectedCPs] = useState<string[]>(['dover_channel', 'singapore_malacca', 'suez'])
+  const [selectedCPs, setSelectedCPs] = useState<string[]>(['dover_channel', 'singapore_malacca', 'gibraltar'])
   const { data, isLoading } = useTransitRateTimeline(hours, selectedCPs.join(','))
 
   const chartData = React.useMemo(() => {
@@ -462,7 +470,7 @@ export function TransitRateTimelineCard() {
 // TransitsCard
 // ---------------------------------------------------------------------------
 export function TransitsCard() {
-  const [chokepoint, setChokepoint] = useState('suez')
+  const [chokepoint, setChokepoint] = useState('dover_channel')
   const [days, setDays] = useState(30)
   const { data, isLoading } = useTransits(chokepoint, days)
   const { data: cpMeta } = useChokepoints()
@@ -505,6 +513,8 @@ export function TransitsCard() {
       <CardContent>
         {isLoading || !data ? <ChartSkeleton /> : noCovSet.has(chokepoint) ? (
           <EmptyState message={`No terrestrial AIS receivers at ${fmt(chokepoint)} - free aisstream.io feed only covers coastal zones`} />
+        ) : data.withheld ? (
+          <EmptyState message={`Transits at ${fmt(chokepoint)} are not counted. ${WITHHELD_NOTE}`} />
         ) : chartData.length === 0 ? (
           <EmptyState message="No transit events yet. Data accumulates as history grows." />
         ) : (

@@ -209,6 +209,7 @@ class TransitsResponse(ApiModel):
     chokepoint: str
     days: int
     series: list[TransitDay]
+    withheld: bool = False  # counted, but not published: too few of the ships are heard
 
 
 class CongestionDay(ApiModel):
@@ -755,9 +756,10 @@ class MarketSummaryResponse(ApiModel):
     as_of: str
     total_fleet: int
     total_laden: int
+    laden_tankers: int
     total_ballast: int
-    laden_pct: float
-    transits_24h: int
+    laden_pct: float  # of the vessels whose load state is known
+    transits_24h: int  # straits in TRANSITS_WITHHELD excluded
     reroutes_24h: int
     sts_24h: int
     gaps_24h: int
@@ -1225,8 +1227,8 @@ class ChokepointStatusRow(ApiModel):
     live_transiting: int  # SOG > 4 kn
     live_waiting: int  # SOG <= 0.5 kn
     avg_transit_h_7d: float | None
-    n_transits_24h: int
-    n_transits_7d: int
+    n_transits_24h: int | None  # None = not published for this strait (TRANSITS_WITHHELD)
+    n_transits_7d: int | None
     pct_fwd_direction: float | None  # northbound or eastbound %
 
 

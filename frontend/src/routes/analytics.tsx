@@ -55,7 +55,8 @@ function KpiBar() {
     },
     {
       label: 'Laden tankers',
-      value: summary?.total_laden != null ? summary.total_laden.toLocaleString() : '-',
+      title: 'Ocean-going tankers heard in the last 3 h whose draught says they carry cargo',
+      value: summary?.laden_tankers != null ? summary.laden_tankers.toLocaleString() : '-',
       cls: 'text-orange-400',
     },
     {

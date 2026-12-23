@@ -63,6 +63,16 @@ public, only once a second module needs it. Routers import shared modules, never
 are the two cutoffs. Beyond stale a vessel is "dark" and greyed; beyond visible it disappears.
 Use `fresh_cutoff()` / `visible_cutoff()` from `app/common.py` rather than re-deriving a timedelta.
 
+Both cutoffs apply to the time a ship was last **heard**. A query that filters on or shows recency reads
+`FROM {LIVE_HEARD}` (`app/live.py`), which is `live_positions` with `updated_ts` replaced by `ais_snapshots.pos_ts`;
+plain `live_positions` is only for looking up a name or an IMO. A basin counts as covered (`covered_regions`) when
+ships were heard there on most days of the week, not when one was heard once. A strait in `common.TRANSITS_WITHHELD`
+(Suez) has live ships but no published transit count, on the site and in the brief.
+
+**Sanctions flags** (`registry/ofac.py`): an unreadable or near-empty OFAC list raises, the stored flags stay, and the
+nightly crawl exits 1 after its fetches so the alert goes out. Never turn that into an empty set, which reads as
+"all clear". By hand, without touching Equasis: `python -m registry.crawl --sanctions-only`.
+
 ## Middleware and serving conventions
 
 - `slowapi` limiter, 240/minute per IP, 429 JSON body.

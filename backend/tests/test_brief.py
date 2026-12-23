@@ -142,7 +142,7 @@ def _ctx(ok=True, reason=None, region=None):
 
 def _series(cur, base=20, kind="transits", **kw):
     vals = [cur] + [per_day(base, k) for k in range(1, 29)]
-    return ItemSeries(kind, "suez", "suez transits", "transits", vals, **kw)
+    return ItemSeries(kind, "gibraltar", "gibraltar transits", "transits", vals, **kw)
 
 
 def test_judge_signal_down_with_hand_computed_z():
@@ -176,8 +176,8 @@ def test_judge_thin_feed_is_coverage_never_signal():
 
 
 def test_judge_region_collapse_is_coverage():
-    region = {"suez": (10.0,) + (1000.0,) * 28}  # heard at 1% of the usual
-    item = judge_item(_series(4, region="suez"), _ctx(region=region))
+    region = {"gibraltar": (10.0,) + (1000.0,) * 28}  # heard at 1% of the usual
+    item = judge_item(_series(4, region="gibraltar"), _ctx(region=region))
     assert item.status == "coverage"
     assert "cannot tell" in item.reason
     assert item.cov_region == pytest.approx(0.01)
@@ -186,22 +186,22 @@ def test_judge_region_collapse_is_coverage():
 def test_judge_region_never_heard_in_the_baseline_is_unjudged_not_a_surge():
     # A receiver that came online last week: the region has no baseline window in which it was
     # heard at all, so its zero-transit history is absence of coverage, not of ships.
-    region = {"suez": (500.0,) + (10.0,) * 28}  # every baseline day below MIN_REGION_BASE
-    item = judge_item(_series(4, region="suez"), _ctx(region=region))
+    region = {"gibraltar": (500.0,) + (10.0,) * 28}  # every baseline day below MIN_REGION_BASE
+    item = judge_item(_series(4, region="gibraltar"), _ctx(region=region))
     assert item.status == "no_baseline" and item.n_baseline == 0
 
 
 def test_judge_region_surge_is_coverage_not_a_move():
-    region = {"suez": (5000.0,) + (1000.0,) * 28}  # heard at 5x its usual: coverage grew
-    item = judge_item(_series(30, region="suez"), _ctx(region=region))
+    region = {"gibraltar": (5000.0,) + (1000.0,) * 28}  # heard at 5x its usual: coverage grew
+    item = judge_item(_series(30, region="gibraltar"), _ctx(region=region))
     assert item.status == "coverage" and "not comparable" in item.reason
     assert item.cov_region == pytest.approx(5.0)
 
 
 def test_judge_region_baseline_uses_only_the_windows_the_region_was_heard_in():
-    region = {"suez": (1000.0,) + (1000.0,) * 10 + (0.0,) * 18}  # heard the last 10 days only
+    region = {"gibraltar": (1000.0,) + (1000.0,) * 10 + (0.0,) * 18}  # heard the last 10 days only
     vals = [20.0] + [20.0] * 10 + [0.0] * 18
-    s = ItemSeries("transits", "suez", "x", "transits", vals, region="suez")
+    s = ItemSeries("transits", "gibraltar", "x", "transits", vals, region="gibraltar")
     item = judge_item(s, _ctx(region=region))
     assert item.n_baseline == 10 and item.baseline_median == 20.0
 
@@ -229,7 +229,7 @@ def test_rank_orders_signal_by_abs_z_then_normal_then_unjudged_then_coverage():
     nob = judge_item(_series(4, first_seen=AS_OF - timedelta(days=3)), ctx)
     order = [i.key for i in rank_items([cov, calm, nob, small, big])]
     assert order[:3] == ["b_big", "a_small", "c_calm"]
-    assert order[3:] == ["suez", "suez"]
+    assert order[3:] == ["gibraltar", "gibraltar"]
     assert [i.status for i in rank_items([cov, calm, nob, small, big])][3:] == [
         "no_baseline",
         "coverage",
@@ -248,20 +248,20 @@ def _items(res):
 def _world(tmp_path, **kw):
     conn = new_db(tmp_path / "a.duckdb")
     standard_feed(conn)
-    seed_transits(conn, "suez", 20, now_count=kw.get("suez_now"))
+    seed_transits(conn, "gibraltar", 20, now_count=kw.get("gibraltar_now"))
     seed_transits(conn, "hormuz", 12)
     return conn
 
 
 def test_stage_ranks_the_transit_drop_first(tmp_path):
-    conn = _world(tmp_path, suez_now=4)
+    conn = _world(tmp_path, gibraltar_now=4)
     seed_queue(conn, "rotterdam", 10)
     res = brief.compute_brief(conn, AS_OF)
     assert res.verdict.ok
     first = res.items[0]
     assert (first.kind, first.key, first.status, first.direction) == (
         "transits",
-        "suez",
+        "gibraltar",
         "signal",
         "down",
     )
@@ -275,16 +275,16 @@ def test_stage_ranks_the_transit_drop_first(tmp_path):
 def test_stage_transit_fragments_of_one_transit_count_once(tmp_path):
     # The hourly job stores an ongoing transit as overlapping closed fragments; counting rows
     # would triple this window. Add two overlapping fragments to a single current transit.
-    conn = _world(tmp_path, suez_now=20)
+    conn = _world(tmp_path, gibraltar_now=20)
     t0 = AS_OF - timedelta(hours=3)
     for shift in (0, 1, 2):
         e = t0 + timedelta(hours=shift)
         conn.execute(
-            "INSERT INTO transit_events VALUES (999001, 'suez', ?, ?, 'northbound', 'tanker', "
+            "INSERT INTO transit_events VALUES (999001, 'gibraltar', ?, ?, 'northbound', 'tanker', "
             "'VLCC', true)",
             [e, e + timedelta(hours=2)],
         )
-    assert _items(brief.compute_brief(conn, AS_OF))[("transits", "suez")].value == 21.0
+    assert _items(brief.compute_brief(conn, AS_OF))[("transits", "gibraltar")].value == 21.0
 
 
 def test_stage_queue_signal_up(tmp_path):
@@ -296,15 +296,15 @@ def test_stage_queue_signal_up(tmp_path):
 
 
 def test_stage_collector_outage_in_window_suppresses_instead_of_flagging_a_drop(tmp_path):
-    # Collector down for the 7 hours before as_of: the suez count falls to 4 because nobody
+    # Collector down for the 7 hours before as_of: the gibraltar count falls to 4 because nobody
     # was listening. The same drop with a healthy feed is a signal (test above).
     conn = new_db(tmp_path / "a.duckdb")
     cut = AS_OF.replace(minute=0) - timedelta(hours=7)
-    seed_feed(conn, dict.fromkeys(("suez", "hormuz"), (30, 20, 10)), skip=lambda h: h > cut)
-    seed_transits(conn, "suez", 20, now_count=4)
+    seed_feed(conn, dict.fromkeys(("gibraltar", "hormuz"), (30, 20, 10)), skip=lambda h: h > cut)
+    seed_transits(conn, "gibraltar", 20, now_count=4)
     res = brief.compute_brief(conn, AS_OF)
     assert not res.verdict.ok
-    s = _items(res)[("transits", "suez")]
+    s = _items(res)[("transits", "gibraltar")]
     assert s.status == "coverage"
     assert "hourly buckets" in s.reason
     assert res.items[0].status == "coverage" and all(i.status == "coverage" for i in res.items)
@@ -316,21 +316,21 @@ def test_stage_collector_restart_thinning_suppresses(tmp_path):
     cut = AS_OF.replace(minute=0) - timedelta(hours=12)
     seed_feed(
         conn,
-        dict.fromkeys(("suez", "hormuz"), (30, 20, 10)),
+        dict.fromkeys(("gibraltar", "hormuz"), (30, 20, 10)),
         scale=lambda h: 0.4 if h > cut else 1.0,
     )
-    seed_transits(conn, "suez", 20, now_count=4)
+    seed_transits(conn, "gibraltar", 20, now_count=4)
     res = brief.compute_brief(conn, AS_OF)
     assert not res.verdict.ok
     assert "AIS feed thin" in res.verdict.reason
-    assert _items(res)[("transits", "suez")].status == "coverage"
+    assert _items(res)[("transits", "gibraltar")].status == "coverage"
 
 
 def test_stage_regional_receiver_loss_is_marked_coverage_not_a_real_stop(tmp_path):
     # Hormuz alone goes quiet in the last 24 h while the rest of the feed is healthy.
     conn = new_db(tmp_path / "a.duckdb")
     window_start = AS_OF - timedelta(hours=24)
-    rows = {"suez": (30, 20, 10), "hormuz": (30, 20, 10), "other": (200, 100, 100)}
+    rows = {"gibraltar": (30, 20, 10), "hormuz": (30, 20, 10), "other": (200, 100, 100)}
     seed_feed(conn, rows)
     conn.execute(
         "UPDATE fleet_density SET laden_count = 0, ballast_count = 1, unknown_count = 0 "
@@ -351,10 +351,12 @@ def test_stage_past_outage_days_are_excluded_from_the_baseline(tmp_path):
     # would sag; they must be dropped, leaving 15 clean windows around median 20.
     conn = new_db(tmp_path / "a.duckdb")
     lo, hi = AS_OF - timedelta(days=20), AS_OF - timedelta(days=7)
-    seed_feed(conn, dict.fromkeys(("suez", "hormuz"), (30, 20, 10)), skip=lambda h: lo < h <= hi)
-    seed_transits(conn, "suez", 20, now_count=20)
+    seed_feed(
+        conn, dict.fromkeys(("gibraltar", "hormuz"), (30, 20, 10)), skip=lambda h: lo < h <= hi
+    )
+    seed_transits(conn, "gibraltar", 20, now_count=20)
     conn.execute("DELETE FROM transit_events WHERE entered_ts > ? AND entered_ts <= ?", [lo, hi])
-    s = _items(brief.compute_brief(conn, AS_OF))[("transits", "suez")]
+    s = _items(brief.compute_brief(conn, AS_OF))[("transits", "gibraltar")]
     assert s.n_baseline == 15  # windows 7..19 back are inside the outage
     assert s.baseline_median == pytest.approx(20.0, abs=1.0)
     assert s.status == "normal"
@@ -363,9 +365,9 @@ def test_stage_past_outage_days_are_excluded_from_the_baseline(tmp_path):
 def test_stage_short_history_is_no_baseline_not_a_signal(tmp_path):
     # Only 10 days of everything exists: nothing may be judged.
     conn = new_db(tmp_path / "a.duckdb")
-    seed_feed(conn, {"suez": (30, 20, 10)}, days=10)
-    seed_transits(conn, "suez", 20, now_count=3, days=10)
-    s = _items(brief.compute_brief(conn, AS_OF))[("transits", "suez")]
+    seed_feed(conn, {"gibraltar": (30, 20, 10)}, days=10)
+    seed_transits(conn, "gibraltar", 20, now_count=3, days=10)
+    s = _items(brief.compute_brief(conn, AS_OF))[("transits", "gibraltar")]
     assert s.status == "no_baseline"
     assert s.n_baseline < brief.MIN_BASELINE_DAYS
 
@@ -377,9 +379,9 @@ def test_stage_laden_share_shift_is_a_signal(tmp_path):
     for h in brief_hours():
         k = (floor_as_of - h) // timedelta(days=1)
         laden = 60 if k == 0 else 36 + per_day(0, k)  # 80% laden now, ~60% (+-) before
-        rows.append((h, "suez", "tanker", "VLCC", laden, 24, 0))
+        rows.append((h, "gibraltar", "tanker", "VLCC", laden, 24, 0))
     insert_rows(conn, "fleet_density", rows)
-    ls = _items(brief.compute_brief(conn, AS_OF))[("laden_share", "suez")]
+    ls = _items(brief.compute_brief(conn, AS_OF))[("laden_share", "gibraltar")]
     assert ls.status == "signal" and ls.direction == "up"
     assert ls.value == pytest.approx(60 / 84)
     assert ls.baseline_median == pytest.approx(36 / 60, abs=0.02)
@@ -494,14 +496,14 @@ def test_stage_empty_database_yields_no_items_and_does_not_raise(tmp_path):
 
 
 def test_store_roundtrip_and_idempotent_rerun(tmp_path):
-    conn = _world(tmp_path, suez_now=4)
+    conn = _world(tmp_path, gibraltar_now=4)
     brief.run_stage(conn, AS_OF)
     brief.run_stage(conn, AS_OF)  # same pass twice must not duplicate
     assert conn.execute("SELECT count(*) FROM brief_runs").fetchone()[0] == 1
     rows = conn.execute(brief.ITEMS_SQL, [AS_OF]).df()
     assert rows["rank"].tolist() == list(range(1, len(rows) + 1))
     top = rows.iloc[0]
-    assert (top["key"], top["status"], top["direction"]) == ("suez", "signal", "down")
+    assert (top["key"], top["status"], top["direction"]) == ("gibraltar", "signal", "down")
     assert json.loads(top["details"])["by_direction"] == {"northbound": 4}
     run = conn.execute(brief.LATEST_RUN_SQL).df().iloc[0]
     assert bool(run["cov_ok"]) and run["n_signal"] == 1
@@ -541,7 +543,10 @@ def build_env(tmp_path, monkeypatch):
     ais = tmp_path / "ais_positions.duckdb"
     conn = duckdb.connect(str(ais))
     conn.execute(_SCHEMA)
-    conn.executemany("INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", _SNAP_SEED)
+    conn.executemany(
+        "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        _SNAP_SEED,
+    )
     conn.close()
     live = tmp_path / "freight_analytics.duckdb"
     monkeypatch.setattr(build, "AIS_DB", ais)

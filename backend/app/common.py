@@ -10,6 +10,10 @@ from pathlib import Path
 
 from . import db
 
+# Straits whose own transit count is not published: we hear only a minority of the ships that
+# pass, so the count follows our reception and not the traffic (``/cycle``, 2026-12-14).
+TRANSITS_WITHHELD = ("suez",)
+
 
 def write_atomic(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` via a sibling tempfile and ``os.replace``.

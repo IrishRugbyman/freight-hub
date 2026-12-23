@@ -114,7 +114,7 @@ class TestSnapshotFallback:
         conn.execute(_SCHEMA)
         # live_positions deliberately left empty: this is the pruned state.
         conn.execute(
-            "INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
                 _now() - snapshot_age,
                 3001,
@@ -180,7 +180,7 @@ class TestSnapshotFallback:
             ],
         )
         conn.execute(
-            "INSERT INTO ais_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO ais_snapshots (snapshot_ts, mmsi, kind, segment, region, lat, lon, ship_type, length_m, sog, nav_status, draught, destination) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
                 _now() - timedelta(hours=72),
                 4001,

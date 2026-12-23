@@ -32,7 +32,7 @@ def brief_client(tmp_path, monkeypatch):
     path = tmp_path / "freight_analytics.duckdb"
     conn = new_db(path)
     standard_feed(conn)
-    seed_transits(conn, "suez", 20, now_count=4)
+    seed_transits(conn, "gibraltar", 20, now_count=4)
     seed_transits(conn, "hormuz", 12)
     seed_queue(conn, "rotterdam", 10)
     seed_events(conn, "sts", 2)
@@ -50,7 +50,7 @@ def test_brief_serves_ranked_items_with_baseline_and_deviation(brief_client):
     assert body["coverage"]["ok"] is True
     assert body["n_signal"] == 1 and body["n_suppressed"] == 0
     first = body["items"][0]
-    assert (first["rank"], first["kind"], first["key"]) == (1, "transits", "suez")
+    assert (first["rank"], first["kind"], first["key"]) == (1, "transits", "gibraltar")
     assert first["status"] == "signal" and first["direction"] == "down"
     assert first["value"] == 4.0 and first["baseline_median"] == 20.0
     assert first["delta"] == -16.0 and first["z"] < -3
@@ -64,8 +64,8 @@ def test_brief_coverage_suppressed_items_carry_the_reason_and_no_direction(tmp_p
     path = tmp_path / "freight_analytics.duckdb"
     conn = new_db(path)
     cut = AS_OF.replace(minute=0) - timedelta(hours=7)
-    seed_feed(conn, {"suez": (30, 20, 10)}, skip=lambda h: h > cut)
-    seed_transits(conn, "suez", 20, now_count=4)
+    seed_feed(conn, {"gibraltar": (30, 20, 10)}, skip=lambda h: h > cut)
+    seed_transits(conn, "gibraltar", 20, now_count=4)
     brief.run_stage(conn, AS_OF)
     conn.close()
     body = _client(monkeypatch, path).get("/api/brief").json()
@@ -83,8 +83,8 @@ def test_brief_unjudged_items_serialise_null_not_nan(tmp_path, monkeypatch):
     # (invalid JSON would 500 the endpoint).
     path = tmp_path / "freight_analytics.duckdb"
     conn = new_db(path)
-    seed_feed(conn, {"suez": (30, 20, 10)}, days=10)
-    seed_transits(conn, "suez", 20, days=10)
+    seed_feed(conn, {"gibraltar": (30, 20, 10)}, days=10)
+    seed_transits(conn, "gibraltar", 20, days=10)
     brief.run_stage(conn, AS_OF)
     conn.close()
     r = _client(monkeypatch, path).get("/api/brief")
@@ -98,7 +98,7 @@ def test_brief_serves_only_the_newest_run(tmp_path, monkeypatch):
     path = tmp_path / "freight_analytics.duckdb"
     conn = new_db(path)
     standard_feed(conn)
-    seed_transits(conn, "suez", 20, now_count=4)
+    seed_transits(conn, "gibraltar", 20, now_count=4)
     brief.run_stage(conn, AS_OF - timedelta(hours=1))
     brief.run_stage(conn, AS_OF)
     conn.close()

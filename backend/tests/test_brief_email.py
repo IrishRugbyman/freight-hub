@@ -43,7 +43,7 @@ def _no_real_network(monkeypatch):
 
 def item(**over) -> dict:
     base = {
-        "rank": 1, "kind": "transits", "key": "suez", "label": "suez transits",
+        "rank": 1, "kind": "transits", "key": "gibraltar", "label": "gibraltar transits",
         "unit": "transits", "value": 4.0, "baseline_median": 40.0, "baseline_sigma": 6.3,
         "n_baseline": 28, "delta": -36.0, "z": -5.7, "status": "signal", "direction": "down",
         "reason": None, "cov_region": 1.0, "details": {},
@@ -76,8 +76,8 @@ def test_config_missing_key_is_an_error(tmp_path):
 
 def test_transit_drop_alerts_with_the_numbers():
     (a,) = evaluate_alerts(stored([item()]), CFG, NOW)
-    assert a.key == "transit_drop:suez"
-    assert "Suez Canal transits down to 4" in a.title and "-90%" in a.title
+    assert a.key == "transit_drop:gibraltar"
+    assert "Strait of Gibraltar transits down to 4" in a.title and "-90%" in a.title
     assert "usual 40" in a.detail
 
 
@@ -125,7 +125,7 @@ def test_missing_brief_raises_the_stale_alert():
 # dedupe
 # ---------------------------------------------------------------------------
 
-A = Alert("transit_drop:suez", "t", "d")
+A = Alert("transit_drop:gibraltar", "t", "d")
 
 
 def test_new_alert_is_selected_and_a_sent_one_is_not_resent():
@@ -191,7 +191,7 @@ def test_digest_lists_moves_with_values_and_links_to_the_page():
     b = stored([item(), item(key="hormuz", status="normal", z=0.4, direction=None, value=40.0)])
     subject, text, html = compose_digest(b, [], CFG, NOW)
     assert subject == "Freight brief 2 Nov: 1 move"
-    assert "Suez Canal transits: 4 vs usual 40 (-36, z -5.7)" in text
+    assert "Strait of Gibraltar transits: 4 vs usual 40 (-36, z -5.7)" in text
     assert "1 item within the usual range." in text
     assert "https://freight.lbzgiu.xyz/brief" in text and "https://freight.lbzgiu.xyz/brief" in html
     assert "2 Nov 2026 06:20 UTC" in text
@@ -359,11 +359,11 @@ def test_mail_settings_without_a_key_is_an_error(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def _db_with_drop(tmp_path, suez_now=4, name="freight_analytics.duckdb"):
+def _db_with_drop(tmp_path, gibraltar_now=4, name="freight_analytics.duckdb"):
     path = tmp_path / name
     conn = new_db(path)
     standard_feed(conn)
-    seed_transits(conn, "suez", 40, now_count=suez_now)
+    seed_transits(conn, "gibraltar", 40, now_count=gibraltar_now)
     seed_queue(conn, "rotterdam", 10)
     seed_events(conn, "sts", 2)
     brief.run_stage(conn, AS_OF)
@@ -383,11 +383,11 @@ def _run(tmp_path, db, *, send, client=None, now=NOW, alerts_only=False, env=Non
 def test_dry_run_writes_files_sends_nothing_and_leaves_state_alone(tmp_path):
     db = _db_with_drop(tmp_path)
     s = _run(tmp_path, db, send=False)
-    assert s["sent"] is False and s["new_alerts"] == ["transit_drop:suez"]
+    assert s["sent"] is False and s["new_alerts"] == ["transit_drop:gibraltar"]
     out = tmp_path / "out"
     names = sorted(p.name for p in out.iterdir())
     assert names == ["mail-alerts.html", "mail-alerts.txt", "mail-digest.html", "mail-digest.txt"]
-    assert "Suez Canal transits" in (out / "mail-digest.html").read_text()
+    assert "Strait of Gibraltar transits" in (out / "mail-digest.html").read_text()
     assert not (tmp_path / "state.json").exists()  # a dry run must not consume an alert
 
 
@@ -401,9 +401,9 @@ def test_send_mails_the_alert_then_the_digest_and_records_state(tmp_path):
 
     s = _run(tmp_path, db, send=True, client=_client(handler))
     assert s["sent"] is True
-    assert subjects[0].startswith("[freight] ALERT: Suez Canal transits down to 4")
+    assert subjects[0].startswith("[freight] ALERT: Strait of Gibraltar transits down to 4")
     assert subjects[1].startswith("Freight brief 2 Nov: 1 move (1 alert)")
-    assert list(load_state(tmp_path / "state.json")["alerts"]) == ["transit_drop:suez"]
+    assert list(load_state(tmp_path / "state.json")["alerts"]) == ["transit_drop:gibraltar"]
 
 
 def test_second_run_while_the_condition_persists_sends_only_the_digest(tmp_path):
@@ -417,7 +417,7 @@ def test_second_run_while_the_condition_persists_sends_only_the_digest(tmp_path)
     _run(tmp_path, db, send=True, client=_client(handler))
     subjects.clear()
     s = _run(tmp_path, db, send=True, client=_client(handler), now=NOW + timedelta(hours=3))
-    assert s["new_alerts"] == [] and s["suppressed_as_already_sent"] == ["transit_drop:suez"]
+    assert s["new_alerts"] == [] and s["suppressed_as_already_sent"] == ["transit_drop:gibraltar"]
     assert len(subjects) == 1 and not subjects[0].startswith("[freight]")
 
 
@@ -437,7 +437,7 @@ def test_cleared_condition_rearms_on_a_later_well_covered_run(tmp_path):
     ok = _client(lambda req: httpx.Response(200, json={"id": "x"}))
     _run(tmp_path, db, send=True, client=ok)
     assert load_state(tmp_path / "state.json")["alerts"]
-    recovered = _db_with_drop(tmp_path, suez_now=40, name="recovered.duckdb")
+    recovered = _db_with_drop(tmp_path, gibraltar_now=40, name="recovered.duckdb")
     _run(tmp_path, recovered, send=True, client=ok, now=NOW + timedelta(hours=2))
     assert load_state(tmp_path / "state.json")["alerts"] == {}
 

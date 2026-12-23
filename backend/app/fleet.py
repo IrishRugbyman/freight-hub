@@ -14,6 +14,7 @@ from typing import Any
 import pandas as pd
 
 from . import db
+from .live import LIVE_HEARD
 from .schemas import FleetFacetItem, FleetFacets, FleetResponse, FleetRow, FleetSummary
 
 _PAGE_SIZE = 100
@@ -248,7 +249,7 @@ def query_fleet(
     # Load live positions (only IMO-bearing, fresh only)
     live_df = db.query(
         "SELECT CAST(imo AS BIGINT) AS imo, mmsi, name, lat, lon, sog, region, kind, segment "
-        "FROM live_positions WHERE imo >= 1000000 AND imo <= 9999999 AND updated_ts > ?",
+        f"FROM {LIVE_HEARD} WHERE imo >= 1000000 AND imo <= 9999999 AND updated_ts > ?",
         [_fresh_cutoff()],
     )
     live_df = (
@@ -454,7 +455,7 @@ def export_csv(
 
     live_df = db.query(
         "SELECT CAST(imo AS BIGINT) AS imo, mmsi, name, lat, lon, sog, region, kind, segment "
-        "FROM live_positions WHERE imo >= 1000000 AND imo <= 9999999 AND updated_ts > ?",
+        f"FROM {LIVE_HEARD} WHERE imo >= 1000000 AND imo <= 9999999 AND updated_ts > ?",
         [_fresh_cutoff()],
     )
     if not live_df.empty:
