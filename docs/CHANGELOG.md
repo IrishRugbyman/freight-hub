@@ -4,6 +4,26 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-23 - Container freight futures: three simple fair values, all killed (Phase 17)
+
+Locked test (`docs/container/PREREG-ec-fair-value.md`, `backend/scripts/ec_fair_value_test.py`): 19 expired contracts of the Shanghai-Europe
+future (INE: EC), 128 weekly decisions from 2024-04-30 to 2026-10-30, positions held 60 to 20 sessions before expiry, 0.15% cost a side.
+
+| Rule | Net P&L | Sharpe | Mean absolute error (futures: 16.2%) | Verdict |
+|---|---|---|---|---|
+| A, rates do not change | +7.0% | 0.06 | 30.7% | killed (condition 5) |
+| B, season and momentum | -70.3% | -0.67 | 25.3% | killed |
+| C, ships returning to Suez | -7.4% | -0.20 | - | killed; 56 of 113 time-shifted signals do as well |
+
+- **The curve already holds the season and the trend:** its error is far below both fair values. The 20% miss at 40 sessions is
+  the market's uncertainty, not a mistake these rules can use.
+- **Decision:** no fair-value desk, no paper book, no page. The rules are not tuned further on these contracts.
+- **Seen, not tested:** always long made +131% of the book (Sharpe 0.99, p 0.11), so prices sat below the final settlement on average.
+  It was a reference line, not one of the three rules. Only contracts expiring after today could test it, under a new lock.
+- **Limits:** spot is Drewry's Shanghai-Rotterdam rate converted with past settlements, because the settlement index history (SCFIS) is behind a login.
+  A model with that history, carrier capacity or announced price rises was not tested.
+- Before the lock, eight deliberate faults were put in the code. One (positions reversed) passed every test, so a test was added.
+
 ## 2026-12-23 - Every Fleet tile opens the list it counts
 
 Elevated (score 25 and over) opened the list for 50 and over, and all three risk tiles kept the page's default of tankers and bulk carriers

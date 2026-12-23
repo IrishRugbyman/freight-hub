@@ -164,6 +164,8 @@ aisstream and gives no accuracy figures). We already detect single-ship jumps.
 - [ ] Test it on our 10-minute snapshots, which no source covers. Publish nothing until
       false alarms are counted, and never name a cause: AIS alone cannot attribute one.
 
+## Phase 17 - Fair value against container freight futures [CLOSED 2026-12-23: all three locked rules killed]
+
 ## Research still to do
 
 - [ ] Searches lost on 2026-12-14: Panama transit queues and booking slots, Rhine barge freight rates,
