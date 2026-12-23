@@ -4,6 +4,12 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-23 - Browsers check for a new version on every visit
+
+nginx sent no `Cache-Control`, so a browser guessed how long to keep a page and could show the old site after a deploy (seen while testing
+the phone layout). Pages are now `no-cache` (a 304 when nothing changed); `/assets/`, whose names carry a content hash, is kept for a year, and
+a missing asset is a 404 instead of the home page.
+
 ## 2026-12-23 - Phone layout
 
 Four analytics tabs were 27 to 233 px wider than a phone screen. The two-column grids had no column rule below `lg`, so a card grew to its
