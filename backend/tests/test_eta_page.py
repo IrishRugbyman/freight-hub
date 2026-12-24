@@ -16,7 +16,7 @@ from app.routers import analytics_eta
 from app.schemas import EtaOotResponse
 from fastapi.testclient import TestClient
 
-_NOW = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+_NOW = datetime.min  # placeholder: _clock sets it for each test
 
 _PRED_SCHEMA = """
 CREATE TABLE eta_predictions (
@@ -38,15 +38,25 @@ def _pred(mmsi, tid, name, ttype, method, p50, lo, hi, naive, issued_ago_h=0.0):
     )  # fmt: skip
 
 
-_PREDS = [
-    _pred(1, "cp:hormuz", "Hormuz", "chokepoint", "physics", 8.0, 6.0, 14.0, 9.5),
-    _pred(2, "port:rotterdam", "Rotterdam", "port", "ml", 30.0, 20.0, 50.0, 18.0),
-    _pred(3, "port:fujairah", "Fujairah", "port", "ml", 3.0, 2.0, 4.0, 2.5),
-    # issued 10 h ago with a P50 of 4 h: it has already arrived on the clock, so it is not live
-    _pred(4, "port:singapore", "Singapore", "port", "physics", 4.0, 3.0, 6.0, 4.0, issued_ago_h=10),
-    # issued 5 h ago, P50 20 h: 15 h still to go, band width kept (-4 / +10 around the P50)
-    _pred(5, "port:ras_tanura", "Ras Tanura", "port", "physics", 20.0, 16.0, 30.0, 25.0, 5.0),
-]
+def _preds() -> list[tuple]:
+    return [
+        _pred(1, "cp:hormuz", "Hormuz", "chokepoint", "physics", 8.0, 6.0, 14.0, 9.5),
+        _pred(2, "port:rotterdam", "Rotterdam", "port", "ml", 30.0, 20.0, 50.0, 18.0),
+        _pred(3, "port:fujairah", "Fujairah", "port", "ml", 3.0, 2.0, 4.0, 2.5),
+        # issued 10 h ago with a P50 of 4 h: it has already arrived on the clock, so it is not live
+        _pred(
+            4, "port:singapore", "Singapore", "port", "physics", 4.0, 3.0, 6.0, 4.0, issued_ago_h=10
+        ),
+        # issued 5 h ago, P50 20 h: 15 h still to go, band width kept (-4 / +10 around the P50)
+        _pred(5, "port:ras_tanura", "Ras Tanura", "port", "physics", 20.0, 16.0, 30.0, 25.0, 5.0),
+    ]
+
+
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch) -> None:
+    """Read the clock when a test starts: read at import, it lags by the suite's run so far."""
+    now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+    monkeypatch.setitem(globals(), "_NOW", now)
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +68,7 @@ def _fresh_ledger_cache(monkeypatch) -> None:
 def live_client(tmp_path, monkeypatch) -> TestClient:
     an = duckdb.connect(str(tmp_path / "freight_analytics.duckdb"))
     an.execute(_PRED_SCHEMA)
-    an.executemany("INSERT INTO eta_predictions VALUES (" + ",".join("?" * 19) + ")", _PREDS)
+    an.executemany("INSERT INTO eta_predictions VALUES (" + ",".join("?" * 19) + ")", _preds())
     an.close()
     ais = duckdb.connect(str(tmp_path / "ais_positions.duckdb"))
     ais.execute("CREATE TABLE live_positions (mmsi BIGINT, name VARCHAR, updated_ts TIMESTAMP)")

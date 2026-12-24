@@ -14,7 +14,14 @@ import pytest
 from conftest import _SCHEMA, setup_pg_vessels
 from fastapi.testclient import TestClient
 
-_NOW = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+_NOW = datetime.min  # placeholder: _clock sets it for each test
+
+
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch) -> None:
+    """Read the clock when a test starts: read at import, it lags by the suite's run so far."""
+    now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+    monkeypatch.setitem(globals(), "_NOW", now)
 
 
 def _h(hours: float) -> datetime:
