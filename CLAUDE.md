@@ -123,6 +123,10 @@ npm test           # vitest (segment color/order logic)
 npm run build      # tsc -b && vite build -> dist/ (nginx root)
 ```
 
+**To check a change in the running app, use the `verify` skill** (`.claude/skills/verify/`): a private
+copy of this checkout on free ports, on the real data, read-only. `npm run build` publishes to the
+live site, so it is not a way to check anything.
+
 ## Deploy
 
 - `backend/freight-api.service` → systemd (`:8003`). `sudo systemctl restart freight-api` after backend changes.
