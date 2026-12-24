@@ -1,0 +1,14 @@
+# Nightly trigger for the Global Fishing Watch port visits.
+#
+# 01:40 UTC: clear of the backup (02:30) and done well before the next-port list (04:12).
+
+[Unit]
+Description=Fetch Global Fishing Watch port visits nightly
+# NO Requires= here, see ~/ops/fix-timer-requires.sh.
+
+[Timer]
+OnCalendar=*-*-* 01:40:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

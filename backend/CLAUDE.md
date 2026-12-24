@@ -112,6 +112,7 @@ nightly crawl exits 1 after its fetches so the alert goes out. Never turn that i
 | `freight-dest-retrain.timer` | Sat 02:20, gated | `analytics/models/dest_*` | 6G |
 | `freight-api-errors.timer` | every 5 min | `/var/lib/freight-api-errors/state.json` | - |
 | `freight-port-list.timer` | 04:12 daily, in shadow; refits weekly | `data/port_list.duckdb`, `data/port_list/live.json` | 3G |
+| `freight-gfw.timer` | 01:40 daily, port visits of Global Fishing Watch, newest 14 days | `data/gfw.duckdb` | 2G |
 | `freight-brief.timer` | 06:30 UTC daily, `analytics.brief_email --send` | `data/brief_email_state.json` (reads the DB read-only) | 512M |
 
 The four analytics/retrain jobs serialise on `flock data/.analytics.lock` (1 h wait). Every
