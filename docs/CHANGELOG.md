@@ -4,6 +4,42 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-24 - Four forecasts tried on the ship data, none worth building
+
+Question: what can the ship data predict that a plain average or the crew does not already say? Quick, exploratory tests on nights of 2026-10-05 to
+11-08 (satellite: 08-16 to 11-04). Nothing was locked, no later night was looked at, nothing is served. The scripts are not in the repo.
+
+| Forecast | Against | Result |
+|---|---|---|
+| Ships arriving per port, 1 to 7 days ahead (65 ports), from the next-port list | the port's recent mean | squared error 0.2% lower at 1 day (95%: 2.3% worse to 7.5% better), higher at 2 days and more |
+| Ships arriving per country and type, 1 and 2 weeks ahead (141 cells), from ships known to have left port, GFW visits | the recent mean | 0.5% and 0.7% worse |
+| Will a ship in port leave within 24 h | port and time already spent | Brier 0.206 to 0.200, 3% better (2 to 4%) |
+| The reported port is wrong, the next-port list knows the right one | the crew | right about 1 time in 3, see below |
+
+- **Most arrivals cannot be seen coming.** Of 17,044 next-day arrivals, 19% were under way and heard in the last hour, 10% heard but stopped, 17% heard
+  1 to 6 h before, 55% not heard. With satellite visits and their 5-day delay, 33% of the next week's arrivals had a known departure.
+- **Country totals hold little to forecast.** Around their recent mean they vary 1.2 times as much as pure counting noise.
+- **This speaks against phases 2 to 5 of `research/supply-nowcast`**, which forecast arrivals per zone the same way. Longer horizons and
+  tonnage were not tested. Whether to close them is still to be decided.
+
+**Ships whose reported port looks wrong.** Built with tests, then taken out before anything was locked or scheduled. A first count looked good: with ports 40 nm
+apart and a ranker score of 0.6 or more, the flagged port was right on 71% of voyages, the crew's on 23%. That left out ships with no stop
+seen within 7 days, and they were half of the flags. Some were on ocean crossings: a ship leaving Seattle for Yokohama was flagged for Seattle, and
+the crew could not be proven right within the week. Every flag counted, and followed for 30 days (28 nights):
+
+| Rule | Cases | Next stop at the flagged port | At the crew's | Elsewhere | None seen |
+|---|---|---|---|---|---|
+| Score 0.6 or more | 74 | 31% | 24% | 9% | 35% |
+| Chance 0.4 or more | 40 | 33% | 25% | 15% | 28% |
+| Chance 0.5 or more, reported port within 120 h | 13 | 46% | 15% | 15% | 23% |
+
+Six of the last row's 13 flags are ships that reported Ust-Luga and were flagged for a stop off Estonia, most of which then went on to Ust-Luga. **Do not judge
+such flags only on ships whose stop was seen.** It could be tried again if port visits fill in the unseen third
+(`docs/eta/PREREG-port-list-visits.md`). The nights from 2026-11-14 on have not been used for this question.
+
+**Also.** `freight-gfw.timer` is installed (01:40 UTC): it had been written but never enabled. The ETA gate's locked test has an amendment for the change
+of ship feed (`docs/eta/PREREG-gate-amendments.md`).
+
 ## 2026-12-24 - The site says when the ship feed is partial
 
 From 2026-12-23 07:56 UTC aisstream.io sent about 220 ships an hour from 3 or 4 regions, against 4,300 from 22, and the site still said

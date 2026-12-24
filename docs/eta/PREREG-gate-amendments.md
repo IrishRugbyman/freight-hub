@@ -40,3 +40,26 @@ database. It issues no ledger call, and no page shows it.
 
 **What it sees.** Its weekly refit reads where ships stopped, covered nights included, and prints how often the port was right.
 It computes no error of a time and reads no outcome of a call, so H1 to H5 stay unseen.
+
+## 2026-12-24 - The ship feed changes in the middle of the test
+
+Written 2026-12-24, about 04:00 UTC. No outcome of a covered call has been looked at for this note.
+
+**What changes.** aisstream.io has sent about 220 to 245 ships an hour since 2026-12-23 07:56 UTC, against 4,300, and closes for good on
+2026-12-31. The collector moves to Open Waters, which hears other places: more of Singapore, less than half of Rotterdam and Antwerp, and in
+the first samples nothing at Suez, Panama or the Cape. The switch time goes in `docs/CHANGELOG.md`. The model, trained on the old feed, is used as it is
+until the weekly retrains learn from the new one.
+
+**What it touches.** Which calls are issued and which arrivals are seen, in every case. A call whose ship is no longer heard is left out
+of H1 to H4, not misjudged, but the calls that remain are the ones near a receiver of the new feed.
+
+**What does not change.** Data window, hypotheses, test, seed, thresholds, date. The registered test runs once on all covered calls.
+
+**What is added, fixed now.** The same figures are published for two parts: calls issued before 2026-12-23 07:56 UTC, and calls issued after the
+switch. Calls in between belong to neither part. The parts can only make the result stricter:
+
+- A case that passes the registered test but whose mean difference (model minus distance / speed) is above zero in the second part, on 30
+  arrivals or more, is served distance / speed. What is served from February on runs on the new feed.
+- With fewer than 30 arrivals in the second part, the registered result stands and is published as not checked on the new feed.
+- A case that fails the registered test is never rescued by a part.
+- H5 is also published by part. If the second part alone is outside 76% to 84%, the interval is redesigned as if H5 had failed.

@@ -40,6 +40,7 @@ Remaining: tune `analytics/brief_alerts.yaml` from the first weeks of digests, p
       write a per-hour fresh-vessel count and gate on that.
 - [ ] Supply nowcast (`research/supply-nowcast`): finish Phases 2-5, then wire it in as a tab
       only once its history is long enough to score, logging each reading to the ledger.
+      Arrival counts could not be forecast on 2026-12-24 (CHANGELOG), so decide first whether Phases 2-5 are closed.
       Current blockers to fix first: latest reading unreliable (panel ends at each vessel's
       last observed day), DWT coverage 15.1%, 63% blank destinations.
 
@@ -165,6 +166,18 @@ aisstream and gives no accuracy figures). We already detect single-ship jumps.
       false alarms are counted, and never name a cause: AIS alone cannot attribute one.
 
 ## Phase 17 - Fair value against container freight futures [CLOSED 2026-12-23: all three locked rules killed]
+
+## Phase 18 - Ships whose reported port looks wrong [CLOSED 2026-12-24: right about 1 time in 3, never locked]
+
+## Phase 19 - The models on the new ship feed
+
+aisstream.io closes on 2026-12-31. The collector moves to Open Waters (market-data `ais/sources.py`), which is expected to hear about 2,600 of our ships instead of
+4,100, in other places.
+
+- [ ] Once a few nights are in, check `eta_serving.FEED_MIN_HEARD` (2,000 ships heard in the hour) against the new hourly count at 03:20 and 04:12 UTC. Under
+      it, no ETA and no port list is issued. A change needs a note in `docs/eta/PREREG-gate-amendments.md`.
+- [ ] Score the next-port list and the ETA on the new feed beside their old figures (`port_list_nightly --score`; its first refits still learn from the old feed).
+- [ ] Say on the site which straits and ports are no longer heard (Suez, Panama and the Cape in the first samples), and what replaces them.
 
 ## Research still to do
 
