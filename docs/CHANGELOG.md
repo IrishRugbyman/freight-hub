@@ -4,6 +4,35 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-24 - Satellite port visits make the next-port list better: the locked test passes
+
+`docs/eta/PREREG-port-list-visits.md`, judged once on 15 nights of 2026-11-19 to 12-05 (3,304 ship-nights, two silent nights left out as amended). All
+four hypotheses pass (Holm p 0.0004).
+
+| | Our stops only | With GFW visits | Gain (95%) |
+|---|---|---|---|
+| H1 first port is right | 78.2% | **82.2%** | 3.0 to 5.1 points |
+| H2 true port among the five | 89.0% | 94.0% | 4.0 to 6.0 points |
+| H3 first port, next stop heard by us | 84.0% | 85.3% | 0.3 to 2.4 points (it had to be no more than 2 worse) |
+| H4 first port, crew's port not heard by us | 77.7% | 82.0% | 2.7 to 6.1 points |
+
+- Most of the gain is where only GFW saw the next stop: 69.4% to 77.5% (1,324 ship-nights). Part of the truth there is the source the new list learns from.
+- Where we heard the next stop, the true port is among the five slightly less often: 96.4% against 97.3%.
+- **No chance is shown for ports we cannot hear.** The condition was every band of 100 ports or more within 10 points. For those ports the 60-70% band is
+  10.1 off (65.3% stated, 75.4% seen, 175 ports). Over all ships the same band is 12.1 off. The stated chances are too low there, not too high.
+
+**What changed.** `port_list_nightly.USE_VISITS` is on: the shadow list learns from the visits and lists with them, and the first run refits. `next_ports.heard`
+says whether AIS hears ships stop at a port; where it does not, `runner_destination` gives no chance. `--score` counts stops that only GFW saw and
+waits 15 days instead of 7. Still in shadow: nothing is served before 2027-02-08, and not before GFW has answered the question on its terms (`docs/eta/ROADMAP.md`, E6).
+
+The first run with visits (04:32 UTC, by hand through systemd) listed 273 ships, 71 of them bound first for a port we cannot hear: 5 min 40 s with the
+refit, 2.0 GB peak under a 3 GB cap. That night therefore has two lists, the 04:12 one without visits.
+
+The week of 11-26 was replayed with `scripts/port_list_visits_week.py`: the locked `week_lists` stops on a night without ships (11-30, 12-01), the script
+goes past it and changes nothing else.
+
+**Not known.** All of this is on the old ship feed. The list has not been judged on Open Waters.
+
 ## 2026-12-24 - Four forecasts tried on the ship data, none worth building
 
 Question: what can the ship data predict that a plain average or the crew does not already say? Quick, exploratory tests on nights of 2026-10-05 to

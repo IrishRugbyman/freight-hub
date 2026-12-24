@@ -13,9 +13,10 @@ weeks. A small logistic fit on out-of-fold scores of **all** ships under way cor
 without a receiver it names the stop we hear *after* it: Rotterdam for a ship that has just left
 Rotterdam for Cork. Such a port, when the crew reports it, comes first and has no chance (NULL).
 
-**With visits** (`USE_VISITS`), stops that only Global Fishing Watch saw count too
-(`analytics.port_visits`), so such a port is ranked and gets a chance like any other. The switch
-waits for `docs/eta/PREREG-port-list-visits.md`.
+**With visits** (`USE_VISITS`, on since 2026-12-24), stops that only Global Fishing Watch saw count
+too (`analytics.port_visits`), so such a port is ranked and gets a chance like any other. The test of
+`docs/eta/PREREG-port-list-visits.md` passed, but not its condition for showing the chance of a port
+we cannot hear: ``heard`` is false there, and `app.runner_destination` withholds the number.
 
     python -m analytics.port_list_nightly            # the nightly pass
     python -m analytics.port_list_nightly --refit    # and refit now, whatever the age
@@ -50,7 +51,7 @@ log = logging.getLogger(__name__)
 MODEL_FILE = pl.DATA / "live.json"
 
 #: Learn from and list with the port visits of Global Fishing Watch as well as our own stops.
-USE_VISITS = False
+USE_VISITS = True
 #: Tracks kept. The locked test's nights had up to 186 days of history.
 HISTORY_DAYS = 190
 #: Nights a ranker is fitted on, as in the locked test.
@@ -87,7 +88,10 @@ CREATE TABLE IF NOT EXISTS next_ports (
     score DOUBLE,           -- the ranker's own score, for ships that do stop
     reported_match BOOLEAN, gc_dist_nm DOUBLE, naive_h DOUBLE,
     eta_h DOUBLE,           -- the time served for that port the same night, if any
-    ranker VARCHAR, PRIMARY KEY (issued_at, mmsi, rank));
+    ranker VARCHAR,
+    heard BOOLEAN,          -- AIS hears ships stop there; NULL before 2026-12-24
+    PRIMARY KEY (issued_at, mmsi, rank));
+ALTER TABLE next_ports ADD COLUMN IF NOT EXISTS heard BOOLEAN;
 """
 
 
@@ -400,7 +404,7 @@ def build_list(
     """`TOP_K` ports for every ship under way at ``now``: the rows of `next_ports`.
 
     ``served``: tonight's `eta_predictions` (mmsi, target_lat, target_lon, eta_p50_h), whose time is
-    kept for a port that is also there. ``heard_stops``: `recent_stops`, not used with visits.
+    kept for a port that is also there. ``heard_stops``: `recent_stops`.
     """
     c = pl.candidates(world, now, now)
     if c.empty:
@@ -418,6 +422,8 @@ def build_list(
         int(k) if k >= 0 else int(haversine_nm_vec(n_lat, n_lon, la, lo).argmin())
         for k, la, lo in zip(top["place"], top["p_lat"], top["p_lon"], strict=True)
     ]
+    ports = list(zip(top["p_lat"], top["p_lon"], strict=True))
+    heard = {at: is_heard(heard_stops, *at) for at in set(ports)}
     near = top[["mmsi", "p_lat", "p_lon"]].reset_index().merge(served, on="mmsi")
     at = (near[c].to_numpy(float) for c in ("p_lat", "p_lon", "target_lat", "target_lon"))
     near = near.assign(gap=haversine_nm_vec(*at))
@@ -439,6 +445,7 @@ def build_list(
             "naive_h": top["naive_h"].clip(upper=_MAX_H),
             "eta_h": near.set_index("index")["eta_p50_h"].reindex(top.index),
             "ranker": fit["fitted_at"],
+            "heard": [heard[at] for at in ports],
         }
     )
 
@@ -460,18 +467,29 @@ def _served_etas(now: pd.Timestamp) -> pd.DataFrame:
 def score_saved(conn: duckdb.DuckDBPyConnection, watched: pd.DataFrame, now: pd.Timestamp) -> dict:
     """How the saved lists did, by week of issue, on nights that have settled. Ports only.
 
+    With visits, the next stop may be one that only Global Fishing Watch saw, and a ship that was
+    under way during a visit of its own is left out, as in the locked test.
     No error of a time is computed: `docs/eta/PREREG-gate.md` has the first look at those.
     """
-    saved = conn.execute("SELECT * FROM next_ports WHERE issued_at < ?", [now - _SETTLE]).df()
+    settle = _SETTLE_VISITS if USE_VISITS else _SETTLE
+    saved = conn.execute("SELECT * FROM next_ports WHERE issued_at < ?", [now - settle]).df()
     if saved.empty:
         return {}
-    # A ship bound for a port we cannot hear has no outcome to compare with.
+    # A list made without visits has no chance for a port we cannot hear, so it is not judged.
     judged = saved.groupby(["issued_at", "mmsi"])["prob"].transform(lambda p: p.notna().all())
     unheard = int((~judged & (saved["rank"] == 1)).sum())
     saved = saved[judged]
-    spells = conn.execute("SELECT * FROM spells").df()
-    stops, *_ = pl.assign_places(pl.join_spells(spells), watched, now)
+    stops = pl.join_spells(conn.execute("SELECT * FROM spells").df())
     ships = saved[["mmsi", "issued_at"]].drop_duplicates()
+    if USE_VISITS:
+        segments = conn.execute("SELECT mmsi, any_value(segment) FROM nights GROUP BY 1").fetchall()
+        segments = pd.Series(dict(segments), dtype=object)
+        stops = pv.add_visits(stops, pv.load_visits(now), rivers_at(conn, now), segments)
+        own = ships.merge(stops.loc[stops["by_gfw"], ["mmsi", "t0", "t1"]], on="mmsi")
+        own = own[(own["t0"] <= own["issued_at"]) & (own["t1"] >= own["issued_at"])]
+        inside = pd.MultiIndex.from_frame(own[["mmsi", "issued_at"]])
+        ships = ships[~pd.MultiIndex.from_frame(ships).isin(inside)]
+    stops, *_ = pl.assign_places(stops, watched, now)
     ships = ships.assign(at=ships["issued_at"] + pl._MIN_LEAD).sort_values("at")
     truth = pd.merge_asof(
         ships,
@@ -516,7 +534,8 @@ def run(ais_query, now: pd.Timestamp | None = None, force_refit: bool = False) -
         log.info("%d days of tracks read", update_store(conn, ais_query, now))
         fit, failed = load_fit(), None
         live = feed_is_live(ais_query, now)
-        world = load_world(conn, watched, now, fleet_now(ais_query, now) if live else None)
+        rivers = rivers_at(conn, now) if USE_VISITS else None
+        world = load_world(conn, watched, now, fleet_now(ais_query, now) if live else None, rivers)
         heard = recent_stops(conn, now)
         conn.close()  # the API reads this file: hold it only to write
         due = fit is None or now - pd.Timestamp(fit["fitted_at"]) >= REFIT_DAYS * _DAY - _DAY / 2
@@ -541,7 +560,7 @@ def run(ais_query, now: pd.Timestamp | None = None, force_refit: bool = False) -
             conn = duckdb.connect(str(path))
             _insert(conn, "next_ports", rows)
             ships = rows["mmsi"].nunique()
-            deaf = int(rows["prob"].isna().sum())
+            deaf = int((~rows.loc[rows["rank"] == 1, "heard"]).sum())
             log.info("%d ports listed for %d ships, %d bound unheard", len(rows), ships, deaf)
         if failed is not None:
             raise failed

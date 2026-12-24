@@ -302,8 +302,9 @@ score and leaves the fit alone; its truth is `port_stops` (raw tracks), never th
 at issue: a voyage still open at issue must never enter them (pinned in `tests/test_port_list.py`). `port_list_judge` was
 run once under the hash-locked `docs/eta/PREREG-port-list.md`: do not edit either file, not even its formatting.
 `port_list_nightly` imports them and runs in shadow (`data/port_list.duckdb`, own timer, no analytics lock); nothing serves it
-until `runner_destination.SERVE_PORT_LIST` is on, after 2027-02-08. A reported port where AIS hears no ship stop goes first with
-`prob` NULL: the ranker cannot know about it and would name the stop after it.
+until `runner_destination.SERVE_PORT_LIST` is on, after 2027-02-08. Since 2026-12-24 (`USE_VISITS`) it also learns from port visits
+that only Global Fishing Watch saw (`port_visits`, hash-locked too), and needs `data/gfw.duckdb`. Where AIS hears no ship stop
+(`next_ports.heard` false) `runner_destination` gives no chance: that condition of the locked test was missed.
 
 **A cached route is only valid for the coordinates it was routed to** (`eta_route_cache.target_lat`,
 `target_lon`). A rebuilt port table used to leave old distances behind. Baselines in

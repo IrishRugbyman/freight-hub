@@ -22,9 +22,12 @@ SERVE_PORT_LIST = False
 #: A list older than this is not served: the ship has likely moved on.
 _PORT_LIST_MAX_AGE_H = 48
 
+# No chance for a port AIS does not hear: it missed the condition of
+# `docs/eta/PREREG-port-list-visits.md` (65% stated, 75% seen in one band).
 _PORT_LIST = (
     "SELECT mmsi, rank, target_id, target_name, target_type, target_lat, target_lon, "
-    "       prob, 'ml' AS method, reported_match, gc_dist_nm, issued_at AS as_of "
+    "       CASE WHEN heard IS NOT FALSE THEN prob END AS prob, "
+    "       'ml' AS method, reported_match, gc_dist_nm, issued_at AS as_of "
     "FROM next_ports "
     "WHERE mmsi = ? AND issued_at = (SELECT max(issued_at) FROM next_ports WHERE issued_at >= ?) "
     "ORDER BY rank"

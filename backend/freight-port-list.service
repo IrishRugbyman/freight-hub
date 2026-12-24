@@ -33,7 +33,7 @@ StandardError=journal
 Nice=10
 TimeoutStartSec=30min
 
-# Measured 2026-12-22: 1.17 GB peak with a refit (2 min), on 161 days of tracks. HISTORY_DAYS caps
+# Measured 2026-12-24: 2.0 GB peak with a refit (6 min), on 163 days of tracks and with GFW visits. HISTORY_DAYS caps
 # the store at 190 days, so this does not grow with the age of the collector.
 MemoryAccounting=yes
 MemoryMax=3G

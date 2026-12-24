@@ -103,7 +103,7 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
       calls per band have passed their deadline (from about 2026-12-28). Then refit
       (`python -m analytics.eta_arrival_prob`) if it has drifted.
 - [ ] **Switch on the ranked port list**, after the gate's locked test has run on 2027-02-08. It has run nightly in shadow since
-      2026-12-22 (`analytics.port_list_nightly`). Before `SERVE_PORT_LIST = True` and an API restart:
+      2026-12-22, with satellite port visits since 12-24 (`analytics.port_list_nightly`), which also needs GFW's answer (E6). Before `SERVE_PORT_LIST = True` and an API restart:
       `python -m analytics.port_list_nightly --score` on the saved lists (first port right near 80%, chances that come
       true); show chances with `formatChance` in `VesselDetail.tsx`, and "not heard by our AIS" where a port has none; check that
       "reroute?" still means something when the next stop is only for bunkers. Any figure on the page comes from the saved
@@ -121,11 +121,9 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
       separate anchorage from berth and flag weak ports (Dunkerque LNG, Algeciras).
 - [ ] **Port visits from Global Fishing Watch** for the ports AIS does not hear (tested 2026-12-22, CHANGELOG: 77% of the ships
       that reported such a port are found there, about 4 days late).
-      1. Ask GFW whether a model trained on the visits, on a free public site, is within its terms. Build nothing before the answer.
-      2. Nightly fetch of the last 10 days into `gfw.duckdb`, for our own ships only, types `cargo` and
-         `other_non_fishing` (tankers). Match a port by its list of anchorages: river ports are recorded at the river mouth.
-      3. Give the next-port list a chance at those ports, learned from the visits, in a new pre-registered version: the
-         files of `PREREG-port-list.md` stay as they are. Judge it on nights the first version never saw.
+      The nightly fetch and the next-port list with visits run in shadow since 2026-12-24 (locked test passed, CHANGELOG). Remaining:
+      - [ ] Ask GFW whether a model trained on the visits, on a free public site, is within its terms. Serve nothing before the answer.
+      - [ ] The stated chances are too low from 50 to 80%, so none is shown for ports we cannot hear. Recalibrate, then judge that under a new lock.
       Never use a visit's start as an arrival time, and keep the visits apart from our own stops wherever they are shown.
 - [ ] Add coverage boxes for the highest-value unobservable ports (Hamburg, Wilhelmshaven, Milford
       Haven), if the collector's subscription allows it.

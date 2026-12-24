@@ -170,14 +170,40 @@ def test_ten_stops_of_one_ship_do_not_make_a_port_heard():
     assert not nightly.is_heard(_heard(CORK, 10).assign(mmsi=1), *CORK)
 
 
-def test_score_saved_leaves_out_ships_bound_unheard(store, monkeypatch):
-    def port(mmsi, rank, at, prob):
-        row = [D, mmsi, rank, "t", "T", "port", *at, prob, 0.5, False, 90, 8, None, "r"]
-        store.execute(f"INSERT INTO next_ports VALUES ({','.join('?' * 15)})", row)
+def _listed(store, mmsi, rank, at, prob):
+    row = [D, mmsi, rank, "t", "T", "port", *at, prob, 0.5, False, 90, 8, None, "r", True]
+    store.execute(f"INSERT INTO next_ports VALUES ({','.join('?' * 16)})", row)
 
-    port(1, 1, ROTTERDAM, 0.8)
-    port(2, 1, CORK, None)
-    port(2, 2, ROTTERDAM, 0.4)
+
+def test_score_saved_counts_a_stop_only_gfw_saw(store, monkeypatch):
+    # Both ships are listed for Cork, where we hear nothing. Ship 1 stopped there two days later and
+    # came back to Rotterdam. Ship 2 was in a visit of its own when the list was made.
+    ports = pd.DataFrame({"lat": [ROTTERDAM[0]], "lon": [ROTTERDAM[1]], "reach_nm": [15.0]})
+    for mmsi in (1, 2):
+        _listed(store, mmsi, 1, CORK, 0.8)
+        store.execute("INSERT INTO nights (mmsi, segment) VALUES (?, 'Panamax')", [mmsi])
+        store.execute(
+            "INSERT INTO spells VALUES (?, 1, true, ?, ?, 9, ?, ?, 'Panamax', true, true, ?)",
+            [mmsi, D + 120 * H, D + 130 * H, *ROTTERDAM, D],
+        )
+    visits = pd.DataFrame(
+        [[1, D + 48 * H, D + 60 * H, *CORK], [2, D - 5 * H, D + 5 * H, *CORK]],
+        columns=["mmsi", "t0", "t1", "lat", "lon"],
+    ).assign(port_id="irl-cork", port_name="CORK")
+    none = pd.DataFrame({"r_lat": [], "r_lon": []}, dtype=float)
+    monkeypatch.setattr(nightly.pv, "load_visits", lambda until=None: visits)
+    monkeypatch.setattr(nightly, "rivers_at", lambda conn, now: none)
+    s = nightly.score_saved(store, ports, D + 20 * 24 * H)
+    assert (s["ship_nights"], s["first_right"]) == (1, 1.0)
+    # A week after the week is too soon: the visits are not all published.
+    assert nightly.score_saved(store, ports, D + 14 * 24 * H) == {}
+
+
+def test_score_saved_leaves_out_ships_bound_unheard(store, monkeypatch):
+    monkeypatch.setattr(nightly, "USE_VISITS", False)
+    _listed(store, 1, 1, ROTTERDAM, 0.8)
+    _listed(store, 2, 1, CORK, None)
+    _listed(store, 2, 2, ROTTERDAM, 0.4)
     for mmsi in (1, 2):
         store.execute(
             "INSERT INTO spells VALUES (?, 1, true, ?, ?, 9, ?, ?, 'Panamax', true, true, ?)",
@@ -234,14 +260,17 @@ def test_load_fit_ignores_a_fit_made_for_other_features():
     assert nightly.load_fit() is None
     nightly.MODEL_FILE.write_text(json.dumps({"features": pl.FEATURES[1:]}))
     assert nightly.load_fit() is None
-    nightly.MODEL_FILE.write_text(json.dumps({"features": pl.FEATURES}))
+    nightly.MODEL_FILE.write_text(json.dumps({"features": pl.FEATURES, "visits": True}))
     assert nightly.load_fit() is not None
+    # Made before the visits were used: refit rather than list with it.
+    nightly.MODEL_FILE.write_text(json.dumps({"features": pl.FEATURES}))
+    assert nightly.load_fit() is None
 
 
 # -- the switch --------------------------------------------------------------
 
 
-def _seed_list(tmp_path, monkeypatch, issued_at):
+def _seed_list(tmp_path, monkeypatch, issued_at, heard=True):
     path = tmp_path / "port_list.duckdb"
     c = duckdb.connect(str(path))
     c.execute(nightly.SCHEMA)
@@ -249,8 +278,8 @@ def _seed_list(tmp_path, monkeypatch, issued_at):
         for at in (issued_at, issued_at - timedelta(days=1)):
             c.execute(
                 "INSERT INTO next_ports VALUES (?, 1001, ?, ?, ?, 'port', 38, -9, ?, 0.7, ?, 90, 8, "
-                "NULL, 'r')",
-                [at, rank, f"port:{name.lower()}", name, prob, crew],
+                "NULL, 'r', ?)",
+                [at, rank, f"port:{name.lower()}", name, prob, crew, heard],
             )
     c.close()
     monkeypatch.setenv("PORT_LIST_DB", str(path))
@@ -275,6 +304,25 @@ def test_switched_on_it_serves_the_newest_list(client, tmp_path, monkeypatch):
         ("Leixoes", 0.2),
     ]
     assert body["disagrees_with_reported"] is True
+
+
+def test_switched_on_it_gives_no_chance_for_a_port_we_cannot_hear(client, tmp_path, monkeypatch):
+    _seed_list(tmp_path, monkeypatch, _now(), heard=False)
+    monkeypatch.setattr(runner_destination, "SERVE_PORT_LIST", True)
+    body = client.get("/api/analytics/destination?mmsi=1001").json()
+    assert [(c["target_name"], c["prob"]) for c in body["candidates"]] == [
+        ("Sines", None),
+        ("Leixoes", None),
+    ]
+
+
+def test_a_store_from_before_the_visits_gets_the_new_column():
+    c = duckdb.connect(":memory:")
+    old = nightly.SCHEMA.replace("    heard BOOLEAN,", "").split("ALTER TABLE")[0]
+    c.execute(old)
+    assert "heard" not in c.execute("SELECT * FROM next_ports").df()
+    c.execute(nightly.SCHEMA)
+    assert "heard" in c.execute("SELECT * FROM next_ports").df()
 
 
 def test_switched_on_it_serves_no_old_list(client, tmp_path, monkeypatch):
