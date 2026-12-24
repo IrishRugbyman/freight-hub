@@ -23,7 +23,7 @@ four hypotheses pass (Holm p 0.0004).
 
 **What changed.** `port_list_nightly.USE_VISITS` is on: the shadow list learns from the visits and lists with them, and the first run refits. `next_ports.heard`
 says whether AIS hears ships stop at a port; where it does not, `runner_destination` gives no chance. `--score` counts stops that only GFW saw and
-waits 15 days instead of 7. Still in shadow: nothing is served before 2027-02-08, and not before GFW has answered the question on its terms (`docs/eta/ROADMAP.md`, E6).
+waits 15 days instead of 7. Still in shadow: nothing is served before 2027-02-08. Use of the visits on this free public site is allowed (confirmed by the owner the same day).
 
 The first run with visits (04:32 UTC, by hand through systemd) listed 273 ships, 71 of them bound first for a port we cannot hear: 5 min 40 s with the
 refit, 2.0 GB peak under a 3 GB cap. That night therefore has two lists, the 04:12 one without visits.

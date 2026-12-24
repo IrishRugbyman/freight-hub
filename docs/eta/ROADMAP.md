@@ -103,7 +103,7 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
       calls per band have passed their deadline (from about 2026-12-28). Then refit
       (`python -m analytics.eta_arrival_prob`) if it has drifted.
 - [ ] **Switch on the ranked port list**, after the gate's locked test has run on 2027-02-08. It has run nightly in shadow since
-      2026-12-22, with satellite port visits since 12-24 (`analytics.port_list_nightly`), which also needs GFW's answer (E6). Before `SERVE_PORT_LIST = True` and an API restart:
+      2026-12-22, with satellite port visits since 12-24 (`analytics.port_list_nightly`). Before `SERVE_PORT_LIST = True` and an API restart:
       `python -m analytics.port_list_nightly --score` on the saved lists (first port right near 80%, chances that come
       true); show chances with `formatChance` in `VesselDetail.tsx`, and "not heard by our AIS" where a port has none; check that
       "reroute?" still means something when the next stop is only for bunkers. Any figure on the page comes from the saved
@@ -122,7 +122,8 @@ Chance of arrival beside each ETA, its calibration, and the end-to-end error are
 - [ ] **Port visits from Global Fishing Watch** for the ports AIS does not hear (tested 2026-12-22, CHANGELOG: 77% of the ships
       that reported such a port are found there, about 4 days late).
       The nightly fetch and the next-port list with visits run in shadow since 2026-12-24 (locked test passed, CHANGELOG). Remaining:
-      - [ ] Ask GFW whether a model trained on the visits, on a free public site, is within its terms. Serve nothing before the answer.
+      - [ ] Once the list is served: a "Powered by Global Fishing Watch" link wherever it shows (CC BY-NC 4.0, non-commercial only). Use on this free
+        public site is allowed, confirmed by the owner on 2026-12-24.
       - [ ] The stated chances are too low from 50 to 80%, so none is shown for ports we cannot hear. Recalibrate, then judge that under a new lock.
       Never use a visit's start as an arrival time, and keep the visits apart from our own stops wherever they are shown.
 - [ ] Add coverage boxes for the highest-value unobservable ports (Hamburg, Wilhelmshaven, Milford
