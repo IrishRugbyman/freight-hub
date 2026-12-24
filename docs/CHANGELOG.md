@@ -40,6 +40,8 @@ such flags only on ships whose stop was seen.** It could be tried again if port 
 **Also.** `freight-gfw.timer` is installed (01:40 UTC): it had been written but never enabled. The ETA gate's locked test has an amendment for the change
 of ship feed (`docs/eta/PREREG-gate-amendments.md`).
 
+**The feed changed on 2026-12-24 at 03:58:37 UTC**, when `ais-collector` restarted on Open Waters. The amendment's second part starts there.
+
 ## 2026-12-24 - The site says when the ship feed is partial
 
 From 2026-12-23 07:56 UTC aisstream.io sent about 220 ships an hour from 3 or 4 regions, against 4,300 from 22, and the site still said
