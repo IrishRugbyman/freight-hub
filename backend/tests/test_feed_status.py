@@ -13,6 +13,7 @@ nothing else can.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import duckdb
@@ -81,6 +82,36 @@ class TestFeedState:
     def test_a_lagging_feed_reports_stale(self, tmp_path, monkeypatch):
         # Past STALE_HOURS (3) but inside VISIBLE_HOURS (24): vessels still render,
         # greyed, so the banner warns rather than alarms.
+        c = _client_with_feed_age(tmp_path, monkeypatch, timedelta(hours=6))
+        assert c.get("/api/meta").json()["feed"]["state"] == "stale"
+
+    def _outage(self, health_dir, streak: int) -> None:
+        state = {
+            "aisstream.io": {"streak": streak, "since": "2026-12-23T09:18:00+00:00", "error": "x"}
+        }
+        (health_dir / "ais-feed.json").write_text(json.dumps(state))
+
+    def test_a_fresh_feed_missing_most_regions_reports_partial(
+        self, tmp_path, monkeypatch, feed_health_dir
+    ):
+        # 2026-12-23: 3 regions of 22 for over 17 hours, and this endpoint said "live".
+        self._outage(feed_health_dir, streak=2)
+        c = _client_with_feed_age(tmp_path, monkeypatch, timedelta(minutes=5))
+        feed = c.get("/api/meta").json()["feed"]
+        assert feed["state"] == "partial"
+        assert feed["partial_since"] == "2026-12-23T09:18:00+00:00"
+
+    def test_one_bad_check_is_not_yet_partial(self, tmp_path, monkeypatch, feed_health_dir):
+        self._outage(feed_health_dir, streak=1)
+        c = _client_with_feed_age(tmp_path, monkeypatch, timedelta(minutes=5))
+        feed = c.get("/api/meta").json()["feed"]
+        assert feed["state"] == "live"
+        assert feed["partial_since"] is None
+
+    def test_a_silent_feed_reports_its_age_not_partial(
+        self, tmp_path, monkeypatch, feed_health_dir
+    ):
+        self._outage(feed_health_dir, streak=9)
         c = _client_with_feed_age(tmp_path, monkeypatch, timedelta(hours=6))
         assert c.get("/api/meta").json()["feed"]["state"] == "stale"
 

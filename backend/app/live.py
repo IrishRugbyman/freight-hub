@@ -11,6 +11,7 @@ import threading as _threading
 from datetime import UTC, datetime, timedelta
 
 import pandas as pd
+from ais.feed_check import verdict as feed_verdict
 from ais.regions import REGIONS
 
 from . import db
@@ -306,8 +307,13 @@ def _feed_status_uncached(retries: int) -> FeedStatus:
     age_min = (
         datetime.now(UTC).replace(tzinfo=None) - pd.Timestamp(last_seen)
     ).total_seconds() / 60
+    partial_since = None
     if age_min <= db.STALE_HOURS * 60:
-        state = "live"
+        # Fresh only means that some ship was heard. The hourly check in market-data compares
+        # the ships and regions heard with the last 28 days; this reads its verdict from disk.
+        outage = feed_verdict()
+        state = "partial" if outage else "live"
+        partial_since = outage.since if outage else None
     elif age_min <= db.VISIBLE_HOURS * 60:
         state = "stale"
     else:
@@ -316,6 +322,7 @@ def _feed_status_uncached(retries: int) -> FeedStatus:
         state=state,
         last_seen=iso(last_seen),
         age_minutes=round(age_min, 1),
+        partial_since=partial_since,
         stale_hours=db.STALE_HOURS,
         visible_hours=db.VISIBLE_HOURS,
     )

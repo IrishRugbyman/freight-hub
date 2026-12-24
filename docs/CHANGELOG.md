@@ -4,6 +4,13 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-24 - The site says when the ship feed is partial
+
+From 2026-12-23 07:56 UTC aisstream.io sent about 220 ships an hour from 3 or 4 regions, against 4,300 from 22, and the site still said
+"live": `feed_status` only looked at the age of the newest write. New state `partial`, with `partial_since`, and a banner that says so.
+The verdict comes from the hourly check in market-data (`ais.feed_check.verdict()`, a small state file, no extra database read). It needs two bad
+checks in a row and expires if the check stops running for 3 hours; `stale` and `down` still win when the feed is silent.
+
 ## 2026-12-23 - Container freight futures: three simple fair values, all killed (Phase 17)
 
 Locked test (`docs/container/PREREG-ec-fair-value.md`, `backend/scripts/ec_fair_value_test.py`): 19 expired contracts of the Shanghai-Europe

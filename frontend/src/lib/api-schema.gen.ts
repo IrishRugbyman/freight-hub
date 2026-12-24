@@ -3861,6 +3861,8 @@ export interface components {
             age_minutes: number | null;
             /** Last Seen */
             last_seen: string | null;
+            /** Partial Since */
+            partial_since: string | null;
             /** Stale Hours */
             stale_hours: number;
             /** State */

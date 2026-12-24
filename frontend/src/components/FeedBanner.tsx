@@ -42,6 +42,17 @@ export function FeedBanner() {
         detail: 'The live map will populate once the collector receives its first messages.',
       }
     }
+    if (feed.state === 'partial') {
+      return {
+        tone: 'warn' as const,
+        headline: `Live AIS feed is partial${
+          feed.partial_since ? ` since ${formatUtc(feed.partial_since)}` : ''
+        }: most regions are sending nothing.`,
+        detail:
+          'The gap is at the upstream provider (aisstream.io). Ships in the silent regions are ' +
+          'missing or shown at an old position. Analytics for this period are incomplete.',
+      }
+    }
     if (feed.state === 'stale') {
       return {
         tone: 'warn' as const,

@@ -21,6 +21,17 @@ import psycopg2
 import pytest
 from fastapi.testclient import TestClient
 
+
+@pytest.fixture(autouse=True)
+def feed_health_dir(tmp_path_factory, monkeypatch):
+    """An empty feed-check state, so that a real outage on this box does not reach the tests."""
+    from loaders import run_health
+
+    path = tmp_path_factory.mktemp("health")
+    monkeypatch.setattr(run_health, "HEALTH_DIR", path)
+    return path
+
+
 _PG_DSN = "postgresql:///market_data"
 
 

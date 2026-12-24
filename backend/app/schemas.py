@@ -73,7 +73,8 @@ class FeedStatus(ApiModel):
     that hides everything else.
     """
 
-    #: live = fresh within STALE_HOURS; stale = within VISIBLE_HOURS but ageing;
+    #: live = fresh within STALE_HOURS; partial = fresh, but most of the usual ships or
+    #: regions are silent (2026-12-23: 3 regions of 22 for over 17 hours); stale = within VISIBLE_HOURS but ageing;
     #: down = older than VISIBLE_HOURS, meaning the map is empty by construction;
     #: unknown = the store has no rows at all (a fresh deployment).
     state: str
@@ -81,6 +82,8 @@ class FeedStatus(ApiModel):
     #: filter. This is the number a visitor needs when the map is blank.
     last_seen: str | None = None
     age_minutes: float | None = None
+    #: When the hourly check first found the feed partial. Set only when state is "partial".
+    partial_since: str | None = None
     stale_hours: float
     visible_hours: float
 

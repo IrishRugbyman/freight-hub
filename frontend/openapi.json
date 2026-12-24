@@ -5636,6 +5636,17 @@
             ],
             "title": "Last Seen"
           },
+          "partial_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Partial Since"
+          },
           "stale_hours": {
             "title": "Stale Hours",
             "type": "number"
@@ -5653,6 +5664,7 @@
           "state",
           "last_seen",
           "age_minutes",
+          "partial_since",
           "stale_hours",
           "visible_hours"
         ],
