@@ -767,6 +767,12 @@ class _NoLedger:
 
 
 @pytest.fixture(autouse=True)
+def _one_ship_feed(monkeypatch) -> None:
+    """Seeded history is all of one feed, however few days ago the real one changed."""
+    monkeypatch.setattr("app.common.FEED_SINCE", datetime(2026, 1, 1))
+
+
+@pytest.fixture(autouse=True)
 def _no_live_ledger(monkeypatch) -> None:
     """Route `analytics.eta_ledger` to a no-op ledger. Ledger tests inject their own."""
     monkeypatch.setattr("analytics.eta_ledger._loader", lambda: _NoLedger())

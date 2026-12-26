@@ -3,6 +3,7 @@
 
 import { useNavigate } from '@tanstack/react-router'
 import { Skeleton } from '@/components/ui/skeleton'
+import { AIS_PROVIDER } from '@/lib/aisSource'
 
 export function fmt(s: string): string {
   return s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
@@ -20,6 +21,10 @@ export function EmptyState({ message }: { message: string }) {
     </div>
   )
 }
+
+/** Why a strait's chart is empty: the feed hears nothing there, so zero would be a false reading. */
+export const noShipData = (cp: string) =>
+  `No ship data at ${fmt(cp)}: the ${AIS_PROVIDER} network hears no ships there`
 
 export const TOOLTIP_STYLE = {
   background: 'var(--card)',

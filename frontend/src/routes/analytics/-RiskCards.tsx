@@ -9,8 +9,7 @@ import {
   useFlagRisk, useFleetAge, useTransitRisk, useAnchorageDwell, useStsRisk,
   useFlagMismatches, useChokepoints,
 } from '@/lib/api'
-import { fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker } from './-analyticsShared'
-import { AIS_PROVIDER } from '@/lib/aisSource'
+import { fmt, noShipData, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE, useGoToTracker } from './-analyticsShared'
 import { regionLabel } from '@/lib/regions'
 import { formatUtc, formatUtcTime } from '@/lib/time'
 
@@ -453,7 +452,7 @@ export function TransitRiskCard() {
       <CardContent>
         {isLoading && <div className="h-48 animate-pulse rounded bg-muted/40" />}
         {!isLoading && noCovSet.has(chokepoint) && (
-          <EmptyState message={`No ship data at ${fmt(chokepoint)}: the ${AIS_PROVIDER} network hears no ships there`} />
+          <EmptyState message={noShipData(chokepoint)} />
         )}
         {!isLoading && !noCovSet.has(chokepoint) && rows.length === 0 && <EmptyState message={`No ${fmt(chokepoint)} transits in last ${days} days`} />}
         {!isLoading && rows.length > 0 && (

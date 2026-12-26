@@ -44,6 +44,8 @@ above ``REGION_SURGE_RATIO`` (a receiver came online: the baseline is not compar
 window counts for a regional item only if the region was itself heard in it. Series whose
 definition changed (``COMPARABLE_SINCE``; gaps count only ``others_heard`` rows) or that began
 recently only use the days they existed, and stay ``no_baseline`` below ``MIN_BASELINE_DAYS`` usable days.
+Windows heard on the ship feed before ``FEED_SINCE`` are no baseline for one heard after it: the
+first days on the new feed read as moves (Singapore 242 transits against 93, 2026-12-26).
 """
 
 from __future__ import annotations
@@ -58,7 +60,7 @@ from datetime import UTC, datetime, timedelta
 import duckdb
 import numpy as np
 import pandas as pd
-from app.common import TRANSITS_WITHHELD
+from app.common import FEED_SINCE, TRANSITS_WITHHELD
 
 log = logging.getLogger(__name__)
 
@@ -297,6 +299,22 @@ class BriefContext:
     window_starts: tuple[datetime, ...]  # index k = window k days back
     verdict: CoverageVerdict
     region_vessels: dict[str, tuple[float, ...]]  # per region, index k as above
+    new_feed: bool = False  # days before FEED_SINCE were left out of the baseline
+
+
+def drop_other_feed(
+    covs: Sequence[WindowCoverage], starts: Sequence[datetime]
+) -> tuple[list[WindowCoverage], bool]:
+    """Count windows from before ``FEED_SINCE`` as unheard, once the current one is past it.
+
+    Also returns whether any was dropped.
+    """
+    if starts[0] < FEED_SINCE:
+        return list(covs), False
+    kept = [
+        c if s >= FEED_SINCE else WindowCoverage(0, 0.0) for c, s in zip(covs, starts, strict=True)
+    ]
+    return kept, starts[-1] < FEED_SINCE
 
 
 def _region_pool(region: str | None, ctx: BriefContext) -> list[int]:
@@ -380,7 +398,8 @@ def judge_item(s: ItemSeries, ctx: BriefContext) -> BriefItem:
         return make("no_baseline", "too few classified vessels in the window")
     if base is None or base.n < MIN_BASELINE_DAYS:
         n = 0 if base is None else base.n
-        return make("no_baseline", f"{n} usable baseline days, {MIN_BASELINE_DAYS} needed")
+        days = "baseline days on the new ship feed" if ctx.new_feed else "baseline days"
+        return make("no_baseline", f"{n} usable {days}, {MIN_BASELINE_DAYS} needed")
     if abs(z) >= SIGNAL_Z and abs(delta) >= MIN_DELTA[s.kind]:
         return make("signal", direction="up" if delta > 0 else "down")
     return make("normal")
@@ -689,12 +708,10 @@ def compute_brief(conn: duckdb.DuckDBPyConnection, as_of: datetime) -> BriefResu
     since = ends[-1] - timedelta(hours=WINDOW_H + 6)
     dens = _density_frames(conn, since - timedelta(hours=1))
     covs, region_vessels = measure_coverage(dens, ends)
+    starts = tuple(e - timedelta(hours=WINDOW_H) for e in ends)
+    covs, new_feed = drop_other_feed(covs, starts)
     verdict = assess_coverage(covs[0], covs[1:])
-    ctx = BriefContext(
-        window_starts=tuple(e - timedelta(hours=WINDOW_H) for e in ends),
-        verdict=verdict,
-        region_vessels=region_vessels,
-    )
+    ctx = BriefContext(starts, verdict, region_vessels, new_feed)
     series: list[ItemSeries] = []
     for build in (
         lambda: _transit_series(conn, ends, since),

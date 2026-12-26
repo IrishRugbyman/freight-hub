@@ -12,6 +12,7 @@ from quant_lib.freight import haversine_nm
 from .. import db
 from .. import runner_eta as _runner_eta
 from ..common import (
+    baseline_window,
     fresh_cutoff,
     iso,
     laden_by_mmsi,
@@ -376,7 +377,7 @@ def analytics_port_congestion(kind: str = "", days: int = 14):
 
     days = max(3, min(90, days))
     now_ts = datetime.now(UTC).replace(tzinfo=None)
-    since = now_ts - timedelta(days=days)
+    since, days = baseline_window(now_ts, days)
 
     # The analytics job never leaves an episode open (end_ts IS NULL): each run's
     # sliding window stores a continuous anchoring as a chain of overlapping ~6h
@@ -428,7 +429,7 @@ def analytics_port_congestion(kind: str = "", days: int = 14):
     # current-vs-typical comparison rather than comparing the present to itself; a
     # zone whose only presence is right now has no baseline (factor falls back to 1).
     zone_baseline: dict[str, dict] = {}
-    if not span_df.empty and max_end is not None:
+    if days and not span_df.empty and max_end is not None:
         span_df["start_ts"] = pd.to_datetime(span_df["start_ts"])
         span_df["end_ts"] = pd.to_datetime(span_df["end_ts"])
         baseline_end = pd.Timestamp(max_end) - pd.Timedelta(hours=CURRENT_ANCHOR_WINDOW_H)

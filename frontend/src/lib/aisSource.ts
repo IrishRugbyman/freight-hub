@@ -2,10 +2,11 @@
 
 /** The provider the collector uses, as named in messages to visitors. */
 export const AIS_PROVIDER = 'Open Waters'
+export const AIS_PROVIDER_URL = 'https://openwaters.io/ais/'
 
 /** Credit in the corner of the ship map (Leaflet attribution, so HTML). */
 export const AIS_MAP_CREDIT =
-  'Ships: <a href="https://openwaters.io/ais/" target="_blank" rel="noopener">Open Waters AIS</a>' +
+  `Ships: <a href="${AIS_PROVIDER_URL}" target="_blank" rel="noopener">${AIS_PROVIDER} AIS</a>` +
   ' and <a href="/#data-sources">its sources</a>'
 
 interface CreditPart {

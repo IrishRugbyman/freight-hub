@@ -203,6 +203,14 @@ def test_digest_with_no_moves_says_so_and_does_not_invent_any():
     assert "Nothing moved beyond its usual range." in text
 
 
+def test_digest_with_nothing_judged_does_not_say_nothing_moved():
+    short = item(status="no_baseline", direction=None, reason="2 usable baseline days, 14 needed")
+    subject, text, _ = compose_digest(stored([short]), [], CFG, NOW)
+    assert subject.endswith("nothing can be judged yet")
+    assert "Nothing moved" not in text
+    assert "no item has enough days to compare with" in text
+
+
 def test_digest_with_thin_coverage_names_the_reason_and_holds_items_back():
     held = item(status="coverage", direction=None, reason="AIS feed thin: 0.42x the usual")
     b = stored([held], cov_ok=False, reason="AIS feed thin: 0.42x the usual")

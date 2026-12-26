@@ -9,7 +9,12 @@ import pandas as pd
 from fastapi import APIRouter
 
 from .. import db
-from ..common import TRANSITS_WITHHELD, iso, str_or_none
+from ..common import (
+    TRANSITS_WITHHELD,
+    baseline_window,
+    iso,
+    str_or_none,
+)
 from ..live import covered_regions, live_all
 from ..schemas import (
     ChokepointAnomalyResponse,
@@ -162,7 +167,7 @@ def analytics_chokepoint_congestion(kind: str = "", days: int = 14):
 
     days = max(3, min(90, days))
     now_ts = datetime.now(UTC).replace(tzinfo=None)
-    since = now_ts - timedelta(days=days)
+    since, days = baseline_window(now_ts, days)
 
     span_df = _merged_transit_spans(since, kind)
     max_end = pd.to_datetime(span_df["end_ts"]).max() if not span_df.empty else None
@@ -190,7 +195,7 @@ def analytics_chokepoint_congestion(kind: str = "", days: int = 14):
     # Historical baseline from merged spans: avg concurrent transiting vessels over
     # the window EXCLUDING the present (each span clipped to [since, baseline_end]).
     zone_baseline: dict[str, dict] = {}
-    if not span_df.empty and max_end is not None:
+    if days and not span_df.empty and max_end is not None:
         span_df["start_ts"] = pd.to_datetime(span_df["start_ts"])
         span_df["end_ts"] = pd.to_datetime(span_df["end_ts"])
         baseline_end = pd.Timestamp(max_end) - pd.Timedelta(hours=CURRENT_ANCHOR_WINDOW_H)
@@ -210,8 +215,7 @@ def analytics_chokepoint_congestion(kind: str = "", days: int = 14):
                 "baseline_avg_dwell_hours": round(float(hist.mean()), 1) if len(hist) else None,
             }
 
-    # A strait we no longer hear would read as empty next to its old baseline.
-    all_zones = (set(zone_current) | set(zone_baseline)) & covered_regions()
+    all_zones = set(zone_current.keys()) | set(zone_baseline.keys())
     rows_out: list[ChokepointCongestionRow] = []
     for z in all_zones:
         cur = zone_current.get(z, {})

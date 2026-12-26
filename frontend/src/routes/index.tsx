@@ -9,10 +9,10 @@ import {
   Network,
   ArrowRight,
 } from 'lucide-react'
-import { AIS_CREDITS } from '@/lib/aisSource'
-import { useChokepoints, useMeta } from '@/lib/api'
+import { AIS_CREDITS, AIS_PROVIDER, AIS_PROVIDER_URL } from '@/lib/aisSource'
+import { useLostRegions, useMeta } from '@/lib/api'
 import { homeCountQualifier } from '@/lib/counts'
-import { lostRegions } from '@/lib/feedChange'
+import { FEED_CHANGED_LABEL } from '@/lib/feedChange'
 
 export const Route = createFileRoute('/')({
   component: LandingPage,
@@ -90,8 +90,7 @@ const SOURCE_LINK = 'underline underline-offset-2 hover:text-foreground'
 
 function LandingPage() {
   const { data: meta } = useMeta()
-  const { data: regions } = useChokepoints()
-  const lost = lostRegions(regions ?? [])
+  const lost = useLostRegions()
 
   return (
     <div className="h-full overflow-y-auto">
@@ -150,7 +149,7 @@ function LandingPage() {
           <h2 className="mb-2 text-sm font-semibold text-foreground">Data sources</h2>
           <p>
             Ship positions come from{' '}
-            <a className={SOURCE_LINK} href="https://openwaters.io/ais/">Open Waters AIS</a>, which
+            <a className={SOURCE_LINK} href={AIS_PROVIDER_URL}>{AIS_PROVIDER} AIS</a>, which
             combines these feeds:
           </p>
           <ul className="my-1.5 list-disc space-y-0.5 pl-5">
@@ -168,7 +167,7 @@ function LandingPage() {
           </ul>
           <p>
             Changes made here: only cargo ships and tankers in selected areas are kept, sampled every
-            few minutes, with a size class and a region added. Ship data before 24 December 2026 came
+            few minutes, with a size class and a region added. Ship data before {FEED_CHANGED_LABEL} came
             from aisstream.io. Not for navigation.
           </p>
           {lost.length > 0 && (

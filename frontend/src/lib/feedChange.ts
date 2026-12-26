@@ -1,12 +1,14 @@
 /**
  * The ship feed changed on 24 December 2026 (aisstream.io to Open Waters). The new one hears other
- * places, so counts before and after that date do not compare. The backend's `live.FEED_SINCE`
+ * places, so counts before and after that date do not compare. The backend's `common.FEED_SINCE`
  * holds the same date.
  */
 import { regionLabel } from './regions'
 
 /** ISO day of the change, as charts label it. */
 export const FEED_CHANGED_ON = '2026-12-24'
+/** The same day, as text names it. */
+export const FEED_CHANGED_LABEL = '24 December 2026'
 
 /** The longest window a chart offers: after that, no chart mixes the two feeds. */
 const NOTE_DAYS = 90

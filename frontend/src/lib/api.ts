@@ -1,3 +1,4 @@
+import { lostRegions } from './feedChange'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
@@ -164,6 +165,17 @@ export function useChokepoints() {
     queryFn: () => getJSON<ChokepointCount[]>('/api/chokepoints'),
     refetchInterval: REFETCH_MS,
   })
+}
+
+/** Regions the feed before 24 December 2026 heard and this one does not. Coverage moves by the day: no polling. */
+export function useLostRegions(enabled = true): string[] {
+  const { data } = useQuery({
+    queryKey: ['chokepoints'],
+    queryFn: () => getJSON<ChokepointCount[]>('/api/chokepoints'),
+    staleTime: 60 * 60 * 1000,
+    enabled,
+  })
+  return lostRegions(data ?? [])
 }
 
 export function useMeta() {

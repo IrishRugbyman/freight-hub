@@ -90,7 +90,8 @@ function Body({ data }: { data: NonNullable<ReturnType<typeof useBrief>['data']>
         </p>
       )}
       <FeedChangeNote>
-        A move below can be the change of feed, not traffic: the usual levels still come from the old one.
+        Only days on the new feed count as usual here, and an item is judged once it has{' '}
+        {data.params.min_baseline_days} of them.
       </FeedChangeNote>
       {data.items.length === 0 ? (
         <Card>
@@ -100,7 +101,11 @@ function Body({ data }: { data: NonNullable<ReturnType<typeof useBrief>['data']>
         </Card>
       ) : (
         <>
-          <MovesCard items={g.signals} coverageOk={cov?.ok ?? false} />
+          <MovesCard
+            items={g.signals}
+            coverageOk={cov?.ok ?? false}
+            anyJudged={g.signals.length + g.normal.length > 0}
+          />
           <NormalCard items={g.normal} />
           <UnjudgedCard items={g.unjudged} />
           <HeldBackCard items={g.suppressed} />

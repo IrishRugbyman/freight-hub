@@ -11,7 +11,7 @@ import {
   useUpcomingArrivals,
   type ChokepointStatusRow, type UpcomingVessel,
 } from '@/lib/api'
-import { fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from './-analyticsShared'
+import { fmt, noShipData, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from './-analyticsShared'
 import { AIS_PROVIDER } from '@/lib/aisSource'
 import { regionLabel } from '@/lib/regions'
 import { formatUtc, formatUtcTime } from '@/lib/time'
@@ -515,7 +515,7 @@ export function TransitsCard() {
       </CardHeader>
       <CardContent>
         {isLoading || !data ? <ChartSkeleton /> : noCovSet.has(chokepoint) ? (
-          <EmptyState message={`No ship data at ${fmt(chokepoint)}: the ${AIS_PROVIDER} network hears no ships there`} />
+          <EmptyState message={noShipData(chokepoint)} />
         ) : data.withheld ? (
           <EmptyState message={`Transits at ${fmt(chokepoint)} are not counted. ${WITHHELD_NOTE}`} />
         ) : chartData.length === 0 ? (

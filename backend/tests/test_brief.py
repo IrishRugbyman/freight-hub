@@ -372,6 +372,30 @@ def test_stage_short_history_is_no_baseline_not_a_signal(tmp_path):
     assert s.n_baseline < brief.MIN_BASELINE_DAYS
 
 
+@pytest.mark.parametrize(
+    ("days_on_feed", "status", "n"), [(3, "no_baseline", 2), (16, "signal", 15)]
+)
+def test_stage_days_on_another_feed_are_no_baseline(tmp_path, monkeypatch, days_on_feed, status, n):
+    # Twice the usual transits: a move, unless what was usual comes from the feed before.
+    monkeypatch.setattr(brief, "FEED_SINCE", AS_OF - timedelta(days=days_on_feed))
+    conn = new_db(tmp_path / "a.duckdb")
+    seed_feed(conn, {"gibraltar": (30, 20, 10)})
+    seed_transits(conn, "gibraltar", 20, now_count=45)
+    s = _items(brief.compute_brief(conn, AS_OF))[("transits", "gibraltar")]
+    assert (s.status, s.n_baseline) == (status, n)
+    if status == "no_baseline":
+        assert s.reason == "2 usable baseline days on the new ship feed, 14 needed"
+
+
+def test_stage_brief_from_before_the_feed_change_keeps_its_baseline(tmp_path, monkeypatch):
+    monkeypatch.setattr(brief, "FEED_SINCE", AS_OF - timedelta(hours=5))
+    conn = new_db(tmp_path / "a.duckdb")
+    seed_feed(conn, {"gibraltar": (30, 20, 10)})
+    seed_transits(conn, "gibraltar", 20)
+    s = _items(brief.compute_brief(conn, AS_OF))[("transits", "gibraltar")]
+    assert s.n_baseline == 28
+
+
 def test_stage_laden_share_shift_is_a_signal(tmp_path):
     conn = new_db(tmp_path / "a.duckdb")
     floor_as_of = AS_OF.replace(minute=0, second=0)

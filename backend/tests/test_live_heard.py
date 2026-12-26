@@ -115,8 +115,7 @@ def _straits(conn) -> None:
     _live(conn, 6, _h(0), "suez")
 
 
-def test_strait_where_one_ship_was_heard_once_is_not_covered(world, monkeypatch):
-    monkeypatch.setattr("app.live.FEED_SINCE", _h(24 * 30))
+def test_strait_where_one_ship_was_heard_once_is_not_covered(world):
     c = world(_straits)
     cov = {r["region"]: r["has_coverage"] for r in c.get("/api/chokepoints").json()}
     assert (cov["gibraltar"], cov["suez"], cov["hormuz"]) == (True, True, False)
@@ -140,13 +139,12 @@ def _coverage(client) -> dict[str, bool]:
 
 
 def test_coverage_counts_only_days_since_the_feed_moved(world, monkeypatch):
-    monkeypatch.setattr("app.live.FEED_SINCE", _h(24 * 2))
+    monkeypatch.setattr("app.common.FEED_SINCE", _h(24 * 2))
     cov = _coverage(world(_moved_feed))
     assert (cov["suez"], cov["gibraltar"], cov["west_india"]) == (False, True, True)
 
 
-def test_coverage_window_is_a_week_once_the_move_is_older(world, monkeypatch):
-    monkeypatch.setattr("app.live.FEED_SINCE", _h(24 * 30))
+def test_coverage_window_is_a_week_once_the_move_is_older(world):
     cov = _coverage(world(_moved_feed))
     assert (cov["suez"], cov["gibraltar"], cov["west_india"]) == (True, True, False)
 
@@ -187,3 +185,19 @@ def test_suez_transits_say_they_are_withheld(suez_and_gibraltar):
     assert gib["withheld"] is False and sum(d["count"] for d in gib["series"]) == 4
     # m = 0 and 1 entered in the last 24 h, in each strait
     assert get("/api/analytics/market-summary").json()["transits_24h"] == 2
+
+
+@pytest.mark.parametrize(("moved_h", "days"), [(24 * 30, 14), (24 * 8, 8), (20, 0)])
+def test_congestion_compares_only_with_a_settled_feed(
+    suez_and_gibraltar, monkeypatch, moved_h, days
+):
+    monkeypatch.setattr("app.common.FEED_SINCE", _h(moved_h))
+    body = suez_and_gibraltar.get("/api/analytics/chokepoint-congestion").json()
+    assert body["days_baseline"] == days
+    (row,) = body["rows"]
+    assert row["current_vessels"] == 1
+    if days:  # three one-hour transits before the current window
+        hours = 24 * days - 2
+        assert row["baseline_avg_vessels"] == pytest.approx(3 / hours, abs=0.006)
+    else:
+        assert (row["baseline_avg_vessels"], row["congestion_factor"]) == (None, 1.0)

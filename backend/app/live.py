@@ -15,7 +15,7 @@ from ais.feed_check import verdict as feed_verdict
 from ais.regions import REGIONS
 
 from . import db
-from .common import fresh_cutoff, iso, visible_cutoff
+from .common import fresh_cutoff, iso, on_this_feed, visible_cutoff
 from .errors import PgUnavailable
 from .schemas import (
     FeedStatus,
@@ -69,12 +69,6 @@ _coverage_cache_lock = _threading.Lock()
 _coverage_cache: dict = {"regions": None, "ts": 0.0, "path": ""}
 _COVERAGE_CACHE_TTL = 3600.0  # seconds; full snapshot scan, refreshed hourly
 _COVERAGE_WINDOW_DAYS = 7
-
-# When the collector moved from aisstream.io to Open Waters, which hears other places. What the
-# old feed heard says nothing about where ships are heard now: for two days after the move the
-# site showed Suez and Panama as covered with 0 ships, and West India as not covered with 139.
-# The frontend's `lib/feedChange.ts` holds the same date.
-FEED_SINCE = datetime(2026, 12, 24, 3, 58)
 
 
 def live_all(retries: int = 30):
@@ -225,8 +219,8 @@ def covered_regions() -> set[str]:
         fresh = now - _coverage_cache["ts"] < _COVERAGE_CACHE_TTL
         if path_match and _coverage_cache["regions"] is not None and fresh:
             return _coverage_cache["regions"]
-    window = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=_COVERAGE_WINDOW_DAYS)
-    cutoff = max(window, FEED_SINCE)
+    now_ts = datetime.now(UTC).replace(tzinfo=None)
+    cutoff = on_this_feed(now_ts - timedelta(days=_COVERAGE_WINDOW_DAYS))
     # Both times: a snapshot repeats ships last heard before the window.
     df = db.query(
         "WITH days AS ("

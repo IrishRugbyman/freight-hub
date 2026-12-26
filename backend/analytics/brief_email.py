@@ -425,6 +425,8 @@ def compose_digest(
         subject = f"Freight brief {day}: AIS coverage thin, nothing judged"
     elif signals:
         subject = f"Freight brief {day}: {len(signals)} move{'s' if len(signals) != 1 else ''}"
+    elif not normal:
+        subject = f"Freight brief {day}: nothing can be judged yet"
     else:
         subject = f"Freight brief {day}: no moves"
     if alerts:
@@ -493,11 +495,12 @@ def compose_digest(
             f'style="font-size:13px;">{head}{"".join(rows)}</table></div>'
         )
     else:
-        msg = (
-            "Nothing moved beyond its usual range."
-            if b.coverage_ok
-            else "Nothing can be called a move while coverage is thin."
-        )
+        if not b.coverage_ok:
+            msg = "Nothing can be called a move while coverage is thin."
+        elif not normal:
+            msg = "Nothing can be called a move yet: no item has enough days to compare with."
+        else:
+            msg = "Nothing moved beyond its usual range."
         t.append("  " + msg)
         h.append(
             f'<div style="{_CSS["card"]}"><div style="{_CSS["h2"]}">What moved</div>{_e(msg)}</div>'

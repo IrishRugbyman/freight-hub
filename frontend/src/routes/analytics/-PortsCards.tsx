@@ -23,6 +23,9 @@ function congestionBadge(factor: number): string {
   return 'LOW'
 }
 
+/** The API gives 0 baseline days while the ship feed is less than a week old. */
+const NO_BASELINE_YET = 'Vessels now. No comparison with the usual level until the new ship feed is a week old.'
+
 function congestionColor(factor: number): string {
   if (factor >= 2.0) return 'text-red-400'
   if (factor >= 1.3) return 'text-orange-400'
@@ -350,7 +353,9 @@ export function PortCongestionCard() {
           </div>
         </div>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Current anchored vessels vs {days}d baseline - congestion factor = current / avg
+          {data?.days_baseline === 0
+            ? NO_BASELINE_YET
+            : `Current anchored vessels vs ${data?.days_baseline ?? days}d baseline - congestion factor = current / avg`}
         </p>
       </CardHeader>
       <CardContent className="pt-0">
@@ -386,10 +391,10 @@ export function PortCongestionCard() {
                       {row.baseline_avg_vessels != null ? row.baseline_avg_vessels.toFixed(1) : '-'}
                     </td>
                     <td className={`text-right pr-3 tabular-nums font-semibold ${congestionColor(row.congestion_factor)}`}>
-                      {row.congestion_factor.toFixed(2)}x
+                      {row.baseline_avg_vessels != null ? `${row.congestion_factor.toFixed(2)}x` : '-'}
                     </td>
                     <td className={`text-right text-[10px] font-medium ${congestionColor(row.congestion_factor)}`}>
-                      {congestionBadge(row.congestion_factor)}
+                      {row.baseline_avg_vessels != null ? congestionBadge(row.congestion_factor) : '-'}
                     </td>
                   </tr>
                 ))}
@@ -436,7 +441,9 @@ export function ChokepointCongestionCard() {
           </div>
         </div>
         <p className="text-xs text-muted-foreground mt-0.5">
-          Vessels currently transiting vs {days}d baseline - congestion factor = current / avg concurrent
+          {data?.days_baseline === 0
+            ? NO_BASELINE_YET
+            : `Vessels currently transiting vs ${data?.days_baseline ?? days}d baseline - congestion factor = current / avg concurrent`}
         </p>
       </CardHeader>
       <CardContent className="pt-0">
@@ -471,10 +478,10 @@ export function ChokepointCongestionCard() {
                       {row.baseline_avg_vessels != null ? row.baseline_avg_vessels.toFixed(1) : '-'}
                     </td>
                     <td className={`text-right pr-3 tabular-nums font-semibold ${congestionColor(row.congestion_factor)}`}>
-                      {row.congestion_factor.toFixed(2)}x
+                      {row.baseline_avg_vessels != null ? `${row.congestion_factor.toFixed(2)}x` : '-'}
                     </td>
                     <td className={`text-right text-[10px] font-medium ${congestionColor(row.congestion_factor)}`}>
-                      {congestionBadge(row.congestion_factor)}
+                      {row.baseline_avg_vessels != null ? congestionBadge(row.congestion_factor) : '-'}
                     </td>
                   </tr>
                 ))}

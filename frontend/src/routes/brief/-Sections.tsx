@@ -59,7 +59,24 @@ function MoveCard({ item }: { item: BriefItem }) {
   )
 }
 
-export function MovesCard({ items, coverageOk }: { items: BriefItem[]; coverageOk: boolean }) {
+export function MovesCard({
+  items,
+  coverageOk,
+  anyJudged,
+}: {
+  items: BriefItem[]
+  coverageOk: boolean
+  /** Whether some item had enough comparable days: without one, "nothing moved" is not a finding. */
+  anyJudged: boolean
+}) {
+  let none =
+    'Nothing moved beyond its usual range in this window. That is a finding: every item below sits inside its trailing band.'
+  if (!coverageOk) {
+    none =
+      'Nothing can be called a move: the AIS feed was too thin in this window to tell a change in traffic from a change in listening. See the held-back items below.'
+  } else if (!anyJudged) {
+    none = 'Nothing can be called a move yet: no item has enough days to compare with.'
+  }
   return (
     <Card>
       <CardHeader className="p-4 pb-2">
@@ -73,11 +90,7 @@ export function MovesCard({ items, coverageOk }: { items: BriefItem[]; coverageO
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {coverageOk
-              ? 'Nothing moved beyond its usual range in this window. That is a finding: every item below sits inside its trailing band.'
-              : 'Nothing can be called a move: the AIS feed was too thin in this window to tell a change in traffic from a change in listening. See the held-back items below.'}
-          </p>
+          <p className="text-sm text-muted-foreground">{none}</p>
         )}
       </CardContent>
     </Card>

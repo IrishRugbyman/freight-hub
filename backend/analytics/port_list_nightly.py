@@ -376,17 +376,20 @@ def is_heard(stops: pd.DataFrame, lat: float, lon: float) -> bool:
     return stops.loc[near <= SAME_PORT_NM, "mmsi"].nunique() >= MIN_STOPPED_VESSELS
 
 
+def heard_at(stops: pd.DataFrame, rows: pd.DataFrame) -> np.ndarray:
+    """`is_heard` for the port of each row, worked out once per port."""
+    ports = list(zip(rows["p_lat"], rows["p_lon"], strict=True))
+    heard = {at: is_heard(stops, *at) for at in set(ports)}
+    return np.array([heard[at] for at in ports], dtype=bool)
+
+
 def unheard_first(top: pd.DataFrame, d: pd.DataFrame, stops: pd.DataFrame) -> pd.DataFrame:
     """Put the crew's port first, with no ``prob``, for ships bound where AIS hears no stop.
 
     ``top``: the ranked list with ``prob``. ``d``: every candidate, the crew's as ``place`` -1.
     """
     crew = d[d["place"] == -1]
-    heard: dict[tuple, bool] = {}
-    for at in set(zip(crew["p_lat"], crew["p_lon"], strict=True)):
-        heard[at] = is_heard(stops, *at)
-    deaf = [not heard[at] for at in zip(crew["p_lat"], crew["p_lon"], strict=True)]
-    first = crew[deaf].assign(rank=0, prob=np.nan, score=np.nan)
+    first = crew[~heard_at(stops, crew)].assign(rank=0, prob=np.nan, score=np.nan)
     others = top[~(top["row"].isin(first["row"]) & (top["crew_match"] == 1))]
     out = pd.concat([first, others]).sort_values(["row", "rank"], kind="stable")
     out["rank"] = out.groupby("row").cumcount() + 1
@@ -422,8 +425,6 @@ def build_list(
         int(k) if k >= 0 else int(haversine_nm_vec(n_lat, n_lon, la, lo).argmin())
         for k, la, lo in zip(top["place"], top["p_lat"], top["p_lon"], strict=True)
     ]
-    ports = list(zip(top["p_lat"], top["p_lon"], strict=True))
-    heard = {at: is_heard(heard_stops, *at) for at in set(ports)}
     near = top[["mmsi", "p_lat", "p_lon"]].reset_index().merge(served, on="mmsi")
     at = (near[c].to_numpy(float) for c in ("p_lat", "p_lon", "target_lat", "target_lon"))
     near = near.assign(gap=haversine_nm_vec(*at))
@@ -445,7 +446,7 @@ def build_list(
             "naive_h": top["naive_h"].clip(upper=_MAX_H),
             "eta_h": near.set_index("index")["eta_p50_h"].reindex(top.index),
             "ranker": fit["fitted_at"],
-            "heard": [heard[at] for at in ports],
+            "heard": heard_at(heard_stops, top),
         }
     )
 
@@ -485,10 +486,10 @@ def score_saved(conn: duckdb.DuckDBPyConnection, watched: pd.DataFrame, now: pd.
         segments = conn.execute("SELECT mmsi, any_value(segment) FROM nights GROUP BY 1").fetchall()
         segments = pd.Series(dict(segments), dtype=object)
         stops = pv.add_visits(stops, pv.load_visits(now), rivers_at(conn, now), segments)
-        own = ships.merge(stops.loc[stops["by_gfw"], ["mmsi", "t0", "t1"]], on="mmsi")
-        own = own[(own["t0"] <= own["issued_at"]) & (own["t1"] >= own["issued_at"])]
-        inside = pd.MultiIndex.from_frame(own[["mmsi", "issued_at"]])
-        ships = ships[~pd.MultiIndex.from_frame(ships).isin(inside)]
+        visits = stops.loc[stops["by_gfw"], ["mmsi", "t0", "t1"]]
+        own = ships.reset_index().merge(visits, on="mmsi")
+        inside = own["issued_at"].between(own["t0"], own["t1"])
+        ships = ships.drop(own.loc[inside, "index"].unique())
     stops, *_ = pl.assign_places(stops, watched, now)
     ships = ships.assign(at=ships["issued_at"] + pl._MIN_LEAD).sort_values("at")
     truth = pd.merge_asof(

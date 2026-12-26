@@ -4,6 +4,24 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-26 - Nothing is compared with the old ship feed any more
+
+**Found.** The brief of 00:51 UTC gave 14 moves, among them Osaka and Kobe's queue (z 10) and Singapore's transits (242 against 93): it compared the new feed with 23 days of
+the old one. The congestion tables did the same (Singapore 2.45 times its usual level).
+
+**Changed.**
+- Brief: once the window is on the new feed, days from before `common.FEED_SINCE` are no baseline (`drop_other_feed`). The 14-day rule does the rest: every item reads
+  "N usable baseline days on the new ship feed, 14 needed" until about 2027-01-08 04:00 UTC. On the same brief: 0 moves, 46 not judged, 8 held back.
+- With nothing judged, the page and the 06:30 email said "nothing moved". They now say that nothing can be judged yet.
+- Congestion of ports and straits: no baseline while the feed is under a week old (until 2026-12-31 04:00 UTC), then only its own days (`common.baseline_window`). A new feed
+  takes a day or two to register ships at anchor: Santos 0 to 2 on 12-24, 19 the day after, about 50 before. With a 2-day average it read as 5.5 times its usual level.
+  This replaces the filter on covered straits, which left Suez Roads and other silent anchorages in the port table.
+
+**Cleanup of the same work.** One hook for the regions lost, fetched once instead of every minute; one text for "No ship data at"; one place for the provider's link and the date of
+the change; `port_list_nightly.heard_at` instead of the same loop twice.
+
+**Left as is.** The 7-day transit counts still span both feeds until 12-31.
+
 ## 2026-12-26 - The site says where the new feed no longer hears
 
 **Found.** Coverage was judged on the last 7 days, so two days after the change of feed it still followed aisstream.io: Suez, Panama, the Cape and Taiwan
@@ -20,7 +38,7 @@ New: West India and Hormuz 47. UK North Sea still counts as covered, at 3 ships 
 - Six daily charts mark 24 December with a "new feed" line. The speed chart's days read "12-24 00:00:00"; they now read "12-24".
 
 **Left as is.** Baselines still mix the two feeds: the 7-day transit counts, the congestion factors and the brief, which on 12-26 reports Osaka and Kobe's queue (z 10)
-and Singapore's transits (z 6.7) as moves. The notice says so; the figures are not corrected.
+and Singapore's transits (z 6.7) as moves. The notice says so; the figures are not corrected. (The brief and the congestion factors were, later the same day: entry above.)
 
 ## 2026-12-24 - Credits for the new ship feed
 

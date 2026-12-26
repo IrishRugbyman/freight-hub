@@ -14,6 +14,30 @@ from . import db
 # pass, so the count follows our reception and not the traffic (``/cycle``, 2026-12-14).
 TRANSITS_WITHHELD = ("suez",)
 
+# When the collector moved from aisstream.io to Open Waters (UTC), which hears other places. What
+# the old feed heard says nothing about where ships are heard now, nor what is usual there.
+# The frontend's `lib/feedChange.ts` holds the same date.
+FEED_SINCE = datetime(2026, 12, 24, 3, 58)
+
+
+def on_this_feed(since: datetime) -> datetime:
+    """Start of a window that began at ``since``, cut to the days heard on the current feed."""
+    return max(since, FEED_SINCE)
+
+
+def baseline_window(now_ts: datetime, days: int) -> tuple[datetime, int]:
+    """Start and length in days of a "what is usual" window that holds one feed only.
+
+    0 days while the feed is less than a week old: there is nothing to compare with yet. Stops and
+    transits take a day or two to register on a new feed, so the average of its first days is far
+    too low (Santos: 0 to 2 ships at anchor on 2026-12-24, 19 the day after).
+    """
+    since = now_ts - timedelta(days=days)
+    if since >= FEED_SINCE:
+        return since, days
+    kept = (now_ts - FEED_SINCE).days
+    return FEED_SINCE, kept if kept >= 7 else 0
+
 
 def write_atomic(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` via a sibling tempfile and ``os.replace``.
