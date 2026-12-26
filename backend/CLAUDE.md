@@ -252,7 +252,8 @@ days (median + scaled MAD, floored sigma), written to `brief_runs` / `brief_item
 vessel-snapshots, so a collector outage, restart or receiver gap is published as `coverage`, never
 as a move; thin baseline windows are dropped; a region heard at < 0.25x or > 3x its usual level is
 `coverage`; a series is only judged from the first date its definition is comparable (gaps: rows
-with `others_heard`; `sts`: `COMPARABLE_SINCE`). All thresholds are constants at the top of
+with `others_heard`; `sts`: `COMPARABLE_SINCE`). Days on the ship feed before
+`common.FEED_SINCE` are no baseline for a window on the current one (`drop_other_feed`). All thresholds are constants at the top of
 `brief.py`. `analytics/brief_email.py` (+ `brief_alerts.yaml`, `freight-brief.service/.timer`) mails the
 digest and once-per-episode alerts through Resend; dry run by default, `--send` to mail, sent-state in
 `data/brief_email_state.json`. Not yet using `ais_snapshots.pos_ts` (ROADMAP Phase 9). Add a new brief
