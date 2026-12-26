@@ -61,15 +61,20 @@ _feed_cache: dict = {"status": None, "ts": 0.0, "path": ""}
 # on more than half the days of the trailing window (counted against the best-heard region, so
 # an outage of the whole feed does not blank the map). "Any snapshot" was not enough: one ship
 # heard in Hormuz for an hour on 2026-12-17 made the strait read as covered, with no traffic,
-# for a week. Nine of the 24 subscribed
-# basins (Hormuz, Arab Gulf, Bab-el-Mandeb, etc.) are permanently empty because
-# aisstream.io's free terrestrial network has no receivers there - not a config bug,
-# and unfixable without paid satellite AIS. Rather than hardcode a dead-list, we derive
-# coverage from real data so a basin lights up automatically if it ever gets a receiver.
+# for a week. Some basins (Arab Gulf, Bab-el-Mandeb, etc.) are always empty because the
+# free terrestrial network has no receivers there - not a config bug, and unfixable without
+# paid satellite AIS. Rather than hardcode a dead-list, we derive coverage from real data so
+# a basin lights up automatically if it ever gets a receiver.
 _coverage_cache_lock = _threading.Lock()
 _coverage_cache: dict = {"regions": None, "ts": 0.0, "path": ""}
 _COVERAGE_CACHE_TTL = 3600.0  # seconds; full snapshot scan, refreshed hourly
 _COVERAGE_WINDOW_DAYS = 7
+
+# When the collector moved from aisstream.io to Open Waters, which hears other places. What the
+# old feed heard says nothing about where ships are heard now: for two days after the move the
+# site showed Suez and Panama as covered with 0 ships, and West India as not covered with 139.
+# The frontend's `lib/feedChange.ts` holds the same date.
+FEED_SINCE = datetime(2026, 12, 24, 3, 58)
 
 
 def live_all(retries: int = 30):
@@ -220,13 +225,16 @@ def covered_regions() -> set[str]:
         fresh = now - _coverage_cache["ts"] < _COVERAGE_CACHE_TTL
         if path_match and _coverage_cache["regions"] is not None and fresh:
             return _coverage_cache["regions"]
-    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=_COVERAGE_WINDOW_DAYS)
+    window = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=_COVERAGE_WINDOW_DAYS)
+    cutoff = max(window, FEED_SINCE)
+    # Both times: a snapshot repeats ships last heard before the window.
     df = db.query(
         "WITH days AS ("
         "  SELECT region, count(DISTINCT date_trunc('day', coalesce(pos_ts, snapshot_ts))) AS n "
-        "  FROM ais_snapshots WHERE snapshot_ts > ? AND region IS NOT NULL GROUP BY region"
+        "  FROM ais_snapshots WHERE snapshot_ts > ? AND coalesce(pos_ts, snapshot_ts) > ? "
+        "  AND region IS NOT NULL GROUP BY region"
         ") SELECT region FROM days WHERE n * 2 > (SELECT max(n) FROM days)",
-        [cutoff],
+        [cutoff, cutoff],
     )
     if df.empty:
         # Missing table or locked DB: don't cache an empty set (would flag every zone

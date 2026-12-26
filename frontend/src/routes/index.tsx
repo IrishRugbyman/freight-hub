@@ -10,8 +10,9 @@ import {
   ArrowRight,
 } from 'lucide-react'
 import { AIS_CREDITS } from '@/lib/aisSource'
-import { useMeta } from '@/lib/api'
+import { useChokepoints, useMeta } from '@/lib/api'
 import { homeCountQualifier } from '@/lib/counts'
+import { lostRegions } from '@/lib/feedChange'
 
 export const Route = createFileRoute('/')({
   component: LandingPage,
@@ -89,6 +90,8 @@ const SOURCE_LINK = 'underline underline-offset-2 hover:text-foreground'
 
 function LandingPage() {
   const { data: meta } = useMeta()
+  const { data: regions } = useChokepoints()
+  const lost = lostRegions(regions ?? [])
 
   return (
     <div className="h-full overflow-y-auto">
@@ -168,6 +171,11 @@ function LandingPage() {
             few minutes, with a size class and a region added. Ship data before 24 December 2026 came
             from aisstream.io. Not for navigation.
           </p>
+          {lost.length > 0 && (
+            <p className="mt-1.5">
+              Heard until then, no longer heard now: {lost.join(', ')}.
+            </p>
+          )}
           <p className="mt-1.5">Other sources: {OTHER_SOURCES.join(', ')}.</p>
         </section>
 

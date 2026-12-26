@@ -171,13 +171,15 @@ aisstream and gives no accuracy figures). We already detect single-ship jumps.
 
 ## Phase 19 - The models on the new ship feed
 
-aisstream.io closes on 2026-12-31. The collector moves to Open Waters (market-data `ais/sources.py`), which is expected to hear about 2,600 of our ships instead of
-4,100, in other places.
+The collector moved to Open Waters on 2026-12-24 (market-data `ais/sources.py`). It hears about 2,500 of our ships an hour instead of 4,300, in other places.
+The site says so since 2026-12-26 (CHANGELOG).
 
 - [ ] Once a few nights are in, check `eta_serving.FEED_MIN_HEARD` (2,000 ships heard in the hour) against the new hourly count at 03:20 and 04:12 UTC. Under
       it, no ETA and no port list is issued. A change needs a note in `docs/eta/PREREG-gate-amendments.md`.
 - [ ] Score the next-port list and the ETA on the new feed beside their old figures (`port_list_nightly --score`; its first refits still learn from the old feed).
-- [ ] Say on the site which straits and ports are no longer heard (Suez, Panama and the Cape in the first samples), and what replaces them.
+- [ ] The brief judges against 28 days that are mostly the old feed, so it reports the change of feed as moves (Osaka and Kobe, Singapore, Dover on 12-26). Until about
+      2027-01-21, judge an item only against days since `live.FEED_SINCE`, or hold it back.
+- [ ] Nothing replaces the lost straits (Suez, Panama, the Cape) on the site yet: PortWatch, Phase 12.
 
 ## Research still to do
 

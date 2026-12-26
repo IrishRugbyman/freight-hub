@@ -4,6 +4,24 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-26 - The site says where the new feed no longer hears
+
+**Found.** Coverage was judged on the last 7 days, so two days after the change of feed it still followed aisstream.io: Suez, Panama, the Cape and Taiwan
+"covered" with 0 ships, West India "not covered" with 139. The strait congestion list showed Panama and the Cape as empty.
+
+**Measured** (hours with a ship heard, of the 47 since the change): Suez, Panama, Taiwan, the Cape, the Arab Gulf and the Laconian Gulf 0, Tubarao 1, US East Coast 18.
+New: West India and Hormuz 47. UK North Sea still counts as covered, at 3 ships an hour instead of 39.
+
+**Changed.**
+- `live.covered_regions` counts only days since `FEED_SINCE` (2026-12-24 03:58 UTC), and only ships heard since then.
+- A strait that is not covered is left out of the congestion list.
+- A notice on Analytics and Brief gives the change and the regions lost (`lib/feedChange.ts`). It goes away after 90 days, the longest chart window.
+  The home page lists the lost regions under "Data sources", for as long as they are silent.
+- Six daily charts mark 24 December with a "new feed" line. The speed chart's days read "12-24 00:00:00"; they now read "12-24".
+
+**Left as is.** Baselines still mix the two feeds: the 7-day transit counts, the congestion factors and the brief, which on 12-26 reports Osaka and Kobe's queue (z 10)
+and Singapore's transits (z 6.7) as moves. The notice says so; the figures are not corrected.
+
 ## 2026-12-24 - Credits for the new ship feed
 
 The ship positions come from Open Waters since 03:58 UTC (market-data CHANGELOG, same date), whose terms ask for a credit wherever the data

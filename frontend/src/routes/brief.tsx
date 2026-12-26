@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { FeedChangeNote } from '@/components/FeedChangeNote'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useBrief } from '@/lib/api'
@@ -88,6 +89,9 @@ function Body({ data }: { data: NonNullable<ReturnType<typeof useBrief>['data']>
           {data.params.baseline_days} baseline days usable.
         </p>
       )}
+      <FeedChangeNote>
+        A move below can be the change of feed, not traffic: the usual levels still come from the old one.
+      </FeedChangeNote>
       {data.items.length === 0 ? (
         <Card>
           <CardContent className="p-4 text-sm text-muted-foreground">

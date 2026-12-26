@@ -115,13 +115,40 @@ def _straits(conn) -> None:
     _live(conn, 6, _h(0), "suez")
 
 
-def test_strait_where_one_ship_was_heard_once_is_not_covered(world):
+def test_strait_where_one_ship_was_heard_once_is_not_covered(world, monkeypatch):
+    monkeypatch.setattr("app.live.FEED_SINCE", _h(24 * 30))
     c = world(_straits)
     cov = {r["region"]: r["has_coverage"] for r in c.get("/api/chokepoints").json()}
     assert (cov["gibraltar"], cov["suez"], cov["hormuz"]) == (True, True, False)
     shown = [r["chokepoint"] for r in c.get("/api/analytics/chokepoint-status").json()["rows"]]
     assert "hormuz" not in shown  # zero ships there would read as no traffic
     assert "gibraltar" in shown and "suez" in shown
+
+
+def _moved_feed(conn) -> None:
+    for day in range(6):
+        at = _h(24 * day + 0.1)
+        # Suez: heard daily until the move two days ago, and still repeated in snapshots since
+        _snap(conn, 6, at, at if day >= 2 else _h(24 * 2 + 0.1), "suez")
+        _snap(conn, 1, at, at)  # Gibraltar: heard on both feeds
+        if day < 2:
+            _snap(conn, 7, at, at, "west_india")  # only on the new one
+
+
+def _coverage(client) -> dict[str, bool]:
+    return {r["region"]: r["has_coverage"] for r in client.get("/api/chokepoints").json()}
+
+
+def test_coverage_counts_only_days_since_the_feed_moved(world, monkeypatch):
+    monkeypatch.setattr("app.live.FEED_SINCE", _h(24 * 2))
+    cov = _coverage(world(_moved_feed))
+    assert (cov["suez"], cov["gibraltar"], cov["west_india"]) == (False, True, True)
+
+
+def test_coverage_window_is_a_week_once_the_move_is_older(world, monkeypatch):
+    monkeypatch.setattr("app.live.FEED_SINCE", _h(24 * 30))
+    cov = _coverage(world(_moved_feed))
+    assert (cov["suez"], cov["gibraltar"], cov["west_india"]) == (True, True, False)
 
 
 @pytest.fixture

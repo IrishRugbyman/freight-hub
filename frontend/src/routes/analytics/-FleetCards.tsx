@@ -3,6 +3,7 @@ import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
+import { FeedChangeLine } from '@/components/FeedChangeLine'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   useSpeedAnomalies, useSpeedTrend, useFleetSpeed,
@@ -119,7 +120,7 @@ export function SpeedTrendCard() {
   const { data, isLoading } = useSpeedTrend(kind, undefined, days)
 
   const chartData = (data?.series ?? []).map(p => ({
-    date: p.date.slice(5),
+    date: p.date.slice(5, 10),
     'Avg SOG': p.avg_sog,
     Underway: p.underway_count,
   }))
@@ -154,6 +155,7 @@ export function SpeedTrendCard() {
               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
               <YAxis yAxisId="sog" tick={{ fontSize: 10 }} domain={['auto', 'auto']} />
               <YAxis yAxisId="cnt" orientation="right" tick={{ fontSize: 10 }} />
+              <FeedChangeLine short yAxisId="cnt" />
               <Tooltip contentStyle={TOOLTIP_STYLE} />
               <Legend wrapperStyle={LEGEND_STYLE} />
               <Line yAxisId="sog" type="monotone" dataKey="Avg SOG" stroke="#3b82f6" dot={false} strokeWidth={2} connectNulls />

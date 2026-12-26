@@ -4,6 +4,7 @@ import {
   Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis,
   YAxis,
 } from 'recharts'
+import { FeedChangeLine } from '@/components/FeedChangeLine'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   usePortArrivals, usePortFlow, usePortCongestion, useChokepointCongestion, useAnchorageOccupancy,
@@ -635,6 +636,7 @@ export function DensityCard() {
               <Bar dataKey="laden" stackId="a" fill="#22c55e" name="Laden" />
               <Bar dataKey="ballast" stackId="a" fill="#3b82f6" name="Ballast" />
               <Bar dataKey="unknown" stackId="a" fill="#94a3b8" name="Unknown" />
+              <FeedChangeLine short />
             </BarChart>
           </ResponsiveContainer>
         )}

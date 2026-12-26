@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { FeedChangeNote } from '@/components/FeedChangeNote'
 import { useMarketSummary, useCrudeOnWater } from '@/lib/api'
 import { Tabs } from '@/components/ui/tabs'
 import { analyticsCountQualifier } from '@/lib/counts'
@@ -141,6 +142,7 @@ function AnalyticsPage() {
         aria-labelledby={`tab-${tab}`}
         className="mx-auto max-w-5xl px-4 py-6"
       >
+        <FeedChangeNote />
         <Suspense fallback={<TabSkeleton />}>
           {tab === 'overview'     && <OverviewTab />}
           {tab === 'chokepoints'  && <ChokepointsTab />}

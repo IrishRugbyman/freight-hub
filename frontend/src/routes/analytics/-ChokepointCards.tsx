@@ -3,6 +3,7 @@ import {
   Bar, BarChart, CartesianGrid, Line, LineChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis, Legend,
 } from 'recharts'
+import { FeedChangeLine } from '@/components/FeedChangeLine'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   useChokepointStatus, useChokepointAnomaly, useChokepointHeatmap,
@@ -342,6 +343,7 @@ export function ChokepointHeatmapCard() {
                 interval="preserveStartEnd"
               />
               <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} width={32} />
+              <FeedChangeLine />
               <Tooltip
                 contentStyle={TOOLTIP_STYLE}
                 formatter={(v, name) => [v, cpLabel(String(name))]}
@@ -529,6 +531,7 @@ export function TransitsCard() {
               {directions.map((dir) => (
                 <Bar key={dir} dataKey={dir} stackId="a" fill={DIRECTION_COLORS[dir] ?? '#94a3b8'} name={fmt(dir)} />
               ))}
+              <FeedChangeLine short />
             </BarChart>
           </ResponsiveContainer>
         )}
@@ -577,6 +580,7 @@ export function CongestionCard() {
               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
               <YAxis yAxisId="left" tick={{ fontSize: 10 }} allowDecimals={false} />
               <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10 }} />
+              <FeedChangeLine short yAxisId="left" />
               <Tooltip contentStyle={TOOLTIP_STYLE} />
               <Legend wrapperStyle={LEGEND_STYLE} />
               <Line yAxisId="left" type="monotone" dataKey="vessels" stroke="#3b82f6" name="Vessels anchored" dot={false} />

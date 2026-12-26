@@ -3,6 +3,7 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts'
+import { FeedChangeLine } from '@/components/FeedChangeLine'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   useMarketSummary, useCrudeOnWater, useRegionMomentum, useFleetAtTime, useFleetTrend,
@@ -462,6 +463,7 @@ function FleetTrendCard() {
                 interval={Math.max(1, Math.floor((data.series.length - 1) / 6))}
               />
               <YAxis tick={{ fontSize: 10, fill: '#6b7280' }} width={45} />
+              <FeedChangeLine />
               <Tooltip
                 contentStyle={TOOLTIP_STYLE}
                 formatter={(value, name) => [value ?? 0, name === 'laden' ? 'Laden' : name === 'ballast' ? 'Ballast' : 'Unknown']}

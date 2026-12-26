@@ -210,7 +210,8 @@ def analytics_chokepoint_congestion(kind: str = "", days: int = 14):
                 "baseline_avg_dwell_hours": round(float(hist.mean()), 1) if len(hist) else None,
             }
 
-    all_zones = set(zone_current.keys()) | set(zone_baseline.keys())
+    # A strait we no longer hear would read as empty next to its old baseline.
+    all_zones = (set(zone_current) | set(zone_baseline)) & covered_regions()
     rows_out: list[ChokepointCongestionRow] = []
     for z in all_zones:
         cur = zone_current.get(z, {})
