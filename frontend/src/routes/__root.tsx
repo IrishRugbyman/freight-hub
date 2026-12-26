@@ -89,9 +89,16 @@ function RootLayout() {
         <nav aria-label="Main" className="hidden items-center gap-0.5 lg:flex">
           <NavLinks eventCount={eventCount} />
         </nav>
+        <Link
+          to="/"
+          hash="data-sources"
+          className="ml-auto hidden text-xs text-muted-foreground/60 transition-colors hover:text-muted-foreground lg:inline"
+        >
+          data sources
+        </Link>
         <a
           href="https://quant.lbzgiu.xyz"
-          className="ml-auto hidden text-xs text-muted-foreground/60 transition-colors hover:text-muted-foreground lg:inline"
+          className="hidden text-xs text-muted-foreground/60 transition-colors hover:text-muted-foreground lg:inline"
         >
           quant portfolio
         </a>
@@ -118,6 +125,13 @@ function RootLayout() {
           }}
         >
           <NavLinks eventCount={eventCount} />
+          <Link
+            to="/"
+            hash="data-sources"
+            className="px-3 py-2.5 text-sm text-muted-foreground/60 hover:text-muted-foreground"
+          >
+            data sources
+          </Link>
           <a
             href="https://quant.lbzgiu.xyz"
             className="px-3 py-2.5 text-sm text-muted-foreground/60 hover:text-muted-foreground"

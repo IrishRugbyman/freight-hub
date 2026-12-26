@@ -11,6 +11,7 @@ import {
   type ChokepointStatusRow, type UpcomingVessel,
 } from '@/lib/api'
 import { fmt, EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from './-analyticsShared'
+import { AIS_PROVIDER } from '@/lib/aisSource'
 import { regionLabel } from '@/lib/regions'
 import { formatUtc, formatUtcTime } from '@/lib/time'
 
@@ -177,7 +178,7 @@ export function ChokepointStatusCard() {
         {noCoverage.length > 0 && (
           <p className="mt-3 text-[10px] leading-relaxed text-muted-foreground/80 border-t border-border/30 pt-2">
             No terrestrial AIS coverage: <span className="text-muted-foreground">{noCoverage.join(', ')}</span>.
-            The free aisstream.io network hears no ships there on most days, so traffic
+            The {AIS_PROVIDER} network hears no ships there on most days, so traffic
             cannot be counted. Mid-strait coverage needs paid satellite AIS (out of scope).
           </p>
         )}
@@ -512,7 +513,7 @@ export function TransitsCard() {
       </CardHeader>
       <CardContent>
         {isLoading || !data ? <ChartSkeleton /> : noCovSet.has(chokepoint) ? (
-          <EmptyState message={`No terrestrial AIS receivers at ${fmt(chokepoint)} - free aisstream.io feed only covers coastal zones`} />
+          <EmptyState message={`No ship data at ${fmt(chokepoint)}: the ${AIS_PROVIDER} network hears no ships there`} />
         ) : data.withheld ? (
           <EmptyState message={`Transits at ${fmt(chokepoint)} are not counted. ${WITHHELD_NOTE}`} />
         ) : chartData.length === 0 ? (

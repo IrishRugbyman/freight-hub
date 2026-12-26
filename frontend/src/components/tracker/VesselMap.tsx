@@ -11,6 +11,7 @@ import { PipelineLayer } from './PipelineLayer'
 import { RiskLayer } from './RiskLayer'
 import { useHighRiskPositions } from '@/lib/api'
 import { colorFor } from '@/lib/segments'
+import { AIS_MAP_CREDIT } from '@/lib/aisSource'
 
 const DeckGLLayer = lazy(() =>
   import('./DeckGLLayer').then((m) => ({ default: m.DeckGLLayer }))
@@ -21,6 +22,18 @@ function MapFocuser({ target }: { target: { lat: number; lon: number } | null | 
   useEffect(() => {
     if (target) map.setView([target.lat, target.lon], 12, { animate: true })
   }, [map, target])
+  return null
+}
+
+/** Credits the ship data in the map's own attribution line, beside the basemap's. */
+function ShipCredit() {
+  const map = useMap()
+  useEffect(() => {
+    map.attributionControl.addAttribution(AIS_MAP_CREDIT)
+    return () => {
+      map.attributionControl?.removeAttribution(AIS_MAP_CREDIT)
+    }
+  }, [map])
   return null
 }
 
@@ -59,6 +72,7 @@ export function VesselMap({
       zoomControl={false}
     >
       <VectorBasemap />
+      <ShipCredit />
       <ZoomControl position="bottomright" />
       {layers.deckgl ? (
         <Suspense fallback={null}>

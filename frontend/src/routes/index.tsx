@@ -9,6 +9,7 @@ import {
   Network,
   ArrowRight,
 } from 'lucide-react'
+import { AIS_CREDITS } from '@/lib/aisSource'
 import { useMeta } from '@/lib/api'
 import { homeCountQualifier } from '@/lib/counts'
 
@@ -83,7 +84,8 @@ const DASHBOARDS: Dashboard[] = [
   },
 ]
 
-const SOURCES = ['AIS (aisstream.io)', 'EIA forwards', 'Baltic Exchange indices', 'Equasis registry']
+const OTHER_SOURCES = ['EIA forwards', 'Baltic Exchange indices', 'Equasis registry']
+const SOURCE_LINK = 'underline underline-offset-2 hover:text-foreground'
 
 function LandingPage() {
   const { data: meta } = useMeta()
@@ -140,16 +142,33 @@ function LandingPage() {
           </div>
         </section>
 
-        {/* Sources strip */}
-        <section className="pb-8">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-muted-foreground/35 mr-1">
-              Sources
-            </span>
-            {SOURCES.map((s) => (
-              <span key={s} className="text-[11px] text-muted-foreground/45">{s}</span>
+        {/* Data sources: linked from the header and from the ship map */}
+        <section id="data-sources" className="pb-10 text-xs leading-relaxed text-muted-foreground">
+          <h2 className="mb-2 text-sm font-semibold text-foreground">Data sources</h2>
+          <p>
+            Ship positions come from{' '}
+            <a className={SOURCE_LINK} href="https://openwaters.io/ais/">Open Waters AIS</a>, which
+            combines these feeds:
+          </p>
+          <ul className="my-1.5 list-disc space-y-0.5 pl-5">
+            {AIS_CREDITS.map((parts) => (
+              <li key={parts.map((p) => p.text).join('')}>
+                {parts.map((p) =>
+                  p.href ? (
+                    <a key={p.text} className={SOURCE_LINK} href={p.href}>{p.text}</a>
+                  ) : (
+                    p.text
+                  ),
+                )}
+              </li>
             ))}
-          </div>
+          </ul>
+          <p>
+            Changes made here: only cargo ships and tankers in selected areas are kept, sampled every
+            few minutes, with a size class and a region added. Ship data before 24 December 2026 came
+            from aisstream.io. Not for navigation.
+          </p>
+          <p className="mt-1.5">Other sources: {OTHER_SOURCES.join(', ')}.</p>
         </section>
 
       </div>

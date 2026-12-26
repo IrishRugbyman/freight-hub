@@ -138,7 +138,7 @@ function TrackerPage() {
       </div>
 
       {/* status strip - centered bottom so it doesn't overlap left panel or zoom control */}
-      <div className="absolute bottom-3 left-1/2 z-[1000] w-max max-w-[calc(100vw-5rem)] -translate-x-1/2">
+      <div className="absolute bottom-11 left-1/2 z-[1000] w-max max-w-[calc(100vw-7rem)] lg:bottom-6 -translate-x-1/2">
         <Panel className="px-3 py-1.5 text-xs text-muted-foreground">
           {isLoading ? (
             <span className="flex items-center gap-1.5">

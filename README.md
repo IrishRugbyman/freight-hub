@@ -19,9 +19,9 @@ There is also a physics-based ETA module (trailing 6h speed blended with segment
 ## Data pipeline
 
 ```
-aisstream.io (free terrestrial AIS)
+Open Waters AIS (free terrestrial AIS; aisstream.io until 2026-12-24)
     │
-    ▼  24/7 WebSocket collector  (market-data/ais/collector.py, separate repo)
+    ▼  24/7 collector, polls every 2 min  (market-data/ais/collector.py, separate repo)
 ais_positions.duckdb             single writer: collector; API reads with lock-retry
     │
     ▼  hourly analytics job      (analytics/build.py, systemd timer)
@@ -36,7 +36,7 @@ The collector is the sole writer to `ais_positions.duckdb`. The analytics job is
 
 Vessels older than 3 hours are excluded from all responses.
 
-**Coverage note:** 24 basins are subscribed via aisstream.io. Nine of them (Hormuz, Arab Gulf, Bab-el-Mandeb, and others) consistently return zero positions because aisstream.io's free terrestrial network has no receivers there. The application discloses this explicitly rather than hiding empty zones - chokepoints without coverage are shown dashed on the map with a label. The detection is self-healing: a basin lights up automatically if a receiver ever comes online.
+**Coverage note:** 29 basins are requested from Open Waters. About 12 of them (Panama, Suez, Arab Gulf, Bab-el-Mandeb, and others) return no positions because its network has no receivers there. The application discloses this explicitly rather than hiding empty zones - chokepoints without coverage are shown dashed on the map with a label. The detection is self-healing: a basin lights up automatically if a receiver ever comes online.
 
 ---
 

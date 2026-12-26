@@ -85,7 +85,7 @@ market-data/ais/collector.py  →  ais_positions.duckdb (live_positions, upsert 
 backend/app  →  GET /api/vessels|chokepoints|meta|health  →  frontend polls every 60s
 ```
 
-The collector (in market-data, NOT here) is the single aisstream consumer. The live
+The collector (in market-data, NOT here) is the only consumer of the ship feed (Open Waters since 2026-12-24). The feed's terms require its credits wherever ships are shown: `frontend/src/lib/aisSource.ts`. The live
 read path never writes. Vessels older than `FREIGHT_STALE_HOURS` (3) are excluded everywhere.
 
 ### Vessel enrichment crawlers (scheduled writers)

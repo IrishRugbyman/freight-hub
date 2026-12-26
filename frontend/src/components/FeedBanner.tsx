@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { AlertTriangle, RadioTower } from 'lucide-react'
+import { AIS_PROVIDER } from '@/lib/aisSource'
 import { useMeta } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { formatUtc } from '@/lib/time'
@@ -49,7 +50,7 @@ export function FeedBanner() {
           feed.partial_since ? ` since ${formatUtc(feed.partial_since)}` : ''
         }: most regions are sending nothing.`,
         detail:
-          'The gap is at the upstream provider (aisstream.io). Ships in the silent regions are ' +
+          `The gap is most likely at the ship data provider (${AIS_PROVIDER}). Ships in the silent regions are ` +
           'missing or shown at an old position. Analytics for this period are incomplete.',
       }
     }
@@ -58,7 +59,7 @@ export function FeedBanner() {
         tone: 'warn' as const,
         headline: `Live AIS feed is lagging: no new positions for ${age}.`,
         detail: since
-          ? `Last message ${since} UTC. Positions older than ${feed.stale_hours}h are shown greyed.`
+          ? `Last message ${since}. Positions older than ${feed.stale_hours}h are shown greyed.`
           : undefined,
       }
     }
@@ -66,8 +67,8 @@ export function FeedBanner() {
       tone: 'down' as const,
       headline: `Live AIS feed is down: no new positions for ${age}.`,
       detail: since
-        ? `Last message ${since} UTC. The upstream provider (aisstream.io) is accepting connections but ` +
-          `sending no data; the map is empty for that reason, not because there are no ships. ` +
+        ? `Last message ${since}. No data is arriving from the ship data provider (${AIS_PROVIDER}); ` +
+          `the map is empty for that reason, not because there are no ships. ` +
           `Historical analytics are unaffected.`
         : undefined,
     }

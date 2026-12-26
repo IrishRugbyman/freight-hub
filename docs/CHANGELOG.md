@@ -4,6 +4,16 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-24 - Credits for the new ship feed
+
+The ship positions come from Open Waters since 03:58 UTC (market-data CHANGELOG, same date), whose terms ask for a credit wherever the data
+is shown. The ship map carries one in its attribution line, every page links to "data sources", and the home page lists each upstream feed
+with its licence (`frontend/src/lib/aisSource.ts`, wording from openwaters.io/ais/faq/license). The banner and the "no coverage" notes
+no longer name aisstream.io. On phones the ship-count box sat on top of the map credits; it is now above them.
+
+**Left as is (decided 2026-12-24):** the volunteer data is under the ODbL. Open Waters reads it as asking a site that publishes a map made from a changed copy to offer that
+copy under the same licence. `/api/vessels` is public, but nothing on the site states a licence for it. No line is added.
+
 ## 2026-12-24 - Satellite port visits make the next-port list better: the locked test passes
 
 `docs/eta/PREREG-port-list-visits.md`, judged once on 15 nights of 2026-11-19 to 12-05 (3,304 ship-nights, two silent nights left out as amended). All
