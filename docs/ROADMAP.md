@@ -174,8 +174,6 @@ aisstream and gives no accuracy figures). We already detect single-ship jumps.
 The collector moved to Open Waters on 2026-12-24 (market-data `ais/sources.py`). It hears about 2,500 of our ships an hour instead of 4,300, in other places.
 The site says so since 2026-12-26 (CHANGELOG).
 
-- [ ] Once a few nights are in, check `eta_serving.FEED_MIN_HEARD` (2,000 ships heard in the hour) against the new hourly count at 03:20 and 04:12 UTC. Under
-      it, no ETA and no port list is issued. A change needs a note in `docs/eta/PREREG-gate-amendments.md`.
 - [ ] Score the next-port list and the ETA on the new feed beside their old figures (`port_list_nightly --score`; its first refits still learn from the old feed).
 - [ ] About 2027-01-08 the brief judges again, on 14 days of the new feed: read the first one for moves that are only the feed settling (ships at anchor took a day or two to register).
 - [ ] Nothing replaces the lost straits (Suez, Panama, the Cape) on the site yet: PortWatch, Phase 12.

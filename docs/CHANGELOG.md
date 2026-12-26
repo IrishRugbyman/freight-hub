@@ -4,6 +4,11 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-26 - The 2,000-ship minimum for forecasts holds on the new feed
+
+`eta_serving.FEED_MIN_HEARD` stays at 2,000. The first two full nights on Open Waters clear it: 2,522 ships heard at 03:20 UTC on 12-25 and 2,611 on 12-26; hourly counts since the
+change run from about 2,400 to 2,640. On 12-26: 940 ETAs for 307 ships, and a next-port list for 333 ships, 82 of them bound for a port AIS does not hear.
+
 ## 2026-12-26 - Nothing is compared with the old ship feed any more
 
 **Found.** The brief of 00:51 UTC gave 14 moves, among them Osaka and Kobe's queue (z 10) and Singapore's transits (242 against 93): it compared the new feed with 23 days of
