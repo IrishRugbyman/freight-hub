@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react'
 import { useMap } from 'react-leaflet'
 import L from 'leaflet'
 import type { HighRiskPosition } from '@/lib/api'
+import { escapeHtml } from '@/lib/vesselLook'
 
 function riskIcon(ofac: boolean, score: number): L.DivIcon {
   const color = ofac ? '#ef4444' : score >= 80 ? '#f97316' : '#eab308'
@@ -69,7 +70,7 @@ export function RiskLayer({ positions, onSelect }: {
     for (const pos of positions) {
       const m = L.marker([pos.lat, pos.lon], { icon: riskIcon(pos.ofac_sanctioned, pos.risk_score), zIndexOffset: 500 })
       m.bindTooltip(
-        `<strong>${pos.name ?? `MMSI ${pos.mmsi}`}</strong><br/>` +
+        `<strong>${escapeHtml(pos.name ?? `MMSI ${pos.mmsi}`)}</strong><br/>` +
         `Risk: ${pos.risk_score}${pos.ofac_sanctioned ? ' <span style="color:#ef4444">OFAC</span>' : ''}<br/>` +
         `${pos.segment ?? ''} ${pos.kind ?? ''}`.trim(),
         { direction: 'top', offset: [0, -8] },

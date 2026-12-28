@@ -27,6 +27,7 @@ from ..live import (
 from ..ports import canonical_destination, canonical_origin
 from ..schemas import (
     ChokepointCount,
+    MapVessel,
     Meta,
     Vessel,
 )
@@ -60,32 +61,29 @@ def health() -> dict:
     }
 
 
-def _vessel_models(
+def _filter_vessels(
+    df: pd.DataFrame,
     kind: str | None = None,
     segment: str | None = None,
     region: str | None = None,
     flag: str | None = None,
     foc: bool | None = None,
     shadow: bool | None = None,
-    updated_since: datetime | None = None,
-) -> list[Vessel]:
-    """The tracker's vessel list: one builder shared by ``/api/vessels`` and the SSE stream.
+    ocean: bool | None = None,
+) -> pd.DataFrame:
+    """Apply the tracker's filters and add the flag columns, on a copy.
 
-    ``updated_since`` (naive UTC) keeps only vessels with a newer fix; the stream uses it
-    to send just what changed, in exactly the shape the poll returns.
+    ``ocean`` drops the Small segment (inland barges and coasters) and keeps ships whose
+    size is unknown, as the page's "Ocean vessels only" switch does.
     """
-    now_dt = datetime.now(UTC).replace(tzinfo=None)
-    stale_threshold_min = db.STALE_HOURS * 60
-
-    df = live_visible()
-    if not df.empty and updated_since is not None:
-        df = df[pd.to_datetime(df["updated_ts"]) >= updated_since]
-    if not df.empty:
-        for col, val in (("kind", kind), ("segment", segment), ("region", region)):
-            if val:
-                df = df[df[col] == val]
     if df.empty:
-        return []
+        return df
+    for col, val in (("kind", kind), ("segment", segment), ("region", region)):
+        if val:
+            df = df[df[col] == val]
+    if ocean:
+        df = df[df["segment"] != "Small"]
+    df = df.copy()  # the caller's frame is the shared in-process cache
     # Derive flag state from the MMSI MID (free, ~100% coverage).
     flags = {int(m): flag_from_mmsi(int(m)) for m in df["mmsi"].dropna().unique()}
     df["flag"] = df["mmsi"].map(lambda m: (f := flags.get(int(m))) and f.country or None)
@@ -98,8 +96,37 @@ def _vessel_models(
         df = df[df["flag_foc"]]
     if shadow:
         df = df[df["flag_shadow"]]
+    return df
+
+
+def _vessel_models(
+    kind: str | None = None,
+    segment: str | None = None,
+    region: str | None = None,
+    flag: str | None = None,
+    foc: bool | None = None,
+    shadow: bool | None = None,
+    updated_since: datetime | None = None,
+    ocean: bool | None = None,
+) -> list[Vessel]:
+    """The tracker's vessel list: one builder shared by ``/api/vessels`` and the SSE stream.
+
+    ``updated_since`` (naive UTC) keeps only vessels with a newer fix; the stream uses it
+    to send just what changed, in exactly the shape the poll returns.
+    """
+    df = live_visible()
+    if not df.empty and updated_since is not None:
+        df = df[pd.to_datetime(df["updated_ts"]) >= updated_since]
+    return _to_models(_filter_vessels(df, kind, segment, region, flag, foc, shadow, ocean))
+
+
+def _to_models(df: pd.DataFrame) -> list[Vessel]:
+    """Full ``Vessel`` objects from a frame that went through ``_filter_vessels``."""
     if df.empty:
         return []
+    now_dt = datetime.now(UTC).replace(tzinfo=None)
+    stale_threshold_min = db.STALE_HOURS * 60
+    df = df.copy()
     # Round to AIS-native resolution: cuts JSON size ~35% before gzip, lossless for display.
     # Use pd.to_numeric first: ghost rows (from ais_snapshots fallback) may have Python None
     # in numeric columns which causes .round() to raise TypeError.
@@ -167,6 +194,81 @@ def vessels(
     return _vessel_models(kind, segment, region, flag, foc, shadow)
 
 
+@router.get("/api/map/vessels", response_model=list[MapVessel])
+def map_vessels(
+    kind: str | None = None,
+    segment: str | None = None,
+    region: str | None = None,
+    flag: str | None = None,
+    foc: bool | None = None,
+    shadow: bool | None = None,
+    ocean: bool | None = None,
+):
+    """Same ships as ``/api/vessels``, with only the fields the map draws.
+
+    The page polls this every minute. The rest of a ship's record comes from
+    ``/api/vessels/{mmsi}`` when somebody opens it.
+    """
+    df = _filter_vessels(live_visible(), kind, segment, region, flag, foc, shadow, ocean)
+    if df.empty:
+        return []
+    stale_before = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=db.STALE_HOURS)
+    out = pd.DataFrame({"mmsi": df["mmsi"].astype("int64")})
+    for col in ("name", "kind", "segment", "region"):
+        out[col] = df[col]
+    for col, nd in (("lat", 4), ("lon", 4), ("sog", 1), ("cog", 0), ("heading", 0)):
+        out[col] = pd.to_numeric(df[col], errors="coerce").round(nd)
+    out["nav_status"] = pd.to_numeric(df["nav_status"], errors="coerce")
+    heard = pd.to_datetime(df["updated_ts"])
+    out["updated_ts"] = heard.dt.strftime("%Y-%m-%dT%H:%M:%S")
+    out["stale"] = heard < stale_before
+    out = out.dropna(subset=["lat", "lon", "updated_ts"])
+    out = out.astype(object).where(out.notna(), None)
+    return out.to_dict("records")
+
+
+_SEARCH_LIMIT = 20
+
+
+@router.get("/api/vessels/search", response_model=list[Vessel])
+def search_vessels(q: str = ""):
+    """Ships on the map matching a name, MMSI, IMO or destination, whatever the filters are.
+
+    Names that start with the query come first, then names containing it, then numbers and
+    destinations.
+    """
+    needle = q.strip().lower()
+    df = live_visible()
+    if not needle or df.empty:
+        return []
+    name = df["name"].fillna("").astype(str).str.lower()
+    raw_dest = df["destination"].where(df["destination"].notna(), "")
+    folded = {d: (canonical_destination(d) or "").lower() for d in raw_dest.unique()}
+    dest = raw_dest.map(folded)
+    number = df["mmsi"].astype(str).str.contains(needle, regex=False)
+    if "imo" in df.columns:
+        imo = pd.to_numeric(df["imo"], errors="coerce").fillna(0).astype("int64").astype(str)
+        number |= imo.str.contains(needle, regex=False) & (imo != "0")
+    rank = pd.Series(9, index=df.index)
+    rank[dest.str.contains(needle, regex=False)] = 3
+    rank[number] = 2
+    rank[name.str.contains(needle, regex=False)] = 1
+    rank[name.str.startswith(needle)] = 0
+    hits = df.assign(_rank=rank, _name=name)
+    hits = hits[hits["_rank"] < 9].sort_values(["_rank", "_name"]).head(_SEARCH_LIMIT)
+    return _to_models(_filter_vessels(hits.drop(columns=["_rank", "_name"])))
+
+
+@router.get("/api/vessels/{mmsi}", response_model=Vessel | None)
+def vessel(mmsi: int):
+    """One ship's full record, or null when it was not heard in the visible window."""
+    df = live_visible()
+    if df.empty:
+        return None
+    models = _to_models(_filter_vessels(df[df["mmsi"] == mmsi]))
+    return models[0] if models else None
+
+
 @router.get("/api/chokepoints", response_model=list[ChokepointCount])
 def chokepoints():
     """Per-region live vessel counts (with bbox + per-segment breakdown)."""
@@ -223,13 +325,14 @@ def _stream_event(
     flag: str | None = None,
     foc: bool | None = None,
     shadow: bool | None = None,
+    ocean: bool | None = None,
 ) -> str | None:
     """One SSE ``data:`` frame: vessels with a fix inside the stream window, or None.
 
     Pydantic writes non-finite floats as null, so the payload is always valid JSON.
     """
     since = datetime.now(UTC).replace(tzinfo=None) - _STREAM_WINDOW
-    models = _vessel_models(kind, segment, region, flag, foc, shadow, since)
+    models = _vessel_models(kind, segment, region, flag, foc, shadow, since, ocean)
     if not models:
         return None
     return f"data: {_VESSEL_LIST.dump_json(models).decode()}\n\n"
@@ -244,6 +347,7 @@ async def stream_vessels(
     flag: str | None = None,
     foc: bool | None = None,
     shadow: bool | None = None,
+    ocean: bool | None = None,
 ):
     """SSE: every 15 s, the vessels with a fix in the last 30 minutes.
 
@@ -261,7 +365,7 @@ async def stream_vessels(
                 break
             try:
                 event = await asyncio.to_thread(
-                    _stream_event, kind, segment, region, flag, foc, shadow
+                    _stream_event, kind, segment, region, flag, foc, shadow, ocean
                 )
                 if event:
                     yield event

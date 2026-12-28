@@ -46,7 +46,7 @@ Remaining: tune `analytics/brief_alerts.yaml` from the first weeks of digests, p
 
 ## Phase 4 - Stretch: deck.gl WebGL layer, density heatmap, live push (OPTIONAL)
 
-Only worth doing if the Leaflet map feels like the performance bottleneck. Everything renders on the visitor's GPU.
+Only worth doing if the Leaflet map feels like the performance bottleneck. It was not on 2026-12-28 (CHANGELOG). Everything renders on the visitor's GPU.
 
 - [ ] `deck.gl-leaflet` `ScatterplotLayer` replacing the marker rendering path in `VesselLayer.tsx` (keep Leaflet basemap + popups via picking). `HeatmapLayer` density toggle. Keep the old canvas path behind a flag until clustering + heading arrows reach parity.
 - [ ] Trails as a `PathLayer`; optionally `TripsLayer` animation for the selected vessel's last 24h.
@@ -122,7 +122,7 @@ Dover keep our own count, unproven on the new feed.
       21 February): level and weekly correlation, tankers and cargo ships apart. Withhold what does not follow it.
 - [ ] "Bulk" covers every AIS cargo code, container ships included. Relabel it across the site, or
       separate real bulk carriers with the vessel registry.
-- [ ] Check whether `anchored_episodes` readers count fragments too (same sliding window).
+- [ ] Check whether the other `anchored_episodes` readers count fragments too (same sliding window; the ship panel's history did, fixed 2026-12-28).
 
 ## Phase 12 - PortWatch chokepoint history [COMPLETE 2026-12-28]
 

@@ -1892,6 +1892,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/map/vessels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map Vessels
+         * @description Same ships as ``/api/vessels``, with only the fields the map draws.
+         *
+         *     The page polls this every minute. The rest of a ship's record comes from
+         *     ``/api/vessels/{mmsi}`` when somebody opens it.
+         */
+        get: operations["map_vessels_api_map_vessels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/meta": {
         parameters: {
             query?: never;
@@ -1934,6 +1957,28 @@ export interface paths {
          *     Data sources: World Monitor (CC-BY 4.0) + RexTag.com (public informational pages).
          */
         get: operations["get_pipelines_api_pipelines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Replay
+         * @description Positions of ocean-going ships over the last ``hours`` (1 to 24), as stored.
+         *
+         *     Nothing is interpolated between snapshots. Takes the tracker's filters.
+         */
+        get: operations["replay_api_replay_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2019,6 +2064,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vessels/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Vessels
+         * @description Ships on the map matching a name, MMSI, IMO or destination, whatever the filters are.
+         *
+         *     Names that start with the query come first, then names containing it, then numbers and
+         *     destinations.
+         */
+        get: operations["search_vessels_api_vessels_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vessels/{imo}/equasis": {
         parameters: {
             query?: never;
@@ -2035,6 +2103,26 @@ export interface paths {
          *     consultation quota and must only happen in the scheduled crawler.
          */
         get: operations["vessel_equasis_api_vessels__imo__equasis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vessels/{mmsi}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vessel
+         * @description One ship's full record, or null when it was not heard in the visible window.
+         */
+        get: operations["vessel_api_vessels__mmsi__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4389,6 +4477,41 @@ export interface components {
             /** Terminal Country */
             terminal_country: string | null;
         };
+        /**
+         * MapVessel
+         * @description The part of a ``Vessel`` the map draws, polled every minute.
+         */
+        MapVessel: {
+            /** Cog */
+            cog: number | null;
+            /** Heading */
+            heading: number | null;
+            /** Kind */
+            kind: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /** Mmsi */
+            mmsi: number;
+            /** Name */
+            name: string | null;
+            /** Nav Status */
+            nav_status: number | null;
+            /** Region */
+            region: string | null;
+            /** Segment */
+            segment: string | null;
+            /** Sog */
+            sog: number | null;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
+            /** Updated Ts */
+            updated_ts: string;
+        };
         /** MarketSegmentSummary */
         MarketSegmentSummary: {
             /** Ballast */
@@ -4816,6 +4939,36 @@ export interface components {
             total: number;
             /** Underway */
             underway: number;
+        };
+        /** ReplayResponse */
+        ReplayResponse: {
+            /** Frames */
+            frames: string[];
+            /** Ships */
+            ships: components["schemas"]["ReplayShip"][];
+        };
+        /**
+         * ReplayShip
+         * @description One ship's path through the replay, stored as changes only.
+         *
+         *     ``f`` holds frame indexes; ``lat``/``lon`` the position from that frame on. A null
+         *     position means the ship was not being heard from that frame on.
+         */
+        ReplayShip: {
+            /** F */
+            f: number[];
+            /** Kind */
+            kind: string;
+            /** Lat */
+            lat: (number | null)[];
+            /** Lon */
+            lon: (number | null)[];
+            /** Mmsi */
+            mmsi: number;
+            /** Name */
+            name: string | null;
+            /** Segment */
+            segment: string | null;
         };
         /** RerouteRiskEvent */
         RerouteRiskEvent: {
@@ -8059,6 +8212,43 @@ export interface operations {
             };
         };
     };
+    map_vessels_api_map_vessels_get: {
+        parameters: {
+            query?: {
+                kind?: string | null;
+                segment?: string | null;
+                region?: string | null;
+                flag?: string | null;
+                foc?: boolean | null;
+                shadow?: boolean | null;
+                ocean?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapVessel"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     meta_api_meta_get: {
         parameters: {
             query?: never;
@@ -8110,6 +8300,43 @@ export interface operations {
             };
         };
     };
+    replay_api_replay_get: {
+        parameters: {
+            query?: {
+                hours?: number;
+                kind?: string | null;
+                segment?: string | null;
+                region?: string | null;
+                flag?: string | null;
+                foc?: boolean | null;
+                shadow?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     routes_api_routes_get: {
         parameters: {
             query?: never;
@@ -8139,6 +8366,7 @@ export interface operations {
                 flag?: string | null;
                 foc?: boolean | null;
                 shadow?: boolean | null;
+                ocean?: boolean | null;
             };
             header?: never;
             path?: never;
@@ -8202,6 +8430,37 @@ export interface operations {
             };
         };
     };
+    search_vessels_api_vessels_search_get: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vessel"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     vessel_equasis_api_vessels__imo__equasis_get: {
         parameters: {
             query?: never;
@@ -8220,6 +8479,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vessel_api_vessels__mmsi__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mmsi: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vessel"] | null;
                 };
             };
             /** @description Validation Error */

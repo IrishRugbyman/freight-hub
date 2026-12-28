@@ -32,6 +32,7 @@ from .routers import (
     events,
     fleet,
     pipelines,
+    replay,
     research,
     tracker,
     vessels,
@@ -66,6 +67,7 @@ app.add_middleware(
 
 for _module in (
     tracker,
+    replay,
     vessels,
     research,
     events,

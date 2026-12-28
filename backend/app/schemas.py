@@ -44,6 +44,45 @@ class Vessel(ApiModel):
     age_minutes: int | None = None  # minutes since last AIS fix
 
 
+class MapVessel(ApiModel):
+    """The part of a ``Vessel`` the map draws, polled every minute."""
+
+    mmsi: int
+    name: str | None = None
+    lat: float
+    lon: float
+    sog: float | None = None
+    cog: float | None = None
+    heading: float | None = None
+    kind: str
+    segment: str | None = None
+    region: str | None = None
+    updated_ts: str
+    nav_status: int | None = None
+    stale: bool = False
+
+
+class ReplayShip(ApiModel):
+    """One ship's path through the replay, stored as changes only.
+
+    ``f`` holds frame indexes; ``lat``/``lon`` the position from that frame on. A null
+    position means the ship was not being heard from that frame on.
+    """
+
+    mmsi: int
+    name: str | None = None
+    kind: str
+    segment: str | None = None
+    f: list[int]
+    lat: list[float | None]
+    lon: list[float | None]
+
+
+class ReplayResponse(ApiModel):
+    frames: list[str]  # UTC times of the stored snapshots, oldest first
+    ships: list[ReplayShip]
+
+
 class TrackPoint(ApiModel):
     ts: str
     lat: float

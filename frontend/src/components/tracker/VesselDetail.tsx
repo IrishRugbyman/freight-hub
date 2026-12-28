@@ -5,6 +5,7 @@ import type { Vessel, VoyageEvent } from '@/lib/api'
 import { EtaChip } from '@/components/EtaChip'
 import { formatChance } from '@/lib/etaPage'
 import { colorFor } from '@/lib/segments'
+import { isStopped } from '@/lib/vesselLook'
 import { regionLabel } from '@/lib/regions'
 import { formatAisEta, formatUtc, parseUtc } from '@/lib/time'
 
@@ -24,10 +25,6 @@ const NAV_LABELS: Record<number, string> = {
 function navLabel(code: number | null | undefined): string {
   if (code == null) return 'Unknown'
   return NAV_LABELS[code] ?? `Status ${code}`
-}
-
-function isAnchored(v: Vessel): boolean {
-  return v.nav_status === 1 || v.nav_status === 5 || (v.sog != null && v.sog < 0.3)
 }
 
 function Row({ label, value }: { label: string; value: string | number | null | undefined }) {
@@ -74,7 +71,7 @@ function VoyageEventRow({ ev }: { ev: VoyageEvent }) {
       <div className="flex items-start gap-2 text-[10px]">
         <Anchor size={9} className="mt-0.5 shrink-0 text-muted-foreground/70" />
         <div className="min-w-0">
-          <span className="font-medium">{ev.zone ?? 'Anchorage'}</span>
+          <span className="font-medium">{ev.zone ? regionLabel(ev.zone) : 'Anchorage'}</span>
           {ev.dwell_hours != null && (
             <span className="text-muted-foreground ml-1">{ev.dwell_hours.toFixed(0)}h</span>
           )}
@@ -89,7 +86,7 @@ function VoyageEventRow({ ev }: { ev: VoyageEvent }) {
       <div className="flex items-start gap-2 text-[10px]">
         <Navigation size={9} className="mt-0.5 shrink-0 text-primary/70" />
         <div className="min-w-0">
-          <span className="font-medium">{ev.zone ?? 'Transit'}</span>
+          <span className="font-medium">{ev.zone ? regionLabel(ev.zone) : 'Transit'}</span>
           {ev.direction && <span className="text-muted-foreground ml-1">{ev.direction}</span>}
           {ev.laden != null && (
             <span className={`ml-1.5 rounded px-1 py-px text-[9px] ${ev.laden ? 'bg-blue-500/20 text-blue-300' : 'bg-muted text-muted-foreground'}`}>
@@ -179,7 +176,7 @@ export function VesselDetail({
   onClose: () => void
 }) {
   const color = colorFor(vessel.kind, vessel.segment)
-  const anchored = isAnchored(vessel)
+  const anchored = isStopped(vessel)
   const { data: eq, isLoading: eqLoading } = useEquasis(vessel.imo)
   const { data: vesselState } = useVesselState(vessel.mmsi)
   const { data: voyages } = useVoyages(vessel.mmsi, 14)
@@ -210,14 +207,14 @@ export function VesselDetail({
             <span className="text-xs text-muted-foreground">{navLabel(vessel.nav_status)}</span>
             {vessel.stale && (
               <span className="rounded bg-zinc-700/60 px-1.5 py-px text-[9px] font-medium text-zinc-400">
-                dark {vessel.age_minutes != null && vessel.age_minutes >= 60
+                last heard {vessel.age_minutes != null && vessel.age_minutes >= 60
                   ? `${Math.round(vessel.age_minutes / 60)}h`
                   : `${vessel.age_minutes}m`} ago
               </span>
             )}
           </div>
         </div>
-        <button onClick={onClose} className="shrink-0 text-muted-foreground hover:text-foreground" aria-label="Close">
+        <button onClick={onClose} className="-mr-1.5 -mt-1.5 shrink-0 p-2 text-muted-foreground hover:text-foreground" aria-label="Close">
           <X size={15} />
         </button>
       </div>

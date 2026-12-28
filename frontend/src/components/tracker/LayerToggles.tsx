@@ -13,10 +13,10 @@ export function LayerToggles({
   return (
     <div className="flex flex-col gap-2">
       <Switch checked={layers.oceanOnly} onChange={set('oceanOnly')} label="Ocean vessels only" />
-      <Switch checked={layers.hideStale} onChange={set('hideStale')} label="Hide dark vessels" />
+      <Switch checked={layers.hideStale} onChange={set('hideStale')} label="Hide ships not heard for 3 h" />
       <Switch checked={layers.clustering} onChange={set('clustering')} label="Cluster markers" />
       <Switch checked={layers.headingArrows} onChange={set('headingArrows')} label="Heading arrows" />
-      <Switch checked={layers.counts} onChange={set('counts')} label="Counts panel" />
+      <Switch checked={layers.counts} onChange={set('counts')} label="Legend" />
       <Switch checked={layers.chokepoints} onChange={set('chokepoints')} label="Chokepoints" />
       <Switch checked={layers.eventPins} onChange={set('eventPins')} label="Event pins" />
       <Switch checked={layers.pipelines} onChange={set('pipelines')} label="Pipelines" />

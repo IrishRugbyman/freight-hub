@@ -8,9 +8,10 @@ import { useMap } from 'react-leaflet'
 import { LeafletLayer } from 'deck.gl-leaflet'
 import { ScatterplotLayer, PathLayer } from '@deck.gl/layers'
 import { HeatmapLayer } from '@deck.gl/aggregation-layers'
-import type { PickingInfo } from '@deck.gl/core'
-import type { Vessel, TrackPoint } from '@/lib/api'
+import L from 'leaflet'
+import type { MapVessel, TrackPoint } from '@/lib/api'
 import { colorFor, hexToRgb } from '@/lib/segments'
+import { hoverHtml, isStopped, markerLook } from '@/lib/vesselLook'
 
 export function DeckGLLayer({
   vessels,
@@ -19,10 +20,10 @@ export function DeckGLLayer({
   trailVessel,
   trailPoints,
 }: {
-  vessels: Vessel[]
+  vessels: MapVessel[]
   showHeatmap: boolean
-  onSelect: (v: Vessel) => void
-  trailVessel?: Vessel | null
+  onSelect: (mmsi: number) => void
+  trailVessel?: MapVessel | null
   trailPoints?: TrackPoint[]
 }) {
   const map = useMap()
@@ -37,7 +38,7 @@ export function DeckGLLayer({
         new HeatmapLayer({
           id: 'heatmap',
           data: vessels,
-          getPosition: (d: Vessel) => [d.lon, d.lat],
+          getPosition: (d: MapVessel) => [d.lon, d.lat],
           getWeight: 1,
           radiusPixels: 40,
           intensity: 1,
@@ -50,16 +51,11 @@ export function DeckGLLayer({
       new ScatterplotLayer({
         id: 'vessels',
         data: vessels,
-        getPosition: (d: Vessel) => [d.lon, d.lat],
-        getFillColor: (d: Vessel) => hexToRgb(colorFor(d.kind, d.segment)),
-        getRadius: (d: Vessel) => ((d.nav_status === 1 || d.nav_status === 5) || (d.sog ?? 99) < 0.3 ? 3 : 4),
+        getPosition: (d: MapVessel) => [d.lon, d.lat],
+        getFillColor: (d: MapVessel) => [...hexToRgb(markerLook(d).color), d.stale ? 100 : 255],
+        getRadius: (d: MapVessel) => (d.stale || isStopped(d) ? 3 : 4),
         radiusUnits: 'pixels',
         pickable: true,
-        autoHighlight: true,
-        highlightColor: [255, 255, 255, 80],
-        onClick: (info: PickingInfo) => {
-          if (info.object) onSelect(info.object as Vessel)
-        },
       })
     )
 
@@ -90,6 +86,43 @@ export function DeckGLLayer({
       layerRef.current = null
     }
   }, [map]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The deck.gl canvas gets no mouse events under Leaflet, so its own onClick never fires:
+  // listen on the map and ask deck.gl what is under the pointer.
+  const onSelectRef = useRef(onSelect)
+  useEffect(() => {
+    onSelectRef.current = onSelect
+  }, [onSelect])
+  useEffect(() => {
+    const label = L.tooltip({ direction: 'top', offset: [0, -8], className: 'ship-label' })
+    let pending = 0
+    const shipAt = (p: L.Point): MapVessel | null => {
+      const hit = layerRef.current?.pickObject({ x: p.x, y: p.y, radius: 5, layerIds: ['vessels'] })
+      return (hit?.object as MapVessel | undefined) ?? null
+    }
+    const click = (e: L.LeafletMouseEvent) => {
+      const ship = shipAt(e.containerPoint)
+      if (ship) onSelectRef.current(ship.mmsi)
+    }
+    const move = (e: L.LeafletMouseEvent) => {
+      cancelAnimationFrame(pending)
+      pending = requestAnimationFrame(() => {
+        const ship = shipAt(e.containerPoint)
+        map.getContainer().style.cursor = ship ? 'pointer' : ''
+        if (ship) label.setLatLng([ship.lat, ship.lon]).setContent(hoverHtml(ship)).addTo(map)
+        else label.remove()
+      })
+    }
+    map.on('click', click)
+    map.on('mousemove', move)
+    return () => {
+      cancelAnimationFrame(pending)
+      map.off('click', click)
+      map.off('mousemove', move)
+      map.getContainer().style.cursor = ''
+      label.remove()
+    }
+  }, [map])
 
   // Update layers on every prop change without rebuilding the deck.gl instance
   useEffect(() => {

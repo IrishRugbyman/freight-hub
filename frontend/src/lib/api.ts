@@ -29,6 +29,13 @@ export type AisDispersionRow = Schemas['AisDispersionRow']
 
 export type Vessel = Schemas['Vessel']
 
+/** The fields the map draws; the full `Vessel` is fetched for the open ship only. */
+export type MapVessel = Schemas['MapVessel']
+
+export type ReplayShip = Schemas['ReplayShip']
+
+export type ReplayResponse = Schemas['ReplayResponse']
+
 export type ChokepointCount = Schemas['ChokepointCount']
 
 export type FeedStatus = Schemas['FeedStatus']
@@ -42,6 +49,8 @@ export interface VesselFilters {
   flag?: string
   foc?: boolean
   shadow?: boolean
+  /** Leave out the Small segment (inland barges, coasters). */
+  ocean?: boolean
 }
 
 async function getJSON<T>(url: string): Promise<T> {
@@ -59,31 +68,30 @@ function vesselsQuery(f: VesselFilters): string {
   if (f.flag) q.set('flag', f.flag)
   if (f.foc) q.set('foc', 'true')
   if (f.shadow) q.set('shadow', 'true')
+  if (f.ocean) q.set('ocean', 'true')
   const s = q.toString()
   return s ? `?${s}` : ''
 }
 
-function vesselsUrl(f: VesselFilters): string {
-  return `/api/vessels${vesselsQuery(f)}`
-}
-
 const REFETCH_MS = 60_000
 
-export function useVessels(filters: VesselFilters) {
+export function useMapVessels(filters: VesselFilters) {
   // Track the last good count so we can detect transient empty responses.
   // When the AIS DB write lock is held longer than the retry window, the API
   // returns HTTP 200 [] instead of an error. TanStack Query accepts [] as valid
   // data and removes all markers. Throwing here converts it to a retriable error;
   // placeholderData keeps the previous vessels visible during the retry window.
-  const lastGoodCount = useRef(0)
+  // Counted per filter set: a filter that matches no ship is a real, empty answer.
+  const query = vesselsQuery(filters)
+  const lastGood = useRef({ query: '', count: 0 })
   return useQuery({
-    queryKey: ['vessels', filters],
+    queryKey: ['map-vessels', filters],
     queryFn: async () => {
-      const data = await getJSON<Vessel[]>(vesselsUrl(filters))
-      if (data.length === 0 && lastGoodCount.current > 20) {
+      const data = await getJSON<MapVessel[]>(`/api/map/vessels${query}`)
+      if (data.length === 0 && lastGood.current.query === query && lastGood.current.count > 20) {
         throw new Error('vessel list unexpectedly empty - treating as transient failure')
       }
-      if (data.length > 0) lastGoodCount.current = data.length
+      if (data.length > 0) lastGood.current = { query, count: data.length }
       return data
     },
     refetchInterval: REFETCH_MS,
@@ -97,7 +105,7 @@ export function useVessels(filters: VesselFilters) {
  * Opens an SSE connection to /api/stream and pushes vessel updates directly into
  * the TanStack Query cache, bypassing the 60s polling interval.
  * Falls back silently if EventSource is unsupported or the connection drops
- * (the polling in useVessels remains the reliability backstop).
+ * (the polling in useMapVessels remains the reliability backstop).
  */
 export function useVesselStream(filters: VesselFilters, enabled: boolean) {
   const queryClient = useQueryClient()
@@ -113,11 +121,11 @@ export function useVesselStream(filters: VesselFilters, enabled: boolean) {
 
     es.onmessage = (evt) => {
       try {
-        const updated: Vessel[] = JSON.parse(evt.data)
+        const updated: MapVessel[] = JSON.parse(evt.data)
         // Merge into the cached list rather than replacing it: the stream carries only
         // vessels with a fix in the last 30 minutes, the poll the whole 24 h visible set,
         // so replacing would drop older vessels from the map until the next 60 s poll.
-        queryClient.setQueryData(['vessels', filters], (prev: Vessel[] | undefined) => {
+        queryClient.setQueryData(['map-vessels', filters], (prev: MapVessel[] | undefined) => {
           if (!prev || prev.length === 0) return updated
           const merged = new Map(prev.map((v) => [v.mmsi, v]))
           for (const v of updated) merged.set(v.mmsi, v)
@@ -144,11 +152,43 @@ export function useVesselStream(filters: VesselFilters, enabled: boolean) {
     filters.flag,
     filters.foc,
     filters.shadow,
+    filters.ocean,
     queryClient,
   ])
 }
 
 export type TrackPoint = Schemas['TrackPoint']
+
+/** One ship's full record, kept fresh while its panel is open. Null: not heard in the last 24 h. */
+export function useVessel(mmsi: number | null) {
+  return useQuery({
+    queryKey: ['vessel', mmsi],
+    queryFn: () => getJSON<Vessel | null>(`/api/vessels/${mmsi}`),
+    enabled: mmsi != null,
+    refetchInterval: REFETCH_MS,
+  })
+}
+
+/** Search over every ship on the map, including those the current filters hide. */
+export function useVesselSearch(q: string) {
+  return useQuery({
+    queryKey: ['vessel-search', q],
+    queryFn: () => getJSON<Vessel[]>(`/api/vessels/search?q=${encodeURIComponent(q)}`),
+    enabled: q !== '',
+    staleTime: REFETCH_MS,
+  })
+}
+
+/** The last 24 h of stored positions (a snapshot every 10 minutes), fetched on demand. */
+export function useReplay(filters: VesselFilters, enabled: boolean) {
+  const f = { ...filters, ocean: undefined }
+  return useQuery({
+    queryKey: ['replay', f],
+    queryFn: () => getJSON<ReplayResponse>(`/api/replay${vesselsQuery(f)}`),
+    enabled,
+    staleTime: ANALYTICS_STALE,
+  })
+}
 
 export function useVesselTrack(mmsi: number | null, hours: 24 | 168) {
   return useQuery({

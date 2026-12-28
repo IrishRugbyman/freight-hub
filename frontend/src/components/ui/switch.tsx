@@ -15,7 +15,7 @@ export function Switch({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex items-center gap-3 text-sm text-foreground/90 hover:text-foreground"
+      className="flex items-center gap-3 text-left text-sm text-foreground/90 hover:text-foreground"
     >
       <span
         className={cn(

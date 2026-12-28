@@ -3,6 +3,7 @@ import { useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { useEvents, type AisEvent } from '@/lib/api'
 import { regionLabel } from '@/lib/regions'
+import { escapeHtml } from '@/lib/vesselLook'
 
 const TYPE_COLORS: Record<string, string> = {
   gap: '#ef4444',
@@ -43,8 +44,8 @@ function makeEventMarker(ev: AisEvent): L.Marker {
     zIndexOffset: 500,
   }).bindPopup(
     `<b>${TYPE_LABELS[ev.type]}</b><br/>
-     ${ev.vessel_name || `MMSI ${ev.mmsi}`}
-     ${ev.type === 'sts' && ev.vessel2_name ? ` + ${ev.vessel2_name}` : ''}<br/>
+     ${escapeHtml(ev.vessel_name || `MMSI ${ev.mmsi}`)}
+     ${ev.type === 'sts' && ev.vessel2_name ? ` + ${escapeHtml(ev.vessel2_name)}` : ''}<br/>
      ${regionLabel(ev.region)}<br/>
      <a href="/events" style="color:#60a5fa">View all events</a>`
   )

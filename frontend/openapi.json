@@ -7476,6 +7476,130 @@
         "title": "LngVessel",
         "type": "object"
       },
+      "MapVessel": {
+        "description": "The part of a ``Vessel`` the map draws, polled every minute.",
+        "properties": {
+          "cog": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cog"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "mmsi": {
+            "title": "Mmsi",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "nav_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nav Status"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment"
+          },
+          "sog": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sog"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "updated_ts": {
+            "title": "Updated Ts",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mmsi",
+          "name",
+          "lat",
+          "lon",
+          "sog",
+          "cog",
+          "heading",
+          "kind",
+          "segment",
+          "region",
+          "updated_ts",
+          "nav_status",
+          "stale"
+        ],
+        "title": "MapVessel",
+        "type": "object"
+      },
       "MarketSegmentSummary": {
         "properties": {
           "ballast": {
@@ -8977,6 +9101,111 @@
           "avg_sog"
         ],
         "title": "RegionUtilRow",
+        "type": "object"
+      },
+      "ReplayResponse": {
+        "properties": {
+          "frames": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Frames",
+            "type": "array"
+          },
+          "ships": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayShip"
+            },
+            "title": "Ships",
+            "type": "array"
+          }
+        },
+        "required": [
+          "frames",
+          "ships"
+        ],
+        "title": "ReplayResponse",
+        "type": "object"
+      },
+      "ReplayShip": {
+        "description": "One ship's path through the replay, stored as changes only.\n\n``f`` holds frame indexes; ``lat``/``lon`` the position from that frame on. A null\nposition means the ship was not being heard from that frame on.",
+        "properties": {
+          "f": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "F",
+            "type": "array"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "lat": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Lat",
+            "type": "array"
+          },
+          "lon": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Lon",
+            "type": "array"
+          },
+          "mmsi": {
+            "title": "Mmsi",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment"
+          }
+        },
+        "required": [
+          "mmsi",
+          "name",
+          "kind",
+          "segment",
+          "f",
+          "lat",
+          "lon"
+        ],
+        "title": "ReplayShip",
         "type": "object"
       },
       "RerouteRiskEvent": {
@@ -16492,6 +16721,153 @@
         "summary": "Health"
       }
     },
+    "/api/map/vessels": {
+      "get": {
+        "description": "Same ships as ``/api/vessels``, with only the fields the map draws.\n\nThe page polls this every minute. The rest of a ship's record comes from\n``/api/vessels/{mmsi}`` when somebody opens it.",
+        "operationId": "map_vessels_api_map_vessels_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "segment",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
+            }
+          },
+          {
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          },
+          {
+            "in": "query",
+            "name": "flag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "foc",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Foc"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shadow",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shadow"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ocean",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ocean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MapVessel"
+                  },
+                  "title": "Response Map Vessels Api Map Vessels Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Map Vessels"
+      }
+    },
     "/api/meta": {
       "get": {
         "description": "Distinct kinds/segments/regions, total tracked, last update, and feed state.\n\nThe feed block rides along here rather than getting its own endpoint because\nthe frontend already polls /api/meta on the 60s tier, so the banner costs no\nextra request.",
@@ -16550,6 +16926,143 @@
           }
         },
         "summary": "Get Pipelines"
+      }
+    },
+    "/api/replay": {
+      "get": {
+        "description": "Positions of ocean-going ships over the last ``hours`` (1 to 24), as stored.\n\nNothing is interpolated between snapshots. Takes the tracker's filters.",
+        "operationId": "replay_api_replay_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 24,
+              "title": "Hours",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "segment",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
+            }
+          },
+          {
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          },
+          {
+            "in": "query",
+            "name": "flag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "foc",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Foc"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shadow",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shadow"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replay"
       }
     },
     "/api/routes": {
@@ -16670,6 +17183,22 @@
                 }
               ],
               "title": "Shadow"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ocean",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ocean"
             }
           }
         ],
@@ -16827,6 +17356,51 @@
         "summary": "Vessels"
       }
     },
+    "/api/vessels/search": {
+      "get": {
+        "description": "Ships on the map matching a name, MMSI, IMO or destination, whatever the filters are.\n\nNames that start with the query come first, then names containing it, then numbers and\ndestinations.",
+        "operationId": "search_vessels_api_vessels_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Vessel"
+                  },
+                  "title": "Response Search Vessels Api Vessels Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Vessels"
+      }
+    },
     "/api/vessels/{imo}/equasis": {
       "get": {
         "description": "Equasis registry data for a vessel by IMO, served from vessels PG table.\n\nRead-only: the crawler (registry/crawl.py via freight-registry.service) is the\nsole writer. No live Equasis requests are made here - those consume the monthly\nconsultation quota and must only happen in the scheduled crawler.",
@@ -16863,6 +17437,54 @@
           }
         },
         "summary": "Vessel Equasis"
+      }
+    },
+    "/api/vessels/{mmsi}": {
+      "get": {
+        "description": "One ship's full record, or null when it was not heard in the visible window.",
+        "operationId": "vessel_api_vessels__mmsi__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mmsi",
+            "required": true,
+            "schema": {
+              "title": "Mmsi",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Vessel"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Vessel Api Vessels  Mmsi  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Vessel"
       }
     },
     "/api/vessels/{mmsi}/behavioral-risk": {

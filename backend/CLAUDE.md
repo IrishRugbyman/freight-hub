@@ -26,7 +26,8 @@ data/         DuckDB files owned by the batch jobs. Never commit, never hand-edi
 | Module | Holds |
 |---|---|
 | `app/main.py` | The `FastAPI` app, limiter, GZip, CORS, and the `include_router` list. No endpoints. |
-| `app/routers/tracker.py` | `/api/vessels`, `/api/chokepoints`, `/api/meta`, `/api/health`, `/api/stream` |
+| `app/routers/tracker.py` | `/api/vessels` (and `/search`, `/{mmsi}`), `/api/map/vessels` (what the page polls), `/api/chokepoints`, `/api/meta`, `/api/health`, `/api/stream` |
+| `app/routers/replay.py` | `/api/replay`: the last 24 h of snapshots as changes only |
 | `app/routers/vessels.py` | `/api/vessels/{id}/...` detail endpoints (track, state, voyages, Equasis, MST) |
 | `app/routers/fleet.py`, `events.py`, `pipelines.py`, `cycle.py`, `research.py`, `brief.py` | one page each |
 | `app/event_noise.py` | serve-time noise filters for stored `ais_events` rows (gap restart cohorts, loiters at ports, fake reroutes), shared by `/events` and the brief. Pure: no DB handle |

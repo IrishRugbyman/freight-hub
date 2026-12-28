@@ -79,6 +79,14 @@ a `.test.ts` beside it (vitest). **Never hardcode a segment color in a component
 `colorFor(kind, segment)`. New display logic with a branch or a formula belongs here with a test,
 not inline in a 700-line card file.
 
+## Tracker page
+
+The map polls `useMapVessels` (`/api/map/vessels`, drawn fields only); the open ship's full record is `useVessel(mmsi)`.
+Pass MMSIs around, not `Vessel` objects: a stored object is a frozen copy. How a ship is drawn is decided in
+`lib/vesselLook.ts`, and its `key` must change whenever the marker should. Page state that a shared link needs goes
+through `lib/trackerUrl.ts`; the address is read once on arrival, then only written. Ship names are over-the-air text:
+`escapeHtml` them in any Leaflet HTML.
+
 ## Map layers
 
 The basemap is **MapLibre GL vector tiles mounted as a Leaflet layer**

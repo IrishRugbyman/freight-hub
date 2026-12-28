@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { projectPosition } from './deadReckoning'
+import { positionNow, projectPosition } from './deadReckoning'
 
 const NEAR_ZERO = 1e-9
 
@@ -49,5 +49,20 @@ describe('projectPosition', () => {
 
   it('works at 0.3 kn boundary (not null)', () => {
     expect(projectPosition(0, 0, 0.3, 0, 60)).not.toBeNull()
+  })
+})
+
+describe('positionNow', () => {
+  const ship = { lat: 0, lon: 0, sog: 12, cog: 0 }
+  it('carries a sailing ship along its course', () => {
+    const [lat, lon] = positionNow(ship, 0, 300_000) // 12 kn for 5 min = 1 nm north
+    expect(lat).toBeCloseTo(1 / 60, 6)
+    expect(lon).toBeCloseTo(0, 6)
+  })
+  it('leaves a silent ship at its last fix', () => {
+    expect(positionNow({ ...ship, stale: true }, 0, 300_000)).toEqual([0, 0])
+  })
+  it('does not move a ship backwards when the fix is ahead of the clock', () => {
+    expect(positionNow(ship, 10_000, 0)[0]).toBeCloseTo(0, 9)
   })
 })

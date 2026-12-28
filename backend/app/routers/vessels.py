@@ -166,33 +166,30 @@ def vessel_voyages(mmsi: int, days: int = 14):
     days = max(1, min(90, days))
     cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=days)
     _db = db.analytics_db_path()
+    from analytics.detect import merge_anchored_spans
 
     events: list[VoyageEvent] = []
 
     # Port calls (anchored episodes)
     anch_df = db.query(
-        "SELECT zone, start_ts, end_ts, kind, segment "
+        "SELECT mmsi, zone, start_ts, end_ts, kind, segment "
         "FROM anchored_episodes WHERE mmsi = ? AND end_ts >= ? ORDER BY start_ts",
         [mmsi, cutoff],
         db=_db,
     )
-    for _, r in anch_df.iterrows():
-        try:
-            dwell_h = round(
-                (pd.Timestamp(r["end_ts"]) - pd.Timestamp(r["start_ts"])).total_seconds() / 3600,
-                1,
-            )
-        except Exception:
-            dwell_h = None
+    # One stay is stored as a chain of overlapping ~6 h fragments, one per hourly run: merge
+    # them, or a two-day stay reads as dozens of calls.
+    for span in merge_anchored_spans(anch_df):
+        last = anch_df.iloc[-1]
         events.append(
             VoyageEvent(
                 type="port_call",
-                ts=iso(r["start_ts"]) or "",
-                end_ts=iso(r["end_ts"]),
-                zone=str(r["zone"]) if r["zone"] else None,
-                dwell_hours=dwell_h,
-                kind=str(r["kind"]) if r["kind"] else None,
-                segment=str(r["segment"]) if r["segment"] else None,
+                ts=iso(span["start_ts"]) or "",
+                end_ts=iso(span["end_ts"]),
+                zone=span["zone"],
+                dwell_hours=round((span["end_ts"] - span["start_ts"]).total_seconds() / 3600, 1),
+                kind=str(last["kind"]) if last["kind"] else None,
+                segment=str(last["segment"]) if last["segment"] else None,
             )
         )
 

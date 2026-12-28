@@ -13,7 +13,6 @@ export function ControlsPanel({
   filters,
   layers,
   regions,
-  vessels,
   onFiltersChange,
   onLayersChange,
   onVesselSelect,
@@ -21,7 +20,6 @@ export function ControlsPanel({
   filters: Filters
   layers: LayerState
   regions: string[]
-  vessels: Vessel[]
   onFiltersChange: (f: Filters) => void
   onLayersChange: (l: LayerState) => void
   onVesselSelect: (v: Vessel) => void
@@ -67,7 +65,7 @@ export function ControlsPanel({
       <div className="overflow-y-auto">
         {/* Search */}
         <div className="border-b border-border px-3 py-2">
-          <VesselSearch vessels={vessels} onSelect={onVesselSelect} />
+          <VesselSearch onSelect={onVesselSelect} />
         </div>
 
         {/* Filters */}

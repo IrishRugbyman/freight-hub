@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'react'
 import { useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet.markercluster'
-import type { Vessel } from '@/lib/api'
-import { colorFor } from '@/lib/segments'
-import { projectPosition } from '@/lib/deadReckoning'
+import type { MapVessel } from '@/lib/api'
+import { positionNow } from '@/lib/deadReckoning'
+import { parseUtc } from '@/lib/time'
+import { hoverHtml, isStopped, markerLook, type MarkerLook } from '@/lib/vesselLook'
 
 const DR_HZ = 2 // dead-reckoning update rate (times per second)
 
@@ -27,45 +28,45 @@ function shipSvg(color: string, anchored: boolean): string {
   </svg>`
 }
 
-function makeMarker(v: Vessel, headingArrows: boolean): L.Layer {
-  if (v.stale) {
-    // Grey dimmed circle for dark/stale vessels - no heading arrow, reduced opacity
+function makeMarker(v: MapVessel, look: MarkerLook, headingArrows: boolean): L.Marker | L.CircleMarker {
+  const { shape, color, course } = look
+  if (shape === 'silent') {
+    // Grey dimmed circle: last known position, no heading
     return L.circleMarker([v.lat, v.lon], {
       radius: 3,
       color: '#6b7280',
       weight: 1,
-      fillColor: '#9ca3af',
+      fillColor: color,
       fillOpacity: 0.4,
     })
   }
-
-  const color = colorFor(v.kind, v.segment)
-  const anchored = (v.nav_status === 1 || v.nav_status === 5) || ((v.sog ?? 99) < 0.3)
-  const course = headingArrows && !anchored ? (v.heading ?? v.cog) : null
-
+  const stopped = shape === 'stopped'
   if (headingArrows) {
     return L.marker([v.lat, v.lon], {
       icon: L.divIcon({
         className: '',
-        html: `<div style="transform:rotate(${course ?? 0}deg);line-height:0">${shipSvg(color, anchored)}</div>`,
-        iconSize: anchored ? [10, 10] : [10, 16],
-        iconAnchor: anchored ? [5, 5] : [5, 8],
+        html: `<div style="transform:rotate(${course}deg);line-height:0">${shipSvg(color, stopped)}</div>`,
+        iconSize: stopped ? [10, 10] : [10, 16],
+        iconAnchor: stopped ? [5, 5] : [5, 8],
       }),
     })
   }
   return L.circleMarker([v.lat, v.lon], {
-    radius: anchored ? 3 : 4,
+    radius: stopped ? 3 : 4,
     color,
-    weight: anchored ? 2 : 1,
+    weight: stopped ? 2 : 1,
     fillColor: color,
-    fillOpacity: anchored ? 0.5 : 0.85,
+    fillOpacity: stopped ? 0.5 : 0.85,
   })
 }
 
+type Drawn = { marker: L.Marker | L.CircleMarker; key: string }
+
 /**
- * Renders vessels imperatively. The layer group is kept alive across 60s data polls;
- * only position/click updates are applied per vessel (no full teardown). The group is
- * rebuilt only when the clustering or heading-arrows toggle changes.
+ * Renders vessels imperatively. The layer group is kept alive across 60s data polls: a marker
+ * is moved in place, and replaced only when its look changes (the ship turned, stopped, went
+ * silent or was heard again). The group is rebuilt only when the clustering or heading-arrows
+ * toggle changes.
  */
 export function VesselLayer({
   vessels,
@@ -73,14 +74,14 @@ export function VesselLayer({
   headingArrows,
   onSelect,
 }: {
-  vessels: Vessel[]
+  vessels: MapVessel[]
   clustering: boolean
   headingArrows: boolean
-  onSelect: (v: Vessel) => void
+  onSelect: (mmsi: number) => void
 }) {
   const map = useMap()
   const groupRef = useRef<L.MarkerClusterGroup | L.LayerGroup | null>(null)
-  const markerMapRef = useRef<Map<number, L.Layer>>(new Map())
+  const drawnRef = useRef<Map<number, Drawn>>(new Map())
   // Keep onSelect in a ref so data-diff effect can use latest version without re-running
   const onSelectRef = useRef(onSelect)
   useEffect(() => {
@@ -89,8 +90,8 @@ export function VesselLayer({
 
   // Rebuild the group when clustering or headingArrows toggle changes
   useEffect(() => {
-    if (groupRef.current) map.removeLayer(groupRef.current)
-    markerMapRef.current.clear()
+    const drawn = drawnRef.current
+    drawn.clear()
 
     const group = clustering
       ? L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 50 })
@@ -105,84 +106,66 @@ export function VesselLayer({
     }
   }, [map, clustering, headingArrows]) // headingArrows here so icons rebuild on toggle
 
-  // Parsed updated_ts as ms - rebuilt when vessels update, read by the DR loop
+  // Latest data by MMSI, read by the hover labels and the dead-reckoning loop
+  const byMmsiRef = useRef<Map<number, MapVessel>>(new Map())
+  // Parsed updated_ts as ms, so the loop does not parse a date per ship per tick
   const updatedMsRef = useRef<Map<number, number>>(new Map())
 
-  // Diff vessel updates without tearing down the group (no flash)
-  // Also stores latest vessel data in a ref so the DR loop can read it
-  const vesselsRef = useRef<Vessel[]>(vessels)
   useEffect(() => {
     const group = groupRef.current
     if (!group) return
-    const markerMap = markerMapRef.current
+    const drawn = drawnRef.current
 
-    vesselsRef.current = vessels
+    const byMmsi = new Map(vessels.map((v) => [v.mmsi, v]))
+    byMmsiRef.current = byMmsi
+    updatedMsRef.current = new Map(
+      vessels.map((v) => [v.mmsi, parseUtc(v.updated_ts)?.getTime() ?? Date.now()]),
+    )
 
-    // Never nuke the map from a transient empty response (DB lock exhaustion returns 200 []).
-    // Keep existing markers; the next successful poll will reconcile correctly.
-    if (vessels.length === 0 && markerMap.size > 0) return
-
-    // Cache parsed timestamps - avoids new Date() string parse on every DR tick
-    const updatedMs = new Map<number, number>()
-    for (const v of vessels) updatedMs.set(v.mmsi, Date.parse(v.updated_ts))
-    updatedMsRef.current = updatedMs
-    const incoming = new Map(vessels.map((v) => [v.mmsi, v]))
-
-    // Remove departed vessels
-    for (const [mmsi, marker] of markerMap) {
-      if (!incoming.has(mmsi)) {
+    for (const [mmsi, { marker }] of drawn) {
+      if (!byMmsi.has(mmsi)) {
         group.removeLayer(marker)
-        markerMap.delete(mmsi)
+        drawn.delete(mmsi)
       }
     }
 
-    // Update existing markers, add new ones
+    const now = Date.now()
     for (const v of vessels) {
-      const existing = markerMap.get(v.mmsi)
-      if (existing) {
-        // Update position (most common change each poll)
-        if (existing instanceof L.Marker) existing.setLatLng([v.lat, v.lon])
-        else if (existing instanceof L.CircleMarker) existing.setLatLng([v.lat, v.lon])
-        // Refresh click to carry new vessel data
-        existing.off('click')
-        existing.on('click', () => onSelectRef.current(v))
-      } else {
-        const marker = makeMarker(v, headingArrows)
-        marker.on('click', () => onSelectRef.current(v))
-        group.addLayer(marker)
-        markerMap.set(v.mmsi, marker)
+      const look = markerLook(v)
+      const existing = drawn.get(v.mmsi)
+      const at = positionNow(v, updatedMsRef.current.get(v.mmsi) ?? now, now)
+      if (existing?.key === look.key) {
+        existing.marker.setLatLng(at)
+        continue
       }
+      if (existing) group.removeLayer(existing.marker)
+      const marker = makeMarker(v, look, headingArrows)
+      marker.setLatLng(at)
+      const { mmsi } = v
+      marker.on('click', () => onSelectRef.current(mmsi))
+      marker.bindTooltip(
+        () => {
+          const latest = byMmsiRef.current.get(mmsi)
+          return latest ? hoverHtml(latest) : ''
+        },
+        { direction: 'top', offset: [0, -8], className: 'ship-label' },
+      )
+      group.addLayer(marker)
+      drawn.set(mmsi, { marker, key: look.key })
     }
   }, [vessels, headingArrows, clustering])
 
   // Dead-reckoning animation: nudge markers at ~2 Hz between polls
   useEffect(() => {
-    let timerId: ReturnType<typeof setTimeout>
-
-    function tick() {
-      if (document.hidden) {
-        timerId = setTimeout(tick, 1000 / DR_HZ)
-        return
-      }
-      const markerMap = markerMapRef.current
+    const timer = setInterval(() => {
+      if (document.hidden) return
       const now = Date.now()
-      const updatedMs = updatedMsRef.current
-      for (const v of vesselsRef.current) {
-        if (v.stale) continue  // no DR for dark vessels - position unknown
-        const marker = markerMap.get(v.mmsi)
-        if (!marker) continue
-        const dtSec = (now - (updatedMs.get(v.mmsi) ?? now)) / 1000
-        const proj = projectPosition(v.lat, v.lon, v.sog, v.cog, dtSec)
-        if (!proj) continue
-        if (marker instanceof L.Marker || marker instanceof L.CircleMarker) {
-          marker.setLatLng([proj.lat, proj.lon])
-        }
+      for (const [mmsi, { marker }] of drawnRef.current) {
+        const v = byMmsiRef.current.get(mmsi)
+        if (v && !v.stale && !isStopped(v)) marker.setLatLng(positionNow(v, updatedMsRef.current.get(v.mmsi) ?? now, now))
       }
-      timerId = setTimeout(tick, 1000 / DR_HZ)
-    }
-
-    timerId = setTimeout(tick, 1000 / DR_HZ)
-    return () => clearTimeout(timerId)
+    }, 1000 / DR_HZ)
+    return () => clearInterval(timer)
   }, []) // runs once per mount; reads latest data via refs
 
   return null

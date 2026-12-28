@@ -25,3 +25,16 @@ export function projectPosition(
 
   return { lat: lat + dLat, lon: lon + dLon }
 }
+
+/**
+ * Where to draw a ship at `nowMs`: its last fix carried along its course, or the fix itself
+ * when it is silent, stopped or gave no course.
+ */
+export function positionNow(
+  v: { lat: number; lon: number; sog?: number | null; cog?: number | null; stale?: boolean },
+  fixMs: number,
+  nowMs: number,
+): [number, number] {
+  const p = v.stale ? null : projectPosition(v.lat, v.lon, v.sog, v.cog, Math.max(0, nowMs - fixMs) / 1000)
+  return p ? [p.lat, p.lon] : [v.lat, v.lon]
+}

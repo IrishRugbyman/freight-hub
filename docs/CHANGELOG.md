@@ -4,6 +4,24 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-28 - Tracker: ships that update, links that work, a 24 h replay
+
+**Bugs, reproduced on the live site first.** Once drawn, a marker only ever moved: it never turned, stopped or went grey, and the open panel stayed frozen. Markers are now replaced when
+their look changes (`lib/vesselLook.ts`) and the panel reads `/api/vessels/{mmsi}` every minute. Also fixed: a link to a small ship opened nothing; a link with only an MMSI did not move the
+map; the panel ran off a phone screen; a filter matching no ship was taken for a feed failure and kept the old ships; WebGL mode drew silent ships as live and its ships could not be clicked; ship names went into the risk and
+event labels unescaped. The panel's history merges the hourly `anchored_episodes` fragments: 18 of 20 sampled ships with port calls showed repeats (HMM JAKARTA: 49 rows, now one 77 h stay).
+
+**New.** Name on hover, a ring on the open ship, legend rows that switch ship classes off, region shortcuts framed on the ships there, search on the server over every ship (IMO included,
+arrow keys and Enter), Esc to close. Filters, view, open ship and hidden classes are in the address, so any view can be shared. "Dark" is now "not heard for 3 h": our feed misses many places,
+so silence there says little about the ship.
+
+**Lighter.** The map polls `/api/map/vessels` (drawn fields, ocean-going only): 82 kB gzipped a minute against 333 kB. `/api/vessels` is unchanged for other users.
+
+**Replay.** `/api/replay` serves the last 24 h of 10-minute snapshots as changes only (144 frames, 2,156 ships, 216 kB gzipped). Nothing is interpolated, and a ship disappears while it is
+not heard.
+
+**Not done.** The deck.gl rewrite of roadmap Phase 4: on a desktop the idle map used under 1% of the main thread (8 s sample, headless Chrome), so drawing is not the bottleneck.
+
 ## 2026-12-28 - Straits we cannot hear show IMF PortWatch (Phases 11 and 12)
 
 **Our counts against PortWatch**, ships a day. Old feed: 2026-06-10 to 12-13, without 08-05 to 09-09, weekly correlation over 20 weeks. New feed: 12-25 to 12-27, against
