@@ -67,7 +67,8 @@ Both cutoffs apply to the time a ship was last **heard**. A query that filters o
 `FROM {LIVE_HEARD}` (`app/live.py`), which is `live_positions` with `updated_ts` replaced by `ais_snapshots.pos_ts`;
 plain `live_positions` is only for looking up a name or an IMO. A basin counts as covered (`covered_regions`) when
 ships were heard there on most days of the week, not when one was heard once. A strait in `common.TRANSITS_WITHHELD`
-(Suez) has live ships but no published transit count, on the site and in the brief.
+can have live ships but no published transit count, on the site and in the brief: the site shows IMF PortWatch
+there (`app/portwatch.py`).
 
 **Sanctions flags** (`registry/ofac.py`): an unreadable or near-empty OFAC list raises, the stored flags stay, and the
 nightly crawl exits 1 after its fetches so the alert goes out. Never turn that into an empty set, which reads as

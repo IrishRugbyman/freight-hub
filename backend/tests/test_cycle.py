@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from datetime import date
 
+import pandas as pd
 import pytest
 from app.cycle import (
+    DEFAULT_RESOLVERS,
     STATE_APPROACHING,
     STATE_BREACHED,
     STATE_HOLDING,
@@ -26,6 +28,7 @@ from app.cycle import (
     load_registry,
     resolve_signal,
 )
+from app.portwatch import weekly_mean
 
 # --------------------------------------------------------------- evaluate_threshold
 
@@ -353,12 +356,14 @@ def test_resolve_signal_qualitative_signal_uses_its_manual_state():
         direction="none",
         threshold_value=None,
         manual_state=STATE_HOLDING,
-        resolver="transits:suez",
+        resolver="portwatch:suez:container",
     )
 
     resolved = resolve_signal(
         spec,
-        resolvers={"transits:suez": lambda: Resolved(value=109.4, as_of=date(2026, 7, 23))},
+        resolvers={
+            "portwatch:suez:container": lambda: Resolved(value=109.4, as_of=date(2026, 7, 23))
+        },
         today=date(2026, 7, 26),
     )
 
@@ -372,11 +377,67 @@ def test_resolve_signal_qualitative_signal_without_a_value_stays_unknown():
         direction="none",
         threshold_value=None,
         manual_state=STATE_HOLDING,
-        resolver="transits:suez",
+        resolver="portwatch:suez:container",
     )
 
     resolved = resolve_signal(
-        spec, resolvers={"transits:suez": lambda: Resolved(value=None)}, today=date(2026, 7, 26)
+        spec,
+        resolvers={"portwatch:suez:container": lambda: Resolved(value=None)},
+        today=date(2026, 7, 26),
     )
 
     assert resolved.state == STATE_UNKNOWN
+
+
+# ---------------------------------------------------------------------- PortWatch tiles
+
+
+def _portwatch_tile(monkeypatch, daily: pd.Series | None) -> Resolved:
+    """The Hormuz tanker reading, with the loader answering ``daily`` (None: database down)."""
+    import loaders
+
+    def load(ship_type):
+        assert ship_type == "tanker"
+        if daily is None:
+            raise ConnectionError("no database")
+        return daily.to_frame("Strait of Hormuz")
+
+    monkeypatch.setattr(loaders, "load_portwatch_transits", load)
+    return DEFAULT_RESOLVERS["portwatch:hormuz:tanker"]()
+
+
+def test_portwatch_tile_averages_only_the_last_four_weeks(monkeypatch):
+    days = pd.date_range("2026-10-01", "2026-12-20")
+    daily = pd.Series(50.0, index=days)
+    daily.iloc[-28:] = [0.0, 2.0] * 14
+
+    got = _portwatch_tile(monkeypatch, daily)
+
+    assert got.value == pytest.approx(1.0)
+    assert got.as_of == date(2026, 12, 20)
+    assert got.note == "mean of 28 days"  # no year-ago or normal-year days on record
+
+
+def test_portwatch_tile_note_compares_with_the_same_weeks_a_year_before(monkeypatch):
+    days = pd.date_range("2022-11-01", "2026-12-20")
+    daily = pd.Series(10.0, index=days)
+    daily["2022-11-01":"2023-10-31"] = 56.0
+    daily["2025-11-24":"2025-12-21"] = 30.0  # the 28 days that end 364 days earlier
+
+    got = _portwatch_tile(monkeypatch, daily)
+
+    assert got.note == "mean of 28 days; 30.0 a year earlier; 56.0 in the year to October 2023"
+
+
+def test_portwatch_tile_without_a_database_has_no_value(monkeypatch):
+    assert _portwatch_tile(monkeypatch, None).value is None
+
+
+def test_weekly_mean_leaves_out_weeks_with_missing_days():
+    days = pd.date_range("2026-12-02", "2026-12-20")  # a Wednesday to a Sunday
+    daily = pd.DataFrame({"n": range(len(days))}, index=days, dtype=float)
+
+    weeks = weekly_mean(daily)
+
+    assert [d.date() for d in weeks.index] == [date(2026, 12, 13), date(2026, 12, 20)]
+    assert weeks["n"].tolist() == [8.0, 15.0]

@@ -2018,6 +2018,24 @@ class CycleSeriesResponse(ApiModel):
     points: list[CycleSeriesPoint]
 
 
+class StraitWeek(ApiModel):
+    """Ships a day through one strait, averaged over the week ending on ``date`` (a Sunday)."""
+
+    date: str
+    tanker: float
+    dry_bulk: float
+    container: float
+
+
+class StraitHistoryResponse(ApiModel):
+    """IMF PortWatch transits of one strait. Another source than our AIS: never add the two."""
+
+    strait: str
+    source_label: str
+    source_url: str
+    points: list[StraitWeek]
+
+
 # ---- Daily brief (/brief) ----
 
 

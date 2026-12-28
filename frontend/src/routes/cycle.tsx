@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { StraitChart } from '@/components/StraitChart'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   useCycleSeries,
@@ -28,6 +29,8 @@ import {
   stateStyle,
   tierBadge,
 } from '@/lib/cycle'
+import { regionLabel, regionShort } from '@/lib/regions'
+import { PORTWATCH_STRAITS } from '@/lib/straits'
 
 export const Route = createFileRoute('/cycle')({ component: CyclePage })
 
@@ -291,6 +294,41 @@ function SeriesChart() {
   )
 }
 
+function StraitCard() {
+  const [strait, setStrait] = useState(PORTWATCH_STRAITS[0])
+  const [years, setYears] = useState(3)
+  const pill = (on: boolean) =>
+    `rounded border px-2 py-0.5 text-xs ${
+      on
+        ? 'border-foreground/40 bg-muted text-foreground'
+        : 'border-border text-muted-foreground hover:text-foreground'
+    }`
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
+        <CardTitle className="text-sm">Ships a day: {regionLabel(strait)}</CardTitle>
+        <div className="flex flex-wrap gap-1">
+          {PORTWATCH_STRAITS.map((s) => (
+            <button key={s} onClick={() => setStrait(s)} className={pill(s === strait)}>
+              {regionShort(s)}
+            </button>
+          ))}
+          <span className="mx-1 text-muted-foreground">|</span>
+          {[1, 3, 8].map((y) => (
+            <button key={y} onClick={() => setYears(y)} className={pill(y === years)}>
+              {y}y
+            </button>
+          ))}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <StraitChart strait={strait} years={years} />
+      </CardContent>
+    </Card>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -325,6 +363,8 @@ function CyclePage() {
       )}
 
       <SeriesChart />
+
+      <StraitCard />
 
       <div>
         <h2 className="mb-1 text-sm font-semibold">Signals</h2>
@@ -377,9 +417,10 @@ function CyclePage() {
               what we track and is crawl-order, not a random sample.
             </li>
             <li>
-              <span className="text-foreground">Any &quot;versus 2023&quot; transit comparison:</span>{' '}
-              our AIS collection began 2026-06-09, so no pre-crisis baseline exists here and none is
-              invented. Our transit counts cover tankers and bulk carriers only, never containers.
+              <span className="text-foreground">Strait traffic is not our own count:</span> it is
+              the IMF&apos;s estimate, published on Tuesday up to the Sunday before and revised
+              later. Our own AIS collection began 2026-06-09 and hears few or none of the ships in
+              most of these straits. The two are never added together.
             </li>
           </ul>
           {sig?.registry_updated && (

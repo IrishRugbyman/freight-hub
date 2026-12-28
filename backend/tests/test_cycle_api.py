@@ -235,3 +235,42 @@ def test_signals_endpoint_serves_the_second_call_from_cache(cycle_client, monkey
     cycle_client.get("/api/cycle/subsectors")
 
     assert calls["n"] == 1
+
+
+def test_straits_endpoint_rejects_a_strait_portwatch_does_not_cover(cycle_client):
+    assert cycle_client.get("/api/cycle/straits?strait=corsica").status_code == 404
+
+
+def test_straits_endpoint_gives_weekly_means_by_ship_type(cycle_client, monkeypatch):
+    import loaders
+    import pandas as pd
+
+    days = pd.date_range("2026-12-07", "2026-12-20")
+    per_day = {"tanker": [1.0] * 7 + [3.0] * 7, "dry_bulk": [0.0] * 14, "container": [2.0] * 14}
+
+    def load(ship_type, start):
+        return pd.DataFrame({"Suez Canal": per_day[ship_type], "Other": 99.0}, index=days)
+
+    monkeypatch.setattr(loaders, "load_portwatch_transits", load)
+
+    body = cycle_client.get("/api/cycle/straits?strait=suez&years=1").json()
+
+    assert body["points"] == [
+        {"date": "2026-12-13", "tanker": 1.0, "dry_bulk": 0.0, "container": 2.0},
+        {"date": "2026-12-20", "tanker": 3.0, "dry_bulk": 0.0, "container": 2.0},
+    ]
+    assert "IMF PortWatch" in body["source_label"]
+
+
+def test_straits_endpoint_survives_an_unreachable_database(cycle_client, monkeypatch):
+    import loaders
+
+    def _boom(*_a, **_kw):
+        raise RuntimeError("connection refused")
+
+    monkeypatch.setattr(loaders, "load_portwatch_transits", _boom)
+
+    r = cycle_client.get("/api/cycle/straits?strait=hormuz")
+
+    assert r.status_code == 200
+    assert r.json()["points"] == []

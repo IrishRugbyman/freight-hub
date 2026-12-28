@@ -206,17 +206,27 @@ def test_analytics_transits_empty_when_no_analytics_db(client):
 
 
 def test_analytics_transits_with_data(analytics_client):
-    r = analytics_client.get("/api/analytics/transits", params={"chokepoint": "hormuz", "days": 30})
+    r = analytics_client.get(
+        "/api/analytics/transits", params={"chokepoint": "singapore_malacca", "days": 30}
+    )
     assert r.status_code == 200
     body = r.json()
-    assert body["chokepoint"] == "hormuz"
+    assert body["chokepoint"] == "singapore_malacca"
     assert len(body["series"]) >= 1
     first = body["series"][0]
     assert "date" in first
     assert "direction" in first
     assert "count" in first
-    assert first["direction"] == "outbound"
+    assert first["direction"] == "eastbound"
     assert first["count"] == 1
+
+
+def test_analytics_transits_withheld_strait_gives_no_count(analytics_client):
+    """The fixture holds a Hormuz transit; our reception there says nothing about the traffic."""
+    r = analytics_client.get("/api/analytics/transits", params={"chokepoint": "hormuz", "days": 30})
+
+    assert r.json()["withheld"] is True
+    assert r.json()["series"] == []
 
 
 def test_analytics_congestion_with_data(analytics_client):
@@ -1758,7 +1768,7 @@ def chokepoint_congestion_client(tmp_path, monkeypatch):
       - 2 vessels currently mid-transit (closed fragments ending now, 6h/8h dwell)
       - 3 completed historical transits (12h each) -> the baseline
 
-    'panama' (tanker/Suezmax):
+    'dover_channel' (tanker/Suezmax):
       - 1 vessel that entered <2h ago (no historical overlap)
       - No baseline -> congestion_factor = 1.0
     """
@@ -1838,9 +1848,9 @@ def chokepoint_congestion_client(tmp_path, monkeypatch):
             [7300 + i, "gibraltar", start, end],
         )
 
-    # Currently mid-transit at panama, entered <2h ago -> no historical baseline.
+    # Currently mid-transit at dover_channel, entered <2h ago -> no historical baseline.
     an_conn.execute(
-        "INSERT INTO transit_events VALUES (6400,'panama',?,?,'eastbound','tanker','Suezmax',false)",
+        "INSERT INTO transit_events VALUES (6400,'dover_channel',?,?,'eastbound','tanker','Suezmax',false)",
         [now - timedelta(hours=1), now],
     )
 
@@ -1872,15 +1882,15 @@ def test_chokepoint_congestion_current_vessels(chokepoint_congestion_client):
     rows = {row["chokepoint"]: row for row in r.json()["rows"]}
     assert "gibraltar" in rows
     assert rows["gibraltar"]["current_vessels"] == 2
-    assert "panama" in rows
-    assert rows["panama"]["current_vessels"] == 1
+    assert "dover_channel" in rows
+    assert rows["dover_channel"]["current_vessels"] == 1
 
 
 def test_chokepoint_congestion_no_baseline_factor(chokepoint_congestion_client):
     r = chokepoint_congestion_client.get("/api/analytics/chokepoint-congestion?days=14")
     rows = {row["chokepoint"]: row for row in r.json()["rows"]}
-    assert rows["panama"]["congestion_factor"] == pytest.approx(1.0, abs=0.01)
-    assert rows["panama"]["baseline_avg_vessels"] is None
+    assert rows["dover_channel"]["congestion_factor"] == pytest.approx(1.0, abs=0.01)
+    assert rows["dover_channel"]["baseline_avg_vessels"] is None
 
 
 def test_chokepoint_congestion_sorted_by_factor(chokepoint_congestion_client):
@@ -2645,8 +2655,7 @@ def test_chokepoint_heatmap_has_data(analytics_client):
     r = analytics_client.get("/api/analytics/chokepoint-heatmap?days=30")
     d = r.json()
     assert len(d["cells"]) >= 1
-    assert "hormuz" in d["chokepoints"]
-    assert "singapore_malacca" in d["chokepoints"]
+    assert d["chokepoints"] == ["singapore_malacca"]  # the Hormuz transit is withheld
 
 
 def test_chokepoint_heatmap_kind_filter(analytics_client):

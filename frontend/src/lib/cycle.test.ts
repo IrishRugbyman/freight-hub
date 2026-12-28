@@ -92,6 +92,8 @@ describe('formatValue', () => {
     expect(formatValue(7, 'pct')).toBe('7.0%')
     expect(formatValue(2.117, 'ratio')).toBe('2.12')
     expect(formatValue(109.36, 'per_day')).toBe('109/day')
+    expect(formatValue(0.7, 'per_day')).toBe('0.7/day')
+    expect(formatValue(9.96, 'per_day')).toBe('10/day')
     expect(formatValue(11.55, 'per_year')).toBe('11.6/yr')
   })
 

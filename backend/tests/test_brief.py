@@ -249,7 +249,7 @@ def _world(tmp_path, **kw):
     conn = new_db(tmp_path / "a.duckdb")
     standard_feed(conn)
     seed_transits(conn, "gibraltar", 20, now_count=kw.get("gibraltar_now"))
-    seed_transits(conn, "hormuz", 12)
+    seed_transits(conn, "dover_channel", 12)
     return conn
 
 
@@ -268,7 +268,7 @@ def test_stage_ranks_the_transit_drop_first(tmp_path):
     assert first.value == 4.0 and first.baseline_median == 20.0
     assert first.z == pytest.approx(-16.0 / math.sqrt(20))
     it = _items(res)
-    assert it[("transits", "hormuz")].status == "normal"
+    assert it[("transits", "dover_channel")].status == "normal"
     assert it[("queue", "rotterdam")].status == "normal"
 
 
@@ -300,7 +300,9 @@ def test_stage_collector_outage_in_window_suppresses_instead_of_flagging_a_drop(
     # was listening. The same drop with a healthy feed is a signal (test above).
     conn = new_db(tmp_path / "a.duckdb")
     cut = AS_OF.replace(minute=0) - timedelta(hours=7)
-    seed_feed(conn, dict.fromkeys(("gibraltar", "hormuz"), (30, 20, 10)), skip=lambda h: h > cut)
+    seed_feed(
+        conn, dict.fromkeys(("gibraltar", "dover_channel"), (30, 20, 10)), skip=lambda h: h > cut
+    )
     seed_transits(conn, "gibraltar", 20, now_count=4)
     res = brief.compute_brief(conn, AS_OF)
     assert not res.verdict.ok
@@ -316,7 +318,7 @@ def test_stage_collector_restart_thinning_suppresses(tmp_path):
     cut = AS_OF.replace(minute=0) - timedelta(hours=12)
     seed_feed(
         conn,
-        dict.fromkeys(("gibraltar", "hormuz"), (30, 20, 10)),
+        dict.fromkeys(("gibraltar", "dover_channel"), (30, 20, 10)),
         scale=lambda h: 0.4 if h > cut else 1.0,
     )
     seed_transits(conn, "gibraltar", 20, now_count=4)
@@ -327,20 +329,20 @@ def test_stage_collector_restart_thinning_suppresses(tmp_path):
 
 
 def test_stage_regional_receiver_loss_is_marked_coverage_not_a_real_stop(tmp_path):
-    # Hormuz alone goes quiet in the last 24 h while the rest of the feed is healthy.
+    # Dover alone goes quiet in the last 24 h while the rest of the feed is healthy.
     conn = new_db(tmp_path / "a.duckdb")
     window_start = AS_OF - timedelta(hours=24)
-    rows = {"gibraltar": (30, 20, 10), "hormuz": (30, 20, 10), "other": (200, 100, 100)}
+    rows = {"gibraltar": (30, 20, 10), "dover_channel": (30, 20, 10), "other": (200, 100, 100)}
     seed_feed(conn, rows)
     conn.execute(
         "UPDATE fleet_density SET laden_count = 0, ballast_count = 1, unknown_count = 0 "
-        "WHERE region = 'hormuz' AND ts > ?",
+        "WHERE region = 'dover_channel' AND ts > ?",
         [window_start],
     )
-    seed_transits(conn, "hormuz", 12, now_count=1)
+    seed_transits(conn, "dover_channel", 12, now_count=1)
     res = brief.compute_brief(conn, AS_OF)
     assert res.verdict.ok  # the feed as a whole is fine
-    h = _items(res)[("transits", "hormuz")]
+    h = _items(res)[("transits", "dover_channel")]
     assert h.status == "coverage" and "cannot tell" in h.reason
     assert h.cov_region < brief.REGION_COLLAPSE_RATIO
 
@@ -352,7 +354,9 @@ def test_stage_past_outage_days_are_excluded_from_the_baseline(tmp_path):
     conn = new_db(tmp_path / "a.duckdb")
     lo, hi = AS_OF - timedelta(days=20), AS_OF - timedelta(days=7)
     seed_feed(
-        conn, dict.fromkeys(("gibraltar", "hormuz"), (30, 20, 10)), skip=lambda h: lo < h <= hi
+        conn,
+        dict.fromkeys(("gibraltar", "dover_channel"), (30, 20, 10)),
+        skip=lambda h: lo < h <= hi,
     )
     seed_transits(conn, "gibraltar", 20, now_count=20)
     conn.execute("DELETE FROM transit_events WHERE entered_ts > ? AND entered_ts <= ?", [lo, hi])

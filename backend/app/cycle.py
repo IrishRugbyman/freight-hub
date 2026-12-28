@@ -389,35 +389,43 @@ def _fleet_age_over_20(kind: str) -> Resolved:
     )
 
 
-def _transits(chokepoint: str, window_days: int = 14) -> Resolved:
-    """Mean daily transits of one chokepoint over a trailing window, from our own AIS.
+PORTWATCH_WINDOW_DAYS = 28
+# The last twelve months before the Red Sea attacks (from mid-November 2023), Hormuz open.
+PORTWATCH_NORMAL = (date(2022, 11, 1), date(2023, 10, 31))
 
-    Tankers and bulk carriers only, and only since collection began - see the caveat
-    carried on the signal itself. Small craft are excluded, as everywhere else.
+
+def _portwatch(strait: str, ship_type: str) -> Resolved:
+    """Ships a day of one type through one strait over the last four published weeks.
+
+    From IMF PortWatch, never from our own AIS. The note gives the same figure a year earlier and
+    the average of the last normal year, so the level can be read without the chart.
     """
-    from app.db import analytics_db_path, query
+    from loaders import load_portwatch_transits
 
-    sql = (
-        "SELECT CAST(entered_ts AS DATE) AS d, count(*) AS n FROM transit_events "
-        "WHERE chokepoint = ? AND segment != 'Small' "
-        "AND entered_ts >= (SELECT max(entered_ts) - INTERVAL (?) DAY FROM transit_events "
-        "                   WHERE chokepoint = ?) "
-        "GROUP BY 1 ORDER BY 1"
-    )
+    from app.portwatch import STRAITS, weekly_mean
+
     try:
-        df = query(sql, [chokepoint, window_days, chokepoint], db=analytics_db_path())
-    except Exception:  # noqa: BLE001
+        s = load_portwatch_transits(ship_type).get(STRAITS[strait])
+    except Exception:  # noqa: BLE001 - a dead DB must degrade to unknown, not 500
         return Resolved(value=None)
-    if df.empty:
+    if s is None or (s := s.dropna()).empty:
         return Resolved(value=None)
 
-    counts = [float(n) for n in df["n"]]
-    last = df["d"].iloc[-1]
+    last = s.index[-1]
+    year_ago = s[: last - timedelta(days=364)].iloc[-PORTWATCH_WINDOW_DAYS:]
+    normal = s[str(PORTWATCH_NORMAL[0]) : str(PORTWATCH_NORMAL[1])]
+    note = [f"mean of {PORTWATCH_WINDOW_DAYS} days"]
+    if len(year_ago) == PORTWATCH_WINDOW_DAYS:
+        note.append(f"{year_ago.mean():.1f} a year earlier")
+    if not normal.empty:
+        note.append(f"{normal.mean():.1f} in the year to October 2023")
+
+    weekly = weekly_mean(s.to_frame("n"))["n"]
     return Resolved(
-        value=sum(counts) / len(counts),
-        as_of=last.date() if hasattr(last, "date") else last,
-        note=f"mean/day over {len(counts)} days with transits",
-        spark=counts[-SPARK_POINTS:],
+        value=float(s.iloc[-PORTWATCH_WINDOW_DAYS:].mean()),
+        as_of=last.date(),
+        note="; ".join(note),
+        spark=[float(v) for v in weekly.iloc[-SPARK_POINTS:]],
     )
 
 
@@ -428,8 +436,8 @@ DEFAULT_RESOLVERS: dict[str, Callable[[], Resolved]] = {
     "baltic:BCI": lambda: _baltic("BCI"),
     "baltic:BPI": lambda: _baltic("BPI"),
     "baltic:BCI_OVER_BPI": lambda: _baltic_ratio("BCI", "BPI"),
-    "transits:suez": lambda: _transits("suez"),
-    "transits:hormuz": lambda: _transits("hormuz"),
+    "portwatch:suez:container": lambda: _portwatch("suez", "container"),
+    "portwatch:hormuz:tanker": lambda: _portwatch("hormuz", "tanker"),
     "fleet_age:tanker": lambda: _fleet_age_over_20("tanker"),
     "fleet_age:bulk": lambda: _fleet_age_over_20("bulk"),
 }

@@ -1397,6 +1397,8 @@ export type CycleSubsectorsResponse = Schemas['CycleSubsectorsResponse']
 
 export type CycleSeriesResponse = Schemas['CycleSeriesResponse']
 
+export type StraitHistoryResponse = Schemas['StraitHistoryResponse']
+
 // Baltic fixings land once a day; nothing here justifies the 60s tracker cadence.
 const CYCLE_REFETCH_MS = 15 * 60_000
 
@@ -1423,6 +1425,16 @@ export function useCycleSeries(series: string, years = 5) {
     queryKey: ['cycle-series', series, years],
     queryFn: () =>
       getJSON<CycleSeriesResponse>(`/api/cycle/series?series=${series}&years=${years}`),
+    staleTime: CYCLE_REFETCH_MS,
+  })
+}
+
+/** Ships a day through one strait, from IMF PortWatch (not our own AIS). */
+export function useStraitHistory(strait: string, years: number) {
+  return useQuery({
+    queryKey: ['cycle-straits', strait, years],
+    queryFn: () =>
+      getJSON<StraitHistoryResponse>(`/api/cycle/straits?strait=${strait}&years=${years}`),
     staleTime: CYCLE_REFETCH_MS,
   })
 }

@@ -11,7 +11,7 @@
 #   - `registered` signals carry as_of + review_interval_days and go stale visibly
 #
 # tier:
-#   live       resolved from data this repo ingests (market_data / freight_analytics)
+#   live       resolved from data this site ingests (market_data / freight_analytics)
 #   registered a disclosed observation recorded by hand; never interpolated, never
 #              carried forward silently
 #   missing    no acceptable source; the tile renders as a published gap
@@ -28,7 +28,7 @@
 #   none       qualitative threshold; state comes from `manual_state`
 
 meta:
-  updated: 2026-07-26
+  updated: 2026-12-28
   warn_band_pct: 15.0   # within this % of the threshold -> "approaching"
 
 subsectors:
@@ -42,7 +42,7 @@ subsectors:
     orderbook_signal: container_orderbook
     coverage_note: >-
       We track tankers and bulk carriers only. Nothing on this card comes from our
-      own AIS - the container read is entirely registered observations.
+      own AIS: rates and orderbook are registered observations.
 
   - id: drybulk
     name: Dry bulk
@@ -67,8 +67,8 @@ subsectors:
     headline_signal: bdti
     orderbook_signal: tanker_orderbook
     coverage_note: >-
-      BDTI/BCTI are live daily fixings. Gulf transits are a published gap - the AIS
-      feed has no receiver coverage inside Hormuz.
+      BDTI/BCTI are live daily fixings. Hormuz transits come from IMF PortWatch: our
+      own AIS feed does not hear the strait.
 
 signals:
   # ---------------------------------------------------------------- container
@@ -341,47 +341,51 @@ signals:
       level as indicative and the direction as the signal.
 
   # -------------------------------------------------------------------- event
+  # Both strait tiles read IMF PortWatch. The threshold is halfway between the disrupted level and
+  # the last normal year (November 2022 to October 2023), so crossing it means half of the lost
+  # traffic is back. Set 2026-12-28, with the data in view: a marker to watch, not a tested rule.
   - id: suez_transits
     subsector: container
     category: event
-    label: Suez transits (tankers + cargo ships)
-    tier: missing
+    label: Suez container ships
+    tier: live
     unit: per_day
-    threshold_value: null
+    resolver: portwatch:suez:container
+    threshold_value: 14.0   # 8.9 a day February 2024 to July 2026, 19.4 in the normal year
     threshold_label: >-
-      No absolute threshold is honest here - we have no pre-crisis baseline.
-    direction: none
-    manual_state: unknown
+      Above 14 a day, half of the container ships lost to the Cape detour are back, and the detour
+      stops holding ships off the market
+    direction: above
     expected_lag: Freight rates lag transit volumes by 2-6 weeks
     falsifier: >-
-      A sustained low-transit regime becomes the new normal and resets the rate floor
-      rather than signalling anything cyclical.
-    source_label: Not reliably observable from our feed
-    source_url: null
-    gap_reason: >-
-      Our receivers hear only a minority of the ships using the canal, and on many days
-      none. Until 2026-12-14 this tile showed our own count, which looked plausible only
-      because one passage was stored several times. Counted once each, it measures radio
-      coverage rather than canal traffic, so it is withheld until a better source is in place.
+      Container rates hold while ships return to Suez, meaning the premium never rested on the
+      detour.
+    source_label: "Sources: Kpler; UN Global Platform; IMF PortWatch"
+    source_url: https://portwatch.imf.org
+    review_interval_days: 10
+    caveat: >-
+      PortWatch misses ships sailing with AIS off, common in the Red Sea, so Bab el-Mandeb can read
+      lower than Suez. Check a move against container ships at the Cape of Good Hope, which should
+      go the other way.
 
   - id: hormuz_transits
     subsector: tanker
     category: event
-    label: Hormuz transits
-    tier: missing
+    label: Hormuz tankers
+    tier: live
     unit: per_day
-    threshold_value: null
-    threshold_label: A recovery in Gulf outbound transits would end the closure premium
-    direction: none
-    manual_state: unknown
+    resolver: portwatch:hormuz:tanker
+    threshold_value: 29.0   # 2.4 a day April to November 2026, 56.1 in the normal year
+    threshold_label: >-
+      Above 29 a day, half of the tankers lost to the closure are back, and the closure premium ends
+    direction: above
     expected_lag: Freight rates lag transit volumes by 2-6 weeks
     falsifier: >-
       Rates stay bid after transits recover, meaning the premium was never about the
       strait.
-    source_label: Not observable from our feed
-    source_url: null
-    gap_reason: >-
-      Hormuz is a configured chokepoint but has zero transit events: the free
-      terrestrial AIS feed has no receiver coverage inside the Gulf. This is a
-      permanent gap in the data source, not a configuration bug, and no amount of
-      collector tuning fixes it.
+    source_label: "Sources: Kpler; UN Global Platform; IMF PortWatch"
+    source_url: https://portwatch.imf.org
+    review_interval_days: 10
+    caveat: >-
+      PortWatch misses ships sailing with AIS off, which is common here, so the real number is
+      higher.

@@ -71,19 +71,14 @@ They come from a different receiver network and a 3-5 day lag.
       unmatched). Re-pull the trailing 10 days each run, because GFW backfills late
       passes. Serialise requests (one concurrent report), retry on 524 via the
       last-report endpoint. Tests: response parsing, pass grouping, idempotent upsert.
-- [ ] **5.2 Hormuz on `/cycle`.** A `live` signal in `cycle_signals.yaml` from GFW AIS
-      presence (daily cargo count, 7-day mean), with a threshold and falsifier like
-      every other tile. The radar count is shown only for full-coverage passes on the
-      6-day orbit repeat, never as a daily line. This replaces the "no AIS coverage"
-      gap note with a stated-lag reading.
+- [ ] **5.2 Hormuz.** PortWatch gives the daily count on `/cycle` since 2026-12-28. GFW is only worth adding for
+      what PortWatch cannot see: ships with AIS off, on radar (full-coverage passes on the 6-day orbit repeat, never
+      a daily line).
 - [ ] **5.3 Tanker/bulk split.** Classify the GFW MMSIs that GFW calls `cargo`:
       join to PG `vessels` first, then GFW vessel identity (`/v3/vessels/search`,
       cached once per MMSI, a few hundred requests). Ship the split only if more than
       80% of daily presence gets classified. Otherwise it stays `cargo` with that
       reason stated.
-- [ ] **5.4 History for baselines.** Backfill GFW AIS presence for the Suez and Hormuz
-      polygons from 2023 to give the transit tiles a pre-2026-06-09 baseline, charted
-      next to our own index, never spliced into it.
 - [ ] **5.5 Vessel panel: AIS-off events.** `public-global-gaps-events` (12h+ gaps
       starting 50+ nm offshore) per vessel, fetched on demand through the backend and
       cached, shown next to the Equasis/OFAC facts as an observed event, not a risk
@@ -118,27 +113,18 @@ falsifier.
 
 ---
 
-## Phase 11 - Transit counts after the merge
+## Phase 11 - Our own strait counts
 
-Duplicates fixed 2026-12-14 (CHANGELOG). Against PortWatch, only Dover tracks real tanker traffic.
+Six straits are withheld since 2026-12-28 and show IMF PortWatch instead (CHANGELOG). Singapore, Gibraltar and
+Dover keep our own count, unproven on the new feed.
 
-- [ ] Decide, strait by strait, whether our own count stays on the site. Candidates to withhold or
-      replace with PortWatch (Phase 12): Singapore, Cape of Good Hope, Panama. Suez is withheld everywhere
-      (`common.TRANSITS_WITHHELD`); withholding another one means adding it there.
+- [ ] **From 2027-02-23:** test those three against PortWatch on eight full weeks of the new feed (28 December to
+      21 February): level and weekly correlation, tankers and cargo ships apart. Withhold what does not follow it.
 - [ ] "Bulk" covers every AIS cargo code, container ships included. Relabel it across the site, or
       separate real bulk carriers with the vessel registry.
 - [ ] Check whether `anchored_episodes` readers count fragments too (same sliding window).
 
-## Phase 12 - PortWatch chokepoint history
-
-IMF PortWatch: daily transits for 28 chokepoints since 2019-01-01, by ship type, published on Tuesdays up to
-the Sunday before. Covers Hormuz. Stored since 2026-12-17 (`loaders.load_portwatch_transits`); attribution required,
-commercial reuse needs IMF permission. Overlaps Phase 5.1 to 5.4: decide which source does what first.
-
-- [ ] Weekly refresh (Tuesday evening timer with the failure email) and a freshness check in `monitor.py`.
-- [ ] Repeat the 2026-12-14 comparison (CHANGELOG) with container ships removed from our cargo count.
-- [ ] Hormuz and a pre-2026 baseline on `/cycle`, labelled PortWatch, never spliced into our AIS.
-      State that ships with AIS off may be missing.
+## Phase 12 - PortWatch chokepoint history [COMPLETE 2026-12-28]
 
 ## Phase 13 - Rhine barge loading against the river [CLOSED 2026-12-16: locked test failed on size, 0.189 m against 0.20 m]
 
@@ -176,7 +162,6 @@ The site says so since 2026-12-26 (CHANGELOG).
 
 - [ ] Score the next-port list and the ETA on the new feed beside their old figures (`port_list_nightly --score`; its first refits still learn from the old feed).
 - [ ] About 2027-01-08 the brief judges again, on 14 days of the new feed: read the first one for moves that are only the feed settling (ships at anchor took a day or two to register).
-- [ ] Nothing replaces the lost straits (Suez, Panama, the Cape) on the site yet: PortWatch, Phase 12.
 
 ## Research still to do
 
@@ -224,7 +209,7 @@ Promote to a phase only with a written plan:
 - **Satellite AIS / paid data:** out of budget and against the free-source ethos. The exception is GFW's free, delayed, aggregated satellite AIS (Phase 5): it fills gaps on the board, and the live map stays terrestrial.
 - **Destination-string geocoding:** the free-text destination field is garbage-in and stays an untrusted ETA target. (ETA *itself* is now a planned initiative, computed only to resolved chokepoint/port targets - see `docs/eta/ROADMAP.md`. ML gated on accumulated clean history; physics ships first.)
 - **WebSocket bidirectional streaming:** SSE (Phase 4, optional) is sufficient for a read-only feed.
-- **Backfilling history:** impossible for our own AIS; charts of our own data honestly start at their collection date. GFW history (Phase 5.4) is a separate, labelled series beside them, never spliced in.
+- **Backfilling history:** impossible for our own AIS; charts of our own data honestly start at their collection date. IMF PortWatch history (from 2019) is a separate, labelled series beside them, never spliced in.
 - **Per-visitor accounts/auth:** public showcase.
 - **External sanctions lists ingestion:** risk scoring uses only owned data and public registry facts; matching named sanctioned entities is a legal-grade exercise this project should not pretend to do.
 - **Aggressive Equasis crawling:** one request per 6-10s with a per-run cap, full stop. Do not rotate accounts or evade blocks.

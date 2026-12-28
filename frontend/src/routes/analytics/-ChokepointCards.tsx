@@ -4,6 +4,7 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis, Legend,
 } from 'recharts'
 import { FeedChangeLine } from '@/components/FeedChangeLine'
+import { StraitChart } from '@/components/StraitChart'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   useChokepointStatus, useChokepointAnomaly, useChokepointHeatmap,
@@ -113,7 +114,7 @@ function anomalyBadge(direction: string, zScore: number | null, pctChange: numbe
 // ---------------------------------------------------------------------------
 // Why a strait has no transit figures (backend TRANSITS_WITHHELD).
 const WITHHELD_NOTE =
-  'Our receivers hear only a minority of the ships passing here, so a count would follow reception, not traffic.'
+  'Our receivers hear few or none of the ships passing here, so a count would follow reception, not traffic.'
 
 function statusRow(row: ChokepointStatusRow) {
   const transitPct = row.live_total > 0 ? Math.round((row.live_transiting / row.live_total) * 100) : 0
@@ -506,18 +507,27 @@ export function TransitsCard() {
                 <option key={cp} value={cp}>{fmt(cp)}{noCovSet.has(cp) ? ' (no AIS)' : ''}</option>
               ))}
             </select>
-            <select className="rounded border border-border bg-secondary px-2 py-1 text-xs" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-              {[7, 14, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}
-            </select>
+            {!data?.withheld && (
+              <select className="rounded border border-border bg-secondary px-2 py-1 text-xs" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                {[7, 14, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}
+              </select>
+            )}
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">Daily transits. Data from 2026-06.</p>
+        {!data?.withheld && (
+          <p className="text-xs text-muted-foreground">Daily transits. Data from 2026-06.</p>
+        )}
       </CardHeader>
       <CardContent>
-        {isLoading || !data ? <ChartSkeleton /> : noCovSet.has(chokepoint) ? (
+        {isLoading || !data ? <ChartSkeleton /> : data.withheld ? (
+          <>
+            <p className="mb-3 text-xs text-muted-foreground">
+              {WITHHELD_NOTE} This is IMF PortWatch instead, over the last year.
+            </p>
+            <StraitChart strait={chokepoint} years={1} height={240} />
+          </>
+        ) : noCovSet.has(chokepoint) ? (
           <EmptyState message={noShipData(chokepoint)} />
-        ) : data.withheld ? (
-          <EmptyState message={`Transits at ${fmt(chokepoint)} are not counted. ${WITHHELD_NOTE}`} />
         ) : chartData.length === 0 ? (
           <EmptyState message="No transit events yet. Data accumulates as history grows." />
         ) : (

@@ -206,7 +206,7 @@ def seed_events(
 
 
 def standard_feed(
-    conn: duckdb.DuckDBPyConnection, regions: Sequence[str] = ("gibraltar", "hormuz")
+    conn: duckdb.DuckDBPyConnection, regions: Sequence[str] = ("gibraltar", "dover_channel")
 ):
     """A healthy feed over the usual regions: 60 vessel-snapshots per hour each."""
     seed_feed(conn, dict.fromkeys(regions, (30, 20, 10)))

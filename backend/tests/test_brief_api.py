@@ -33,7 +33,7 @@ def brief_client(tmp_path, monkeypatch):
     conn = new_db(path)
     standard_feed(conn)
     seed_transits(conn, "gibraltar", 20, now_count=4)
-    seed_transits(conn, "hormuz", 12)
+    seed_transits(conn, "dover_channel", 12)
     seed_queue(conn, "rotterdam", 10)
     seed_events(conn, "sts", 2)
     brief.run_stage(conn, AS_OF)

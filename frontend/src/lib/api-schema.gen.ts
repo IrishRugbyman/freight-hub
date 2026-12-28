@@ -1564,6 +1564,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cycle/straits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cycle Straits
+         * @description Ships a day through one strait, week by week, from IMF PortWatch (2019 onward).
+         *
+         *     Not our own AIS count: PortWatch is another source, published on Tuesday up to the Sunday
+         *     before. years is clamped to 1-20.
+         */
+        get: operations["cycle_straits_api_cycle_straits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cycle/subsectors": {
         parameters: {
             query?: never;
@@ -5158,6 +5181,34 @@ export interface components {
             /** Series */
             series: components["schemas"]["SpeedTrendPoint"][];
         };
+        /**
+         * StraitHistoryResponse
+         * @description IMF PortWatch transits of one strait. Another source than our AIS: never add the two.
+         */
+        StraitHistoryResponse: {
+            /** Points */
+            points: components["schemas"]["StraitWeek"][];
+            /** Source Label */
+            source_label: string;
+            /** Source Url */
+            source_url: string;
+            /** Strait */
+            strait: string;
+        };
+        /**
+         * StraitWeek
+         * @description Ships a day through one strait, averaged over the week ending on ``date`` (a Sunday).
+         */
+        StraitWeek: {
+            /** Container */
+            container: number;
+            /** Date */
+            date: string;
+            /** Dry Bulk */
+            dry_bulk: number;
+            /** Tanker */
+            tanker: number;
+        };
         /** StsOffenderRow */
         StsOffenderRow: {
             /** As Counterpart */
@@ -7557,6 +7608,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CycleSignalsResponse"];
+                };
+            };
+        };
+    };
+    cycle_straits_api_cycle_straits_get: {
+        parameters: {
+            query?: {
+                strait?: string;
+                years?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StraitHistoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

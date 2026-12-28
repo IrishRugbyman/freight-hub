@@ -1,4 +1,4 @@
-"""Freight Cycle board (``/cycle``): signals, subsectors and index series."""
+"""Freight Cycle board (``/cycle``): signals, subsectors, index series and strait traffic."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from fastapi import APIRouter
 
 from .. import cycle as _cycle
+from .. import portwatch
 from ..common import iso
 from ..schemas import (
     CycleSeriesPoint,
@@ -16,6 +17,8 @@ from ..schemas import (
     CycleSignalsResponse,
     CycleSubsector,
     CycleSubsectorsResponse,
+    StraitHistoryResponse,
+    StraitWeek,
 )
 
 router = APIRouter()
@@ -150,5 +153,41 @@ def cycle_series(series: str = "BDI", years: int = 5):
         series=key,
         label=_CYCLE_SERIES_LABELS.get(key, key),
         source_label="Baltic Exchange daily fixing via akshare",
+        points=points,
+    )
+
+
+@router.get("/api/cycle/straits", response_model=StraitHistoryResponse)
+def cycle_straits(strait: str = "hormuz", years: int = 3):
+    """Ships a day through one strait, week by week, from IMF PortWatch (2019 onward).
+
+    Not our own AIS count: PortWatch is another source, published on Tuesday up to the Sunday
+    before. years is clamped to 1-20.
+    """
+    from fastapi import HTTPException
+
+    if strait not in portwatch.STRAITS:
+        raise HTTPException(status_code=404, detail=f"unknown strait {strait!r}")
+
+    start = date.today() - timedelta(days=365 * max(1, min(years, 20)))
+    try:
+        weeks = portwatch.weekly_mean(portwatch.daily_transits(strait, start))
+    except Exception:  # noqa: BLE001 - a dead DB must leave an empty chart, not a 500
+        weeks = None
+    points = (
+        []
+        if weeks is None
+        else [
+            StraitWeek(
+                date=day.date().isoformat(),
+                **{k: round(float(row[k]), 1) for k in portwatch.CHART_TYPES},
+            )
+            for day, row in weeks.iterrows()
+        ]
+    )
+    return StraitHistoryResponse(
+        strait=strait,
+        source_label=portwatch.SOURCE_LABEL,
+        source_url=portwatch.SOURCE_URL,
         points=points,
     )

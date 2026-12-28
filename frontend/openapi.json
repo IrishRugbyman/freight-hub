@@ -10257,6 +10257,67 @@
         "title": "SpeedTrendResponse",
         "type": "object"
       },
+      "StraitHistoryResponse": {
+        "description": "IMF PortWatch transits of one strait. Another source than our AIS: never add the two.",
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/StraitWeek"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "strait": {
+            "title": "Strait",
+            "type": "string"
+          }
+        },
+        "required": [
+          "strait",
+          "source_label",
+          "source_url",
+          "points"
+        ],
+        "title": "StraitHistoryResponse",
+        "type": "object"
+      },
+      "StraitWeek": {
+        "description": "Ships a day through one strait, averaged over the week ending on ``date`` (a Sunday).",
+        "properties": {
+          "container": {
+            "title": "Container",
+            "type": "number"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "dry_bulk": {
+            "title": "Dry Bulk",
+            "type": "number"
+          },
+          "tanker": {
+            "title": "Tanker",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "tanker",
+          "dry_bulk",
+          "container"
+        ],
+        "title": "StraitWeek",
+        "type": "object"
+      },
       "StsOffenderRow": {
         "properties": {
           "as_counterpart": {
@@ -15270,6 +15331,57 @@
           }
         },
         "summary": "Cycle Signals"
+      }
+    },
+    "/api/cycle/straits": {
+      "get": {
+        "description": "Ships a day through one strait, week by week, from IMF PortWatch (2019 onward).\n\nNot our own AIS count: PortWatch is another source, published on Tuesday up to the Sunday\nbefore. years is clamped to 1-20.",
+        "operationId": "cycle_straits_api_cycle_straits_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "strait",
+            "required": false,
+            "schema": {
+              "default": "hormuz",
+              "title": "Strait",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "years",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "title": "Years",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StraitHistoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cycle Straits"
       }
     },
     "/api/cycle/subsectors": {

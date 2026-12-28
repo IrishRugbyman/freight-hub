@@ -10,9 +10,19 @@ from pathlib import Path
 
 from . import db
 
-# Straits whose own transit count is not published: we hear only a minority of the ships that
-# pass, so the count follows our reception and not the traffic (``/cycle``, 2026-12-14).
-TRANSITS_WITHHELD = ("suez",)
+# Straits whose own transit count is not published: we hear few or none of the ships that pass, so
+# the count follows our reception and not the traffic. Checked against IMF PortWatch on 2026-12-28
+# (CHANGELOG): a quarter or fewer of the tankers on the old feed at Suez, Panama, Hormuz and the
+# Bosphorus and half at the Cape, and next to none anywhere here on the new one. Bab el-Mandeb was
+# never heard. The site shows PortWatch for them instead (``portwatch.py``).
+TRANSITS_WITHHELD = (
+    "suez",
+    "hormuz",
+    "panama",
+    "cape_good_hope",
+    "bosphorus_dardanelles",
+    "bab_el_mandeb",
+)
 
 # When the collector moved from aisstream.io to Open Waters (UTC), which hears other places. What
 # the old feed heard says nothing about where ships are heard now, nor what is usual there.

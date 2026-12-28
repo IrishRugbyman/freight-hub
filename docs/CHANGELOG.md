@@ -4,6 +4,33 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-28 - Straits we cannot hear show IMF PortWatch (Phases 11 and 12)
+
+**Our counts against PortWatch**, ships a day. Old feed: 2026-06-10 to 12-13, without 08-05 to 09-09, weekly correlation over 20 weeks. New feed: 12-25 to 12-27, against
+PortWatch's last four weeks to 12-13. Cargo is every AIS cargo code against container, dry bulk and general cargo ships together, which settles the open question on container ships.
+
+| Strait | Tankers, old feed / PortWatch (r) | Cargo, old feed / PortWatch (r) | Tankers, new feed / PortWatch | Cargo, new feed / PortWatch |
+|---|---|---|---|---|
+| Dover | 47.9 / 54.7 (0.44) | 120.2 / 98.2 (0.53) | 27.7 / 55.7 | 51.7 / 99.6 |
+| Gibraltar | 25.7 / 41.5 (0.24) | 55.6 / 84.1 (-0.05) | 26.3 / 39.2 | 69.0 / 88.0 |
+| Singapore / Malacca | 10.4 / 74.0 (0.06) | 28.2 / 142.5 (0.00) | 83.0 / 74.5 | 210.0 / 139.6 |
+| Cape of Good Hope | 9.2 / 18.1 (0.00) | 42.5 / 63.0 (-0.56) | 0 / 16.2 | 0 / 50.4 |
+| Suez | 3.9 / 15.4 (0.29) | 8.1 / 25.5 (-0.41) | 0 / 14.0 | 0 / 28.9 |
+| Panama | 1.9 / 12.9 (-0.11) | 5.0 / 13.6 (-0.30) | 0 / 12.3 | 0 / 13.0 |
+| Bosphorus | 1.7 / 15.5 (0.78) | 3.3 / 42.1 (0.86) | 0 / 12.6 | 0 / 31.5 |
+| Hormuz | 0.1 / 2.6 (-0.15) | 0.4 / 4.0 (-0.12) | 1.0 / 0.7 | 0 / 2.0 |
+
+**Withheld** everywhere (`common.TRANSITS_WITHHELD`), the brief included: the last five, and Bab el-Mandeb, never heard. The new feed has about 230 ships in the Bosphorus box, all on the
+Marmara side, so none is ever seen crossing. **Kept:** Dover, Gibraltar and Singapore. The new feed has only three full days, none of them covered by PortWatch yet, so they are unproven;
+test planned in the roadmap.
+
+**On the site.** `/cycle` has a chart of ten straits by ship type since 2019, and Hormuz and Suez are live tiles instead of gaps. Analytics shows the same chart for a withheld strait. Their
+thresholds are halfway between the disrupted level and the year to October 2023: 29 tankers a day at Hormuz (0.8 now), 14 container ships at Suez (14.9 now, crossed). Set with the data in
+view, so a marker and not a tested rule.
+
+**Seen on the way.** Container ships through Suez rose from 9 a day in summer to 15 in December, and fell from 20 to 11 at the Cape. Bab el-Mandeb stays near 6: ships crossing the Red Sea
+with AIS off are missing there.
+
 ## 2026-12-26 - The 2,000-ship minimum for forecasts holds on the new feed
 
 `eta_serving.FEED_MIN_HEARD` stays at 2,000. The first two full nights on Open Waters clear it: 2,522 ships heard at 03:20 UTC on 12-25 and 2,611 on 12-26; hourly counts since the

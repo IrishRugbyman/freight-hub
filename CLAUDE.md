@@ -36,8 +36,8 @@ for the archived essay the framing came from (reference only, never a data sourc
   and keep `verified: false` on any registered number nobody has checked against the primary.
 - **Baltic indices** (BDI/BCI/BPI/BDTI/BCTI) come from `market_data.baltic_indices`, ingested by
   market-data's `ingest.py baltic-indices` (akshare). Prefer these over the BWET ETF proxy.
-- Hormuz has no AIS coverage and Suez transits have no pre-2026-06-09 baseline. Both are stated on
-  the page. Do not paper over either.
+- **Strait traffic is IMF PortWatch** (`app/portwatch.py`, weekly, from 2019), not our AIS, which hears few or none of
+  the ships in most straits (`common.TRANSITS_WITHHELD`). Credit it wherever it shows and never add the two.
 
 ## Research subprojects (`research/`)
 

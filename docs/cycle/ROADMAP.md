@@ -38,10 +38,8 @@ Tanker demolition and the two fleet-age proxies shipped 2026-07-27. Remaining:
       the fleet-age signals. Until then the level is indicative and only the direction is reliable.
 - [ ] Check the fleet-age sample for crawl-order bias against a known-age subset, so the caveat can
       state a measured skew rather than a suspected one.
-- [ ] Our own chokepoint transit index rebased to collection start, charted next to (never spliced
-      with) the Baltic series.
-- [ ] Hormuz as a `live` signal from Global Fishing Watch AIS presence, and a GFW Suez/Hormuz
-      baseline from 2023. Plan and constraints in `docs/ROADMAP.md` Phase 5.2 and 5.4.
+- [ ] The container card's stage note rests on event-driven tightness. Container ships have been returning to Suez since
+      September 2026 (the tile crossed its threshold): review the note and the recorded container rates.
 
 ## Deliberately not building
 
@@ -51,5 +49,5 @@ Tanker demolition and the two fleet-age proxies shipped 2026-07-27. Remaining:
   2003 it does not exist at all. Disclosed points only, never interpolated between them.
 - **Equity overlays** (anchor-company margins, shipowner rebasing). This is a freight board; the
   equity leg is a different project and imports survivorship problems.
-- **Any vs-2023 transit comparison computed from our own AIS.** Collection began 2026-06-09.
+- **Any vs-2023 transit comparison computed from our own AIS.** Collection began 2026-06-09. IMF PortWatch gives it.
 - **Forecasts.** The board states thresholds and falsifiers. It does not predict levels.
