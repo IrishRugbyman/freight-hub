@@ -5977,13 +5977,6 @@
             "title": "Flags",
             "type": "array"
           },
-          "owners": {
-            "items": {
-              "$ref": "#/components/schemas/FleetFacetItem"
-            },
-            "title": "Owners",
-            "type": "array"
-          },
           "paris_mou": {
             "items": {
               "$ref": "#/components/schemas/FleetFacetItem"
@@ -6011,8 +6004,7 @@
           "class_societies",
           "pi_clubs",
           "paris_mou",
-          "tokyo_mou",
-          "owners"
+          "tokyo_mou"
         ],
         "title": "FleetFacets",
         "type": "object"
@@ -6237,6 +6229,10 @@
             "title": "Ofac Count",
             "type": "integer"
           },
+          "ofac_unregistered": {
+            "title": "Ofac Unregistered",
+            "type": "integer"
+          },
           "pct_scored": {
             "title": "Pct Scored",
             "type": "number"
@@ -6258,6 +6254,7 @@
           "high_risk",
           "critical",
           "ofac_count",
+          "ofac_unregistered",
           "avg_risk_score",
           "pct_scored"
         ],
@@ -6371,6 +6368,11 @@
             "title": "Imo",
             "type": "integer"
           },
+          "in_registry": {
+            "default": true,
+            "title": "In Registry",
+            "type": "boolean"
+          },
           "ism_manager": {
             "anyOf": [
               {
@@ -6393,6 +6395,17 @@
             ],
             "title": "Kind"
           },
+          "last_heard": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Heard"
+          },
           "lat": {
             "anyOf": [
               {
@@ -6403,6 +6416,11 @@
               }
             ],
             "title": "Lat"
+          },
+          "live": {
+            "default": false,
+            "title": "Live",
+            "type": "boolean"
           },
           "live_name": {
             "anyOf": [
@@ -6615,6 +6633,9 @@
           "risk_score",
           "risk_indicators",
           "ofac_sanctioned",
+          "in_registry",
+          "live",
+          "last_heard",
           "mmsi",
           "live_name",
           "lat",
@@ -6625,6 +6646,413 @@
           "segment"
         ],
         "title": "FleetRow",
+        "type": "object"
+      },
+      "FleetShip": {
+        "description": "A row of the fleet list plus what only the ship's card shows.",
+        "properties": {
+          "call_sign": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Sign"
+          },
+          "class_society": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Society"
+          },
+          "detention_rate_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detention Rate Pct"
+          },
+          "dwt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dwt"
+          },
+          "fetched_ts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched Ts"
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag"
+          },
+          "flag_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag Code"
+          },
+          "gross_tonnage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Tonnage"
+          },
+          "imo": {
+            "title": "Imo",
+            "type": "integer"
+          },
+          "in_registry": {
+            "default": true,
+            "title": "In Registry",
+            "type": "boolean"
+          },
+          "ism_manager": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ism Manager"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "last_heard": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Heard"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "live": {
+            "default": false,
+            "title": "Live",
+            "type": "boolean"
+          },
+          "live_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Name"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "mmsi": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mmsi"
+          },
+          "ofac_sanctioned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ofac Sanctioned"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "owner_ships": {
+            "default": 0,
+            "title": "Owner Ships",
+            "type": "integer"
+          },
+          "paris_mou": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paris Mou"
+          },
+          "pi_club": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pi Club"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "risk_indicators": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Indicators"
+          },
+          "risk_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Score"
+          },
+          "segment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment"
+          },
+          "ship_manager": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ship Manager"
+          },
+          "ship_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ship Name"
+          },
+          "ship_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ship Status"
+          },
+          "ship_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ship Type"
+          },
+          "sog": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sog"
+          },
+          "tokyo_mou": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokyo Mou"
+          },
+          "uscg_targeting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uscg Targeting"
+          },
+          "year_built": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Built"
+          }
+        },
+        "required": [
+          "imo",
+          "ship_name",
+          "flag",
+          "flag_code",
+          "ship_type",
+          "year_built",
+          "gross_tonnage",
+          "dwt",
+          "owner",
+          "ism_manager",
+          "class_society",
+          "pi_club",
+          "detention_rate_pct",
+          "paris_mou",
+          "tokyo_mou",
+          "ship_status",
+          "risk_score",
+          "risk_indicators",
+          "ofac_sanctioned",
+          "in_registry",
+          "live",
+          "last_heard",
+          "mmsi",
+          "live_name",
+          "lat",
+          "lon",
+          "sog",
+          "region",
+          "kind",
+          "segment",
+          "call_sign",
+          "ship_manager",
+          "uscg_targeting",
+          "fetched_ts",
+          "owner_ships"
+        ],
+        "title": "FleetShip",
         "type": "object"
       },
       "FleetSummary": {
@@ -16181,9 +16609,39 @@
     },
     "/api/fleet": {
       "get": {
-        "description": "Filterable, sortable, paginated fleet registry (registry + live AIS join).",
+        "description": "Filterable, sortable, paginated fleet list (registry + sanctioned ships + live AIS).",
         "operationId": "fleet_api_fleet_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "ship_name",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "title": "Order",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
           {
             "in": "query",
             "name": "q",
@@ -16446,36 +16904,6 @@
           },
           {
             "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "ship_name",
-              "title": "Sort",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "order",
-            "required": false,
-            "schema": {
-              "default": "asc",
-              "title": "Order",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "title": "Page",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
             "name": "types",
             "required": false,
             "schema": {
@@ -16537,9 +16965,29 @@
     },
     "/api/fleet/export": {
       "get": {
-        "description": "Download current filtered fleet as CSV.",
+        "description": "Download the filtered fleet as CSV, in the order of the page.",
         "operationId": "fleet_export_api_fleet_export_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "ship_name",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "title": "Order",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "q",
@@ -16842,8 +17290,286 @@
     },
     "/api/fleet/facets": {
       "get": {
-        "description": "Distinct filter values with counts for the Fleet Explorer dropdowns.",
+        "description": "Values of each filter menu with the number of ships each would list.",
         "operationId": "fleet_facets_api_fleet_facets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "flag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Flag"
+            }
+          },
+          {
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner"
+            }
+          },
+          {
+            "in": "query",
+            "name": "class_society",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Class Society"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pi_club",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pi Club"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paris_mou",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Paris Mou"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tokyo_mou",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tokyo Mou"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "segment",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
+            }
+          },
+          {
+            "in": "query",
+            "name": "built_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Built Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "built_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Built Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dwt_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dwt Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dwt_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dwt Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "detention_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Detention Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "risk_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Risk Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "live_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Live Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ofac_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Ofac Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Types"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -16854,6 +17580,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Fleet Facets"
@@ -16902,7 +17638,7 @@
     },
     "/api/fleet/kpis": {
       "get": {
-        "description": "Aggregate risk intelligence KPIs for the fleet registry.\n\nSingle-query summary: total vessels, risk coverage, OFAC count,\nhigh/critical risk counts, avg score among scored vessels.",
+        "description": "Aggregate risk KPIs of the fleet list: registry size, risk bands, sanctioned ships.",
         "operationId": "fleet_kpis_api_fleet_kpis_get",
         "responses": {
           "200": {
@@ -16968,6 +17704,46 @@
           }
         },
         "summary": "Fleet Owner Risk"
+      }
+    },
+    "/api/fleet/{imo}": {
+      "get": {
+        "description": "One ship of the fleet list, with everything its card shows.",
+        "operationId": "fleet_ship_api_fleet__imo__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "imo",
+            "required": true,
+            "schema": {
+              "title": "Imo",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FleetShip"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fleet Ship"
       }
     },
     "/api/health": {

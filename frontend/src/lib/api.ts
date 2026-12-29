@@ -355,6 +355,8 @@ export interface EquasisData {
 
 export type FleetRow = Schemas['FleetRow']
 
+export type FleetShip = Schemas['FleetShip']
+
 export type FleetFacetItem = Schemas['FleetFacetItem']
 
 export type FleetFacets = Schemas['FleetFacets']
@@ -389,7 +391,7 @@ export interface FleetParams {
   page?: number
 }
 
-function fleetUrl(p: FleetParams): string {
+function fleetUrl(p: FleetParams, path = '/api/fleet'): string {
   const q = new URLSearchParams()
   if (p.q) q.set('q', p.q)
   if (p.flag) q.set('flag', p.flag)
@@ -413,7 +415,7 @@ function fleetUrl(p: FleetParams): string {
   if (p.order) q.set('order', p.order)
   if (p.page && p.page > 1) q.set('page', String(p.page))
   const s = q.toString()
-  return `/api/fleet${s ? `?${s}` : ''}`
+  return `${path}${s ? `?${s}` : ''}`
 }
 
 export function useFleet(params: FleetParams) {
@@ -425,17 +427,29 @@ export function useFleet(params: FleetParams) {
   })
 }
 
-export function useFleetFacets() {
+/** Filter menus, each counted under the other filters. Sorting and page do not change them. */
+export function useFleetFacets({ sort: _sort, order: _order, page: _page, ...filters }: FleetParams) {
   return useQuery({
-    queryKey: ['fleet-facets'],
-    queryFn: () => getJSON<FleetFacets>('/api/fleet/facets'),
+    queryKey: ['fleet-facets', filters],
+    queryFn: () => getJSON<FleetFacets>(fleetUrl(filters, '/api/fleet/facets')),
     staleTime: 5 * 60 * 1000,
+    placeholderData: (prev) => prev,
+  })
+}
+
+/** One ship's card. A 404 (not in the fleet list) is an answer, not worth a retry. */
+export function useFleetShip(imo: number | undefined) {
+  return useQuery({
+    queryKey: ['fleet-ship', imo],
+    queryFn: () => getJSON<FleetShip>(`/api/fleet/${imo}`),
+    enabled: imo != null,
+    staleTime: 2 * 60 * 1000,
+    retry: (n, e) => n < 2 && !e.message.startsWith('404'),
   })
 }
 
 export function fleetExportUrl(params: FleetParams): string {
-  const url = fleetUrl(params).replace('/api/fleet', '/api/fleet/export')
-  return url
+  return fleetUrl({ ...params, page: undefined }, '/api/fleet/export')
 }
 
 export function useEquasis(imo: number | null | undefined) {

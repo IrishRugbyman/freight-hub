@@ -7,7 +7,7 @@
 //   tracker   /api/vessels, filtered    AIS fix in the last VISIBLE_HOURS (24 h), then the
 //                                       Ocean-going / Hide-dark toggles
 //   analytics market-summary.total_fleet  fix in the last 3 h, Small segment excluded
-//   fleet     /api/fleet total          Equasis registry rows, live or not
+//   fleet     /api/fleet total          Equasis registry rows and sanctioned ships, live or not
 
 export const DEFAULT_STALE_HOURS = 3
 export const DEFAULT_VISIBLE_HOURS = 24
@@ -21,10 +21,6 @@ export function homeCountQualifier(staleHours: number = DEFAULT_STALE_HOURS): st
 export function analyticsCountQualifier(staleHours: number = DEFAULT_STALE_HOURS): string {
   return `reporting in the last ${staleHours} h, ocean-going only (Small segment excluded)`
 }
-
-/** Qualifier for the fleet-registry total. */
-export const REGISTRY_COUNT_QUALIFIER =
-  'in the Equasis registry, whether or not they are currently transmitting AIS'
 
 export interface TrackerCountInput {
   /** Vessels left after every filter. */

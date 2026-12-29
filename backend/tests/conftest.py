@@ -767,6 +767,16 @@ class _NoLedger:
 
 
 @pytest.fixture(autouse=True)
+def _no_live_registry_writes(monkeypatch) -> None:
+    """The crawler writes to PG ``vessels``: point it at a database that does not exist.
+
+    Two ``_upsert`` tests put "TEST VESSEL" on the live fleet page at every run of the suite,
+    deploys included, until 2026-12-29.
+    """
+    monkeypatch.setattr("registry.crawl._PG_DSN", "dbname=freight_tests_never_write_here")
+
+
+@pytest.fixture(autouse=True)
 def _one_ship_feed(monkeypatch) -> None:
     """Seeded history is all of one feed, however few days ago the real one changed."""
     monkeypatch.setattr("app.common.FEED_SINCE", datetime(2026, 1, 1))

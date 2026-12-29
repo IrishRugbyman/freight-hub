@@ -5,12 +5,15 @@ read-only to discover candidate IMOs, then scrapes Equasis at a polite rate.
 
 Run:
     cd backend
-    python -m registry.crawl [--limit N] [--dry-run] [--sanctions-only]
+    python -m registry.crawl [--limit N] [--dry-run] [--sanctions-only] [--rescore-only]
 
-Priority order per run:
-  1. IMOs currently live that have never been fetched
-  2. Rows with fetch_ok=false older than 7 days
-  3. Rows older than 30 days (stale refresh)
+Priority order per run, among the ships heard now:
+  1. Sanctioned ships without a registry record, then ships whose class society is unknown,
+     together at most half of the run; a ship tried in the last 30 days waits
+  2. IMOs that have never been fetched
+  3. Rows with fetch_ok=false older than 7 days
+  4. Rows older than 30 days (stale refresh)
+Every run ends by recomputing all risk scores (registry/rescore.py).
 """
 
 from __future__ import annotations
@@ -22,18 +25,18 @@ import logging
 import os
 import random
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 import psycopg2
-from app.db import analytics_db_path as _analytics_db_path
 from app.db import query as _db_query
 from app.equasis import EquasisAccountLocked, get_ship_info
 
 from registry.ofac import SanctionsListError, fetch_sanctioned_imos
-from registry.risk import OFAC_INDICATOR
+from registry.rescore import load_event_counts, rescore
+from registry.risk import OFAC_INDICATOR, clean_class_society
 from registry.risk import risk_score as _risk_score
 
 _PG_DSN = os.environ.get("DATABASE_URL", "postgresql:///market_data")
@@ -83,12 +86,13 @@ def _opens_minus_closes(col: str) -> str:
 
 
 def repair_parser_damage(conn: duckdb.DuckDBPyConnection) -> dict[str, int]:
-    """Undo two Equasis parser bugs in rows stored before they were fixed (2026-11-02).
+    """Undo Equasis parser bugs in rows stored before they were fixed.
 
     `strip("()")` ate the closing bracket of qualified flags and ship types
     ("Portugal (MAR", "Bunkering Tanker (LNG"), and some flags carried a stray trailing
-    boolean ("Mozambique False"). Idempotent: once repaired, no row matches again.
-    Runs here because the crawler is the file's sole writer.
+    boolean ("Mozambique False"), until 2026-11-02. Until 2026-12-29 a page without a class table
+    stored a month as the class society; that is emptied, so the crawl reads it again.
+    Idempotent: once repaired, no row matches again. Runs here because the crawler is the file's sole writer.
     """
     fixed: dict[str, int] = {}
     for col in ("flag", "ship_type"):
@@ -98,6 +102,15 @@ def repair_parser_damage(conn: duckdb.DuckDBPyConnection) -> dict[str, int]:
     fixed["flag_bool"] = conn.execute(
         r"UPDATE vessel_registry SET flag = regexp_replace(flag, '\s+(false|true)$', '', 'i') "
         r"WHERE regexp_matches(flag, '\s(false|true)$', 'i')"
+    ).fetchone()[0]
+    societies = conn.execute(
+        "SELECT DISTINCT class_society FROM vessel_registry WHERE class_society IS NOT NULL"
+    ).fetchall()
+    wrong = [v for (v,) in societies if clean_class_society(v) is None]
+    fixed["class_society"] = conn.execute(
+        "UPDATE vessel_registry SET class_society = NULL "
+        "WHERE class_society IN (SELECT unnest(?::VARCHAR[]))",
+        [wrong],
     ).fetchone()[0]
     if any(fixed.values()):
         logger.info("repaired stored parser damage: %s", fixed)
@@ -119,42 +132,55 @@ def priority_order(
     reg_df: pd.DataFrame,
     now: datetime,
     limit: int,
+    sanctioned: set[int] | None = None,
 ) -> list[int]:
     """Return up to limit IMOs in priority order (pure, no I/O).
 
-    reg_df must have columns: imo (int), fetch_ok (bool), fetched_ts (datetime).
+    reg_df must have columns: imo (int), fetch_ok (bool), fetched_ts (datetime), and
+    class_society for the ships whose society is to be read again.
     """
+    sanctioned = sanctioned or set()
     if reg_df.empty:
-        return list(live_imos)[:limit]
+        return sorted(live_imos, key=lambda imo: imo not in sanctioned)[:limit]
 
     reg_by_imo: dict[int, tuple[bool, datetime]] = {}
+    no_class: set[int] = set()
     for row in reg_df.itertuples(index=False):
         imo = int(row.imo)
         ts = pd.Timestamp(row.fetched_ts).to_pydatetime()
         if ts.tzinfo is not None:
             ts = ts.replace(tzinfo=None)
         reg_by_imo[imo] = (bool(row.fetch_ok), ts)
+        if row.fetch_ok and pd.isna(getattr(row, "class_society", "")):
+            no_class.add(imo)
+
+    def waited(imo: int, days: int) -> bool:
+        return (now - reg_by_imo[imo][1]).total_seconds() > days * 86400
+
+    # Ships never fetched fill every run, so without a share of their own these never came up.
+    urgent = [
+        imo
+        for imo in sorted(live_imos & sanctioned)
+        if imo not in reg_by_imo or (not reg_by_imo[imo][0] and waited(imo, _REFRESH_STALE_DAYS))
+    ]
+    urgent += [imo for imo in sorted(live_imos & no_class) if waited(imo, _REFRESH_STALE_DAYS)]
+    urgent = urgent[: limit // 2]
 
     never_fetched = [imo for imo in live_imos if imo not in reg_by_imo]
 
     retry_failed = [
         imo
         for imo in live_imos
-        if imo in reg_by_imo
-        and not reg_by_imo[imo][0]
-        and (now - reg_by_imo[imo][1]).total_seconds() > _RETRY_FAILED_DAYS * 86400
+        if imo in reg_by_imo and not reg_by_imo[imo][0] and waited(imo, _RETRY_FAILED_DAYS)
     ]
 
     stale = [
         imo
         for imo in live_imos
-        if imo in reg_by_imo
-        and reg_by_imo[imo][0]
-        and (now - reg_by_imo[imo][1]).total_seconds() > _REFRESH_STALE_DAYS * 86400
+        if imo in reg_by_imo and reg_by_imo[imo][0] and waited(imo, _REFRESH_STALE_DAYS)
     ]
 
-    candidates = never_fetched + retry_failed + stale
-    return candidates[:limit]
+    return list(dict.fromkeys(urgent + never_fetched + retry_failed + stale))[:limit]
 
 
 def run(
@@ -201,46 +227,12 @@ def run(
 
     try:
         reg_df = reg_conn.execute(
-            "SELECT imo, fetch_ok, fetched_ts, owner FROM vessel_registry"
+            "SELECT imo, fetch_ok, fetched_ts, class_society FROM vessel_registry"
         ).df()
     except Exception:
         reg_df = pd.DataFrame()
 
     now = datetime.now(UTC).replace(tzinfo=None)
-    candidates = priority_order(live_imos, reg_df, now, limit)
-    logger.info(
-        "Crawl plan: %d candidates (limit %d), dry_run=%s",
-        len(candidates),
-        limit,
-        dry_run,
-    )
-
-    # Build single-vessel owner set from current registry state (approximation:
-    # vessels fetched in this run are not yet counted, but score is refreshed next run)
-    if not reg_df.empty and "owner" in reg_df.columns:
-        owner_vc = reg_df.dropna(subset=["owner"])["owner"].value_counts()
-        single_ship_owners: set[str] = set(owner_vc[owner_vc == 1].index.tolist())
-    else:
-        single_ship_owners = set()
-
-    # Load 90-day AIS event counts per IMO from the analytics DB (graceful fallback)
-    # Events are keyed by MMSI; reuse the imo_to_mmsi map already built above.
-    event_counts_by_imo: dict[int, dict[str, int]] = {}
-    try:
-        mmsi_to_imo: dict[int, int] = {v: k for k, v in imo_to_mmsi.items()}
-        cutoff_90 = now - timedelta(days=90)
-        events_df = _db_query(
-            "SELECT mmsi, type, COUNT(*) AS n FROM ais_events "
-            "WHERE start_ts >= ? GROUP BY mmsi, type",
-            [cutoff_90],
-            db=_analytics_db_path(),
-        )
-        for ev_row in events_df.itertuples(index=False):
-            imo = mmsi_to_imo.get(int(ev_row.mmsi))
-            if imo:
-                event_counts_by_imo.setdefault(imo, {})[str(ev_row.type)] = int(ev_row.n)
-    except Exception as exc:
-        logger.debug("Could not load event counts: %s", exc)
 
     # An unreadable list means unknown: the stored flags stay, the crawl goes on, and the
     # run fails at the end so that the alert goes out.
@@ -253,6 +245,14 @@ def run(
         logger.error("sanctions flags not refreshed: %s", exc)
     if sanctioned_imos and not dry_run:
         refresh_sanctions(reg_conn, sanctioned_imos)
+
+    candidates = priority_order(live_imos, reg_df, now, limit, sanctioned_imos)
+    logger.info(
+        "Crawl plan: %d candidates (limit %d), dry_run=%s",
+        len(candidates),
+        limit,
+        dry_run,
+    )
 
     n_new = n_refreshed = n_failed = 0
     existing_imos = set(reg_df["imo"].astype(int).tolist()) if not reg_df.empty else set()
@@ -293,9 +293,7 @@ def run(
                 paris_mou=data.get("paris_mou"),
                 tokyo_mou=data.get("tokyo_mou"),
                 detention_rate_pct=data.get("detention_rate_pct"),
-                event_counts=event_counts_by_imo.get(imo, {}),
-                owner=data.get("owner"),
-                single_ship_owner=bool(data.get("owner") and data["owner"] in single_ship_owners),
+                event_counts={},  # added by the rescoring that ends the job (main),
                 ofac_sanctioned=bool(is_sanctioned),
             )
             mmsi = imo_to_mmsi.get(imo)
@@ -325,6 +323,13 @@ def run(
     reg_conn.close()
     if sanctions_error is not None:
         raise sanctions_error
+
+
+def rescore_only() -> int:
+    """Recompute every score from stored data, without fetching anything from Equasis."""
+    events = load_event_counts(datetime.now(UTC).replace(tzinfo=None))
+    with contextlib.closing(psycopg2.connect(_PG_DSN)) as pg:
+        return rescore(pg, events)
 
 
 def refresh_sanctions(reg_conn: duckdb.DuckDBPyConnection, sanctioned_imos: set[int]) -> int:
@@ -488,8 +493,8 @@ def _upsert_failed(conn: duckdb.DuckDBPyConnection, imo: int, now: datetime) -> 
     )
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+def main() -> None:
+    """The nightly job: crawl, then rescore every ship even when the crawl ended in an error."""
     parser = argparse.ArgumentParser(
         description="Fetch Equasis registry data for live fleet vessels"
     )
@@ -503,8 +508,23 @@ if __name__ == "__main__":
     parser.add_argument(
         "--sanctions-only", action="store_true", help="Refresh the OFAC flags, no Equasis fetch"
     )
+    parser.add_argument(
+        "--rescore-only", action="store_true", help="Recompute the risk scores, no Equasis fetch"
+    )
     args = parser.parse_args()
     if args.sanctions_only:
         refresh_sanctions_only()
+    elif args.rescore_only:
+        rescore_only()
+    elif args.dry_run:
+        run(limit=args.limit, dry_run=True)
     else:
-        run(limit=args.limit, dry_run=args.dry_run)
+        try:
+            run(limit=args.limit)
+        finally:
+            rescore_only()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    main()

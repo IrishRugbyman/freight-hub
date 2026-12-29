@@ -15,6 +15,7 @@ from pathlib import Path
 
 import httpx
 from bs4 import BeautifulSoup
+from registry.risk import clean_class_society
 
 # Load .env from the backend directory (fallback for local dev; systemd uses EnvironmentFile)
 _ENV_FILE = Path(__file__).parent.parent / ".env"
@@ -239,6 +240,28 @@ def _clean_flag(value: str) -> str:
     return _TRAILING_BOOL.sub("", value).strip()
 
 
+def _header(table) -> str:
+    row = table.find("tr")
+    return row.get_text(" ", strip=True)[:120] if row else ""
+
+
+def _class_society(tables: list) -> str | None:
+    """The society in the classification table, or None when the page shows none.
+
+    The table is known by its header. Taking the second table, as before 2026-12-29, stored the
+    month of another table ("November 2026") for the 3,556 ships whose class table was not there.
+    A page with no such header still gets the second table, but never a date or a number.
+    """
+    named = [t for t in tables[1:] if "classification society" in _header(t).lower()]
+    for table in named or tables[1:2]:
+        for row in table.find_all("tr")[1:]:
+            cells = row.find_all("td")
+            society = clean_class_society(cells[0].get_text(strip=True)) if cells else None
+            if society:
+                return society
+    return None
+
+
 def _parse(html: str, imo: int) -> dict:
     soup = BeautifulSoup(html, "html.parser")
     out: dict = {"imo": imo}
@@ -319,13 +342,12 @@ def _parse(html: str, imo: int) -> dict:
             elif "ship manager" in role and "ship_manager" not in out:
                 out["ship_manager"] = name
 
-    # Classification table (second <table>)
-    if len(tables) > 1:
-        rows = tables[1].find_all("tr")
-        if len(rows) > 1:
-            tds = [td.get_text(strip=True) for td in rows[1].find_all("td")]
-            if tds:
-                out["class_society"] = tds[0]
+    class_society = _class_society(tables)
+    if class_society:
+        out["class_society"] = class_society
+    else:
+        # The crawl log is the only place that shows what such a page looks like.
+        logger.info("IMO %s: no class society; tables: %s", imo, [_header(t) for t in tables])
 
     # P&I section: find "P&I Information" h3, locate its collapse container, extract club
     for h3 in soup.find_all("h3"):

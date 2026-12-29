@@ -93,6 +93,38 @@ def test_priority_order_excludes_recent_ok():
     assert result == []
 
 
+def _registry_frame(rows: list[tuple]) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["imo", "fetch_ok", "fetched_ts", "class_society"])
+
+
+def test_priority_order_gives_half_the_run_to_sanctioned_and_unknown_class():
+    from registry.crawl import priority_order
+
+    now = datetime(2026, 12, 29)
+    old, recent = now - timedelta(days=40), now - timedelta(days=10)
+    reg = _registry_frame([
+        (1, False, old, None),  # sanctioned, never read
+        (2, True, old, None),  # class unknown
+        (3, True, recent, None),  # class unknown, but read 10 days ago
+        (4, True, old, "DNV (IACS)"),
+    ])  # fmt: skip
+    live = {1, 2, 3, 4, *range(100, 110)}
+    result = priority_order(live, reg, now, 6, sanctioned={1})
+    assert result[:2] == [1, 2]
+    assert len(result) == 6
+    assert set(result[2:]) <= set(range(100, 110))
+
+
+def test_priority_order_urgent_ships_never_take_more_than_half():
+    from registry.crawl import priority_order
+
+    now = datetime(2026, 12, 29)
+    reg = _registry_frame([(i, True, now - timedelta(days=40), None) for i in range(1, 21)])
+    result = priority_order(set(range(1, 21)) | set(range(100, 120)), reg, now, 10)
+    assert sum(i < 100 for i in result) == 5
+    assert len(set(result)) == 10
+
+
 def test_upsert_idempotent(tmp_path):
     from registry.crawl import _SCHEMA, _upsert
 

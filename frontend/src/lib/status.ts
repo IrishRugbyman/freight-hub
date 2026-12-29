@@ -22,6 +22,7 @@ export const RISK_TEXT: Record<RiskLevel, string> = {
 
 /** Overall vessel risk score (0-100) -> severity text class. */
 export function riskScoreClass(score: number): string {
+  if (score >= 75) return RISK_TEXT.critical
   if (score >= 50) return RISK_TEXT.high
   if (score >= 25) return RISK_TEXT.elevated
   return RISK_TEXT.low

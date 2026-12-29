@@ -398,7 +398,10 @@ class FleetRow(ApiModel):
     risk_score: int | None = None
     risk_indicators: list[str] | None = None
     ofac_sanctioned: bool | None = None
-    # Live fields (None when vessel not currently tracked)
+    in_registry: bool = True  # False: sanctioned ship without an Equasis page
+    # AIS fields. Position, speed and region only when heard in the last 24 h
+    live: bool = False  # heard in the last 3 h
+    last_heard: str | None = None
     mmsi: int | None = None
     live_name: str | None = None
     lat: float | None = None
@@ -407,6 +410,16 @@ class FleetRow(ApiModel):
     region: str | None = None
     kind: str | None = None
     segment: str | None = None
+
+
+class FleetShip(FleetRow):
+    """A row of the fleet list plus what only the ship's card shows."""
+
+    call_sign: str | None = None
+    ship_manager: str | None = None
+    uscg_targeting: str | None = None
+    fetched_ts: str | None = None  # when Equasis was read
+    owner_ships: int = 0  # registry ships with the same registered owner, this one included
 
 
 class OwnerRiskItem(ApiModel):
@@ -553,7 +566,6 @@ class FleetFacets(ApiModel):
     pi_clubs: list[FleetFacetItem]
     paris_mou: list[FleetFacetItem]
     tokyo_mou: list[FleetFacetItem]
-    owners: list[FleetFacetItem]
 
 
 class FleetSummary(ApiModel):
@@ -746,7 +758,8 @@ class FleetKPIs(ApiModel):
     elevated: int  # risk_score >= 25
     high_risk: int  # risk_score >= 50
     critical: int  # risk_score >= 75
-    ofac_count: int
+    ofac_count: int  # every sanctioned vessel we know, in the registry or not
+    ofac_unregistered: int  # of which without an Equasis page
     avg_risk_score: float | None  # among scored vessels
     pct_scored: float  # scored / total_registry
 

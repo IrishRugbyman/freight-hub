@@ -4,6 +4,45 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-29 - Fleet: scores that hold, search by MMSI, every sanctioned ship, a card per ship
+
+**Risk scores were wrong for a third of the registry.** Three faults: an insurer written another way ("The West of  England",
+two Japanese and Luxembourg clubs) counted as a poor one on 2,660 ships; a month ("March 2019") was read as the class
+society of 3,556; "single-vessel owner" was worth 8 points but looked at the ships stored before the one being read,
+so it marked owners of two ships or more (1,107 of 1,110). Counted properly, 70% of ships have a single-ship owner, and they
+are sanctioned less often (0.79%) than those of owners with four or more (2.23%), so it is no longer an indicator. A misread
+class is now empty and scores nothing; the parser finds the table by its header, and logs the headers when there is none. The real layout of those pages is still unseen: the next
+crawl's log will show it.
+
+**Scores no longer freeze.** They dated from the day Equasis was read: 2,136 ships claimed events "in last 90 days" from a
+reading over 90 days old. `registry/rescore.py` recomputes all of them every night in 3 s, without a request to Equasis. GPS
+jumps are left out (2,500 a week from the old feed, 1 a day since 28 December) and a ship-to-ship transfer counts once per
+partner (one ship had 1,904 rows).
+
+| | before | after |
+|---|---|---|
+| Average score | 26.8 | 16.7 |
+| 25 or more | 7,029 | 4,057 (270 of them sanctioned ships newly listed) |
+| 50 or more | 2,934 | 1,740 (same) |
+| 75 or more | 896 | 709 (same) |
+| Sanctioned ships shown | 180 | 450 |
+
+**Bugs, reproduced on the live site first.** MMSI search found nothing; the Fleet link in the menu cleared the address but not
+the filter; a server failure or a page past the end said the registry was still being filled; Next opened a page scrolled
+to its bottom; the flag menu said 2,358 for a list of 1,676; a space after a name lost ships.
+
+**Speed.** Filtering and sorting moved from pandas to PostgreSQL (`app/fleet.py`). On the server: a page 0.41 to 0.17 s, with a
+risk filter 0.22 to 0.11, menus 0.15 to 0.13 (now counted under the other filters), CSV 0.5 s.
+
+**New.** A card per ship, with an address to share: reasons of the score, managers, owner's other ships, inspections, last
+heard. "3 d ago" instead of "offline". Filters for DWT, year built, insurer and class. The 270 sanctioned ships without an
+Equasis page are listed with what AIS says, and each night up to half of the crawl goes to them. On a phone the filters fold:
+11 ships on the first screen instead of 2.
+
+**Tests wrote to the live registry.** Two tests of the crawler inserted IMO 1234567 ("TEST VESSEL") and 9999999 in
+`market_data.vessels` at every run, deploys included, and the page showed them. `tests/conftest.py` now points the crawler at
+a database that does not exist.
+
 ## 2026-12-29 - Pipelines: every line of Global Energy Monitor, dated statuses
 
 **5,426 pipelines, up from 662.** Global Energy Monitor (GEM, CC BY 4.0) publishes 5,362 gas and oil lines with a route (gas October 2026, oil June 2026), 1,786 of the rows now shown touching

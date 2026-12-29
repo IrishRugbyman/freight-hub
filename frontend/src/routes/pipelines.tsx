@@ -1,6 +1,7 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { usePipelines, type PipelineSegment } from '@/lib/api'
+import { useQueryText } from '@/lib/useQueryText'
 import { SkeletonListRows } from '@/components/ui/skeleton'
 import {
   countStages, filterPipelines, findPipeline, parsePipelineSearch, type CommodityFilter, type PipelineSearch, type StateFilter,
@@ -52,31 +53,6 @@ const STATES = [
 const VIEWS = [{ value: 'list', label: 'Pipelines' }, { value: 'events', label: 'Events' }] as const
 
 const number = (n: number) => n.toLocaleString('en-US')
-
-/** The search box types at full speed; the address follows once typing pauses. */
-function useQueryText(fromAddress: string, write: (q: string) => void) {
-  const [q, setQ] = useState(fromAddress)
-  const inAddress = useRef(fromAddress)
-
-  // Back, forward or a link changed the address.
-  useEffect(() => {
-    if (fromAddress !== inAddress.current) {
-      inAddress.current = fromAddress
-      setQ(fromAddress)
-    }
-  }, [fromAddress])
-
-  useEffect(() => {
-    if (q === inAddress.current) return
-    const t = setTimeout(() => {
-      inAddress.current = q
-      write(q)
-    }, 300)
-    return () => clearTimeout(t)
-  }, [q, write])
-
-  return [q, setQ] as const
-}
 
 function PipelinesPage() {
   const search = Route.useSearch()

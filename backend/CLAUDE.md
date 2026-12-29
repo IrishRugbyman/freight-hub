@@ -75,6 +75,16 @@ there (`app/portwatch.py`).
 nightly crawl exits 1 after its fetches so the alert goes out. Never turn that into an empty set, which reads as
 "all clear". By hand, without touching Equasis: `python -m registry.crawl --sanctions-only`.
 
+**Risk scores** are recomputed for every registry ship at the end of each nightly crawl (`registry/rescore.py`), whatever
+the crawl did: the 90-day events move every day, an Equasis page is read once in months. By hand, without touching
+Equasis: `python -m registry.crawl --rescore-only` (3 s). GPS jumps are not scored (artefact of the old feed, 2,500 a
+week in November and December 2026), a ship-to-ship transfer counts once per partner, and a single-ship owner is no
+indicator (70% of the registry). Each night at most half of the fetches go to sanctioned ships without a page.
+
+**Fleet page** (`app/fleet.py`): one SQL statement per answer over registry ships plus every sanctioned one; the live
+ships go in as one JSON text (as arrays, psycopg2 alone took 0.15 s). A new filter is a field of `FleetFilters` and a
+line of `_CONDITIONS`; the list, its menus, its CSV and their counts follow.
+
 ## Middleware and serving conventions
 
 - `slowapi` limiter, 240/minute per IP, 429 JSON body.

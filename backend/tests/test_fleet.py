@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import duckdb
 import pytest
@@ -1127,13 +1127,13 @@ def test_fleet_types_applies_to_csv_export(tmp_path, monkeypatch):
     assert "REGISTRY ONLY" not in r.text
 
 
-def test_type_group_clause_does_not_match_offshore_as_ore():
-    from app.fleet import type_group_clause
+def test_type_patterns_do_not_match_offshore_as_ore():
+    from app.fleet import type_patterns
 
-    clause, patterns = type_group_clause("bulk")
+    patterns, kinds = type_patterns("bulk")
     assert "%ore%" not in patterns
-    assert clause.count("ILIKE") == len(patterns)
-    assert type_group_clause(None) is None
+    assert kinds == ["bulk"]
+    assert type_patterns(None) is None
 
 
 # ---- ofac_only filter ----
@@ -1195,3 +1195,157 @@ def test_fleet_ofac_only_applies_to_csv_export(tmp_path, monkeypatch):
     text = client.get("/api/fleet/export?ofac_only=true").text
     assert "LISTED TANKER" in text and "LISTED BOXSHIP" in text
     assert "CRITICAL UNLISTED" not in text and "NEVER CHECKED" not in text
+
+
+# ---- search, pages, menus, sanctioned ships without a registry page, ship card ----
+
+
+def _add_sanctioned_without_page(monkeypatch) -> None:
+    """The usual ships plus a sanctioned tanker Equasis never gave us, known from AIS only."""
+    setup_pg_vessels(
+        monkeypatch,
+        [
+            *_REG_ROWS,
+            {
+                "imo": 9666666,
+                "mmsi": 5005,
+                "ais_name": "SHADOW ONE",
+                "kind": "tanker",
+                "segment": "Aframax",
+                "ais_last_seen": _NOW - timedelta(days=3),
+                "ofac_sanctioned": True,
+                "fetch_ok": False,
+            },
+        ],
+    )
+
+
+def test_fleet_search_by_mmsi_finds_a_live_ship(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    assert _names(client.get("/api/fleet?q=1001")) == {"ALPHA VLCC"}
+
+
+def test_fleet_search_by_mmsi_finds_a_ship_not_heard_now(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    _add_sanctioned_without_page(monkeypatch)
+    assert _names(client.get("/api/fleet?q=5005")) == {"SHADOW ONE"}
+
+
+@pytest.mark.parametrize("q", ["%", "_", "\\"])
+def test_fleet_search_takes_sql_wildcards_literally(tmp_path, monkeypatch, q):
+    client = _make_client(tmp_path, monkeypatch)
+    assert client.get("/api/fleet", params={"q": q}).json()["total"] == 0
+
+
+def test_fleet_search_ignores_spaces_around_the_text(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    assert _names(client.get("/api/fleet", params={"q": "  beta  bulk "})) == {"BETA BULK"}
+    assert client.get("/api/fleet", params={"q": "   "}).json()["total"] == 4
+
+
+def test_fleet_page_past_the_end_gives_the_last_page(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.fleet._PAGE_SIZE", 3)
+    client = _make_client(tmp_path, monkeypatch)
+    body = client.get("/api/fleet?page=5000").json()
+    assert (body["page"], body["total"], len(body["rows"])) == (2, 4, 1)
+    first = client.get("/api/fleet?page=1").json()
+    assert {r["imo"] for r in first["rows"]}.isdisjoint({r["imo"] for r in body["rows"]})
+
+
+def test_fleet_no_match_is_an_empty_first_page(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    body = client.get("/api/fleet?q=zzzz&page=3").json()
+    assert (body["total"], body["page"], body["rows"]) == (0, 1, [])
+
+
+def test_fleet_ship_sent_by_two_mmsis_is_listed_once(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    con = duckdb.connect(str(tmp_path / "ais.duckdb"))
+    con.execute(
+        "INSERT INTO live_positions SELECT * REPLACE (2002 AS mmsi, updated_ts - INTERVAL 1 HOUR "
+        "AS updated_ts) FROM live_positions WHERE mmsi = 1001"
+    )
+    con.close()
+    rows = client.get("/api/fleet?flag=Liberia").json()["rows"]
+    assert [r["mmsi"] for r in rows] == [1001]
+
+
+@pytest.mark.parametrize("query", ["", "types=tanker", "live_only=true", "risk_min=0", "q=a"])
+def test_fleet_menu_counts_match_the_lists_they_open(tmp_path, monkeypatch, query):
+    client = _make_client(tmp_path, monkeypatch)
+    facets = client.get(f"/api/fleet/facets?{query}").json()
+    for menu, param in [("flags", "flag"), ("pi_clubs", "pi_club"), ("tokyo_mou", "tokyo_mou")]:
+        for item in facets[menu]:
+            got = client.get(f"/api/fleet?{query}", params={param: item["value"]} | dict(
+                p.split("=") for p in query.split("&") if p))  # fmt: skip
+            assert got.json()["total"] == item["count"], (menu, item)
+
+
+def test_fleet_menu_ignores_its_own_choice_but_not_the_others(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    facets = client.get("/api/fleet/facets?flag=Liberia").json()
+    assert {f["value"] for f in facets["flags"]} == {
+        "Liberia", "Barbados", "Marshall Islands", "Panama",
+    }  # fmt: skip
+    assert facets["paris_mou"] == [{"value": "White", "count": 1}]
+
+
+def test_fleet_lists_a_sanctioned_ship_without_registry_page(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    _add_sanctioned_without_page(monkeypatch)
+    [row] = client.get("/api/fleet?ofac_only=true&types=tanker,bulk").json()["rows"]
+    assert (row["ship_name"], row["in_registry"], row["risk_score"]) == ("SHADOW ONE", False, 100)
+    assert (row["live"], row["segment"]) == (False, "Aframax")
+    assert row["last_heard"] == (_NOW - timedelta(days=3)).isoformat()
+    assert client.get("/api/fleet?ofac_only=true&types=bulk").json()["total"] == 0
+    kpis = client.get("/api/fleet/kpis").json()
+    assert (kpis["ofac_count"], kpis["ofac_unregistered"], kpis["total_registry"]) == (1, 1, 4)
+
+
+@pytest.mark.parametrize(
+    ("tile", "risk_min"), [("elevated", 25), ("high_risk", 50), ("critical", 75)]
+)
+def test_fleet_risk_tiles_count_the_list_they_open(tmp_path, monkeypatch, tile, risk_min):
+    client = _make_kpi_client(tmp_path, monkeypatch)
+    listed = client.get(f"/api/fleet?types=all&risk_min={risk_min}").json()["total"]
+    assert client.get("/api/fleet/kpis").json()[tile] == listed
+
+
+def test_fleet_live_means_heard_within_three_hours(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    con = duckdb.connect(str(tmp_path / "ais.duckdb"))
+    con.execute(
+        "UPDATE live_positions SET updated_ts = updated_ts - INTERVAL 5 HOUR WHERE mmsi = 1002"
+    )
+    con.close()
+    rows = {r["ship_name"]: r for r in client.get("/api/fleet").json()["rows"]}
+    assert rows["ALPHA VLCC"]["live"] is True
+    assert rows["BETA BULK"]["live"] is False
+    assert rows["BETA BULK"]["lat"] == pytest.approx(1.2)  # still on the map for 24 h
+    assert _names(client.get("/api/fleet?live_only=true")) == {"ALPHA VLCC"}
+    by_heard = client.get("/api/fleet?sort=last_heard&order=desc").json()["rows"]
+    assert [r["ship_name"] for r in by_heard[:2]] == ["ALPHA VLCC", "BETA BULK"]
+
+
+def test_fleet_ship_card(tmp_path, monkeypatch):
+    client = _make_client(tmp_path, monkeypatch)
+    ship = client.get("/api/fleet/9111111").json()
+    assert (ship["ship_manager"], ship["call_sign"], ship["owner_ships"]) == (
+        "OCEAN ISM",
+        "A1A1A1",
+        2,
+    )
+    assert ship["live"] is True
+    assert client.get("/api/fleet/9555555").status_code == 404  # no page, not sanctioned
+    assert client.get("/api/fleet/1").status_code == 404
+
+
+def test_fleet_csv_has_the_ships_and_order_of_the_page(tmp_path, monkeypatch):
+    import csv
+
+    client = _make_client(tmp_path, monkeypatch)
+    query = "sort=dwt&order=desc&built_min=2005"
+    rows = list(csv.DictReader(client.get(f"/api/fleet/export?{query}").text.splitlines()))
+    page = client.get(f"/api/fleet?{query}").json()["rows"]
+    assert [r["imo"] for r in rows] == [str(r["imo"]) for r in page]
+    assert rows[0]["dwt"] == "310000"

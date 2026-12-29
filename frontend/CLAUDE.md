@@ -87,6 +87,12 @@ Pass MMSIs around, not `Vessel` objects: a stored object is a frozen copy. How a
 through `lib/trackerUrl.ts`; the address is read once on arrival, then only written. Ship names are over-the-air text:
 `escapeHtml` them in any Leaflet HTML.
 
+## Fleet page
+
+`routes/fleet.tsx` composes `routes/fleet/-*.tsx`. The address is the only state: filters, sorting, page and open card
+(`ship`) are read from it, `lib/fleet.ts` (tested) parses it and `lib/useQueryText.ts` is the search box that follows it
+(shared with the pipelines page). Never keep a filter in component state: a menu link then clears one and not the other.
+
 ## Pipelines page
 
 `routes/pipelines.tsx` composes `routes/pipelines/-*.tsx`; search, labels and address are in `lib/pipelines.ts` (tested),

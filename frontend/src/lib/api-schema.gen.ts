@@ -1721,7 +1721,7 @@ export interface paths {
         };
         /**
          * Fleet
-         * @description Filterable, sortable, paginated fleet registry (registry + live AIS join).
+         * @description Filterable, sortable, paginated fleet list (registry + sanctioned ships + live AIS).
          */
         get: operations["fleet_api_fleet_get"];
         put?: never;
@@ -1764,7 +1764,7 @@ export interface paths {
         };
         /**
          * Fleet Export
-         * @description Download current filtered fleet as CSV.
+         * @description Download the filtered fleet as CSV, in the order of the page.
          */
         get: operations["fleet_export_api_fleet_export_get"];
         put?: never;
@@ -1784,7 +1784,7 @@ export interface paths {
         };
         /**
          * Fleet Facets
-         * @description Distinct filter values with counts for the Fleet Explorer dropdowns.
+         * @description Values of each filter menu with the number of ships each would list.
          */
         get: operations["fleet_facets_api_fleet_facets_get"];
         put?: never;
@@ -1827,10 +1827,7 @@ export interface paths {
         };
         /**
          * Fleet Kpis
-         * @description Aggregate risk intelligence KPIs for the fleet registry.
-         *
-         *     Single-query summary: total vessels, risk coverage, OFAC count,
-         *     high/critical risk counts, avg score among scored vessels.
+         * @description Aggregate risk KPIs of the fleet list: registry size, risk bands, sanctioned ships.
          */
         get: operations["fleet_kpis_api_fleet_kpis_get"];
         put?: never;
@@ -1856,6 +1853,26 @@ export interface paths {
          *     Returns top_n owners by avg risk score (clamped 1-100).
          */
         get: operations["fleet_owner_risk_api_fleet_owner_risk_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fleet/{imo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fleet Ship
+         * @description One ship of the fleet list, with everything its card shows.
+         */
+        get: operations["fleet_ship_api_fleet__imo__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4091,8 +4108,6 @@ export interface components {
             class_societies: components["schemas"]["FleetFacetItem"][];
             /** Flags */
             flags: components["schemas"]["FleetFacetItem"][];
-            /** Owners */
-            owners: components["schemas"]["FleetFacetItem"][];
             /** Paris Mou */
             paris_mou: components["schemas"]["FleetFacetItem"][];
             /** Pi Clubs */
@@ -4178,6 +4193,8 @@ export interface components {
             high_risk: number;
             /** Ofac Count */
             ofac_count: number;
+            /** Ofac Unregistered */
+            ofac_unregistered: number;
             /** Pct Scored */
             pct_scored: number;
             /** Scored */
@@ -4213,12 +4230,24 @@ export interface components {
             gross_tonnage: number | null;
             /** Imo */
             imo: number;
+            /**
+             * In Registry
+             * @default true
+             */
+            in_registry: boolean;
             /** Ism Manager */
             ism_manager: string | null;
             /** Kind */
             kind: string | null;
+            /** Last Heard */
+            last_heard: string | null;
             /** Lat */
             lat: number | null;
+            /**
+             * Live
+             * @default false
+             */
+            live: boolean;
             /** Live Name */
             live_name: string | null;
             /** Lon */
@@ -4251,6 +4280,91 @@ export interface components {
             sog: number | null;
             /** Tokyo Mou */
             tokyo_mou: string | null;
+            /** Year Built */
+            year_built: number | null;
+        };
+        /**
+         * FleetShip
+         * @description A row of the fleet list plus what only the ship's card shows.
+         */
+        FleetShip: {
+            /** Call Sign */
+            call_sign: string | null;
+            /** Class Society */
+            class_society: string | null;
+            /** Detention Rate Pct */
+            detention_rate_pct: number | null;
+            /** Dwt */
+            dwt: number | null;
+            /** Fetched Ts */
+            fetched_ts: string | null;
+            /** Flag */
+            flag: string | null;
+            /** Flag Code */
+            flag_code: string | null;
+            /** Gross Tonnage */
+            gross_tonnage: number | null;
+            /** Imo */
+            imo: number;
+            /**
+             * In Registry
+             * @default true
+             */
+            in_registry: boolean;
+            /** Ism Manager */
+            ism_manager: string | null;
+            /** Kind */
+            kind: string | null;
+            /** Last Heard */
+            last_heard: string | null;
+            /** Lat */
+            lat: number | null;
+            /**
+             * Live
+             * @default false
+             */
+            live: boolean;
+            /** Live Name */
+            live_name: string | null;
+            /** Lon */
+            lon: number | null;
+            /** Mmsi */
+            mmsi: number | null;
+            /** Ofac Sanctioned */
+            ofac_sanctioned: boolean | null;
+            /** Owner */
+            owner: string | null;
+            /**
+             * Owner Ships
+             * @default 0
+             */
+            owner_ships: number;
+            /** Paris Mou */
+            paris_mou: string | null;
+            /** Pi Club */
+            pi_club: string | null;
+            /** Region */
+            region: string | null;
+            /** Risk Indicators */
+            risk_indicators: string[] | null;
+            /** Risk Score */
+            risk_score: number | null;
+            /** Segment */
+            segment: string | null;
+            /** Ship Manager */
+            ship_manager: string | null;
+            /** Ship Name */
+            ship_name: string | null;
+            /** Ship Status */
+            ship_status: string | null;
+            /** Ship Type */
+            ship_type: string | null;
+            /** Sog */
+            sog: number | null;
+            /** Tokyo Mou */
+            tokyo_mou: string | null;
+            /** Uscg Targeting */
+            uscg_targeting: string | null;
             /** Year Built */
             year_built: number | null;
         };
@@ -8086,6 +8200,9 @@ export interface operations {
     fleet_api_fleet_get: {
         parameters: {
             query?: {
+                sort?: string;
+                order?: string;
+                page?: number;
                 q?: string | null;
                 flag?: string | null;
                 owner?: string | null;
@@ -8103,9 +8220,6 @@ export interface operations {
                 risk_min?: number | null;
                 live_only?: boolean;
                 ofac_only?: boolean;
-                sort?: string;
-                order?: string;
-                page?: number;
                 types?: string | null;
             };
             header?: never;
@@ -8157,6 +8271,8 @@ export interface operations {
     fleet_export_api_fleet_export_get: {
         parameters: {
             query?: {
+                sort?: string;
+                order?: string;
                 q?: string | null;
                 flag?: string | null;
                 owner?: string | null;
@@ -8204,7 +8320,26 @@ export interface operations {
     };
     fleet_facets_api_fleet_facets_get: {
         parameters: {
-            query?: never;
+            query?: {
+                q?: string | null;
+                flag?: string | null;
+                owner?: string | null;
+                class_society?: string | null;
+                pi_club?: string | null;
+                paris_mou?: string | null;
+                tokyo_mou?: string | null;
+                kind?: string | null;
+                segment?: string | null;
+                built_min?: number | null;
+                built_max?: number | null;
+                dwt_min?: number | null;
+                dwt_max?: number | null;
+                detention_min?: number | null;
+                risk_min?: number | null;
+                live_only?: boolean;
+                ofac_only?: boolean;
+                types?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8218,6 +8353,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FleetFacets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8292,6 +8436,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnerRiskResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fleet_ship_api_fleet__imo__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                imo: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetShip"];
                 };
             };
             /** @description Validation Error */
