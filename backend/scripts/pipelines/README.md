@@ -9,7 +9,9 @@ EIA/AER/CER ArcGIS, Rextag). Run them from `backend/`:
 ```
 
 Every script resolves `data/` from its own location, so the working directory does not
-matter. Run the DuckDB writers while the analytics batch job is not holding the write lock.
+matter. Writers go through `_analytics_db.connect_for_write`, which waits for the hourly job: that job
+swaps in its own copy of the file, so a write made while it runs is lost without an error (16 routes
+on 2026-06-22). Never open the file for writing any other way.
 
 | Script | Source | Table in `freight_analytics.duckdb` |
 |---|---|---|

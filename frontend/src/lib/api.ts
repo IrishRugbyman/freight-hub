@@ -1189,7 +1189,11 @@ export function useShadowFleet(days = 7, limit = 50) {
 // Phase 54: Pipeline disruption layer
 export type PipelineSegment = Schemas['PipelineSegment']
 
+export type PipelineEvent = Schemas['PipelineEvent']
+
 export type PipelinesResponse = Schemas['PipelinesResponse']
+
+export type PipelineFlowResponse = Schemas['PipelineFlowResponse']
 
 export function usePipelines(disruptedOnly = true, enabled = true) {
   return useQuery({
@@ -1198,6 +1202,15 @@ export function usePipelines(disruptedOnly = true, enabled = true) {
     staleTime: 60 * 60_000,
     refetchInterval: 60 * 60_000,
     enabled,
+  })
+}
+
+/** Daily measured gas flow of one pipeline; only for those with a `flow` summary. */
+export function usePipelineFlow(id: string) {
+  return useQuery({
+    queryKey: ['pipeline-flow', id],
+    queryFn: () => getJSON<PipelineFlowResponse>(`/api/pipelines/${encodeURIComponent(id)}/flow`),
+    staleTime: 60 * 60_000,
   })
 }
 

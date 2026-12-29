@@ -8470,8 +8470,199 @@
         "title": "OwnerRiskResponse",
         "type": "object"
       },
+      "PipelineEvent": {
+        "properties": {
+          "capacity_bcm_yr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Bcm Yr"
+          },
+          "capacity_mbd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Mbd"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "type",
+          "start",
+          "end",
+          "capacity_bcm_yr",
+          "capacity_mbd",
+          "description"
+        ],
+        "title": "PipelineEvent",
+        "type": "object"
+      },
+      "PipelineFlowResponse": {
+        "properties": {
+          "dates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "net_gwh_d": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Net Gwh D",
+            "type": "array"
+          },
+          "where": {
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "where",
+          "dates",
+          "net_gwh_d"
+        ],
+        "title": "PipelineFlowResponse",
+        "type": "object"
+      },
+      "PipelineFlowSummary": {
+        "description": "Measured gas flow. Negative = against the pipeline's usual direction.",
+        "properties": {
+          "latest_date": {
+            "title": "Latest Date",
+            "type": "string"
+          },
+          "week_gwh_d": {
+            "title": "Week Gwh D",
+            "type": "number"
+          },
+          "where": {
+            "title": "Where",
+            "type": "string"
+          },
+          "year_ago_gwh_d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year Ago Gwh D"
+          }
+        },
+        "required": [
+          "where",
+          "latest_date",
+          "week_gwh_d",
+          "year_ago_gwh_d"
+        ],
+        "title": "PipelineFlowSummary",
+        "type": "object"
+      },
+      "PipelineLostCapacity": {
+        "description": "Capacity of lines that went offline since a date and have not come back.",
+        "properties": {
+          "counted": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Counted",
+            "type": "array"
+          },
+          "gas_bcm_yr": {
+            "title": "Gas Bcm Yr",
+            "type": "number"
+          },
+          "left_out": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "oil_mbd": {
+            "title": "Oil Mbd",
+            "type": "number"
+          },
+          "since": {
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "gas_bcm_yr",
+          "oil_mbd",
+          "counted",
+          "left_out"
+        ],
+        "title": "PipelineLostCapacity",
+        "type": "object"
+      },
       "PipelineSegment": {
         "properties": {
+          "also_listed_as": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Also Listed As",
+            "type": "array"
+          },
           "capacity_bcfd": {
             "anyOf": [
               {
@@ -8504,6 +8695,17 @@
               }
             ],
             "title": "Capacity Mbd"
+          },
+          "commercial_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial State"
           },
           "commodity": {
             "title": "Commodity",
@@ -8569,13 +8771,69 @@
             ],
             "title": "End Lon"
           },
+          "events": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PipelineEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "flow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineFlowSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "from_country": {
             "title": "From Country",
+            "type": "string"
+          },
+          "geometry": {
+            "default": "none",
+            "title": "Geometry",
             "type": "string"
           },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "in_service": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Service"
+          },
+          "last_evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Evidence"
+          },
+          "length_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length Km"
           },
           "length_miles": {
             "anyOf": [
@@ -8588,9 +8846,28 @@
             ],
             "title": "Length Miles"
           },
+          "merged_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Merged Ids",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "operator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator"
           },
           "owner": {
             "anyOf": [
@@ -8663,6 +8940,14 @@
           "to_country": {
             "title": "To Country",
             "type": "string"
+          },
+          "transit_countries": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Transit Countries",
+            "type": "array"
           }
         },
         "required": [
@@ -8674,6 +8959,7 @@
           "capacity_bcm_yr",
           "from_country",
           "to_country",
+          "transit_countries",
           "start_lat",
           "start_lon",
           "end_lat",
@@ -8681,12 +8967,22 @@
           "disruption_description",
           "disruption_event_type",
           "disruption_since",
+          "operator",
+          "length_km",
+          "in_service",
+          "commercial_state",
+          "last_evidence",
           "owner",
           "length_miles",
           "states_served",
           "capacity_bcfd",
           "data_source",
-          "route_coords"
+          "geometry",
+          "route_coords",
+          "merged_ids",
+          "also_listed_as",
+          "events",
+          "flow"
         ],
         "title": "PipelineSegment",
         "type": "object"
@@ -8701,6 +8997,9 @@
             "title": "Disrupted Only",
             "type": "boolean"
           },
+          "lost_capacity": {
+            "$ref": "#/components/schemas/PipelineLostCapacity"
+          },
           "pipelines": {
             "items": {
               "$ref": "#/components/schemas/PipelineSegment"
@@ -8708,17 +9007,13 @@
             "title": "Pipelines",
             "type": "array"
           },
+          "routes_loaded": {
+            "title": "Routes Loaded",
+            "type": "boolean"
+          },
           "total_offline": {
             "title": "Total Offline",
             "type": "integer"
-          },
-          "total_offline_bcm": {
-            "title": "Total Offline Bcm",
-            "type": "number"
-          },
-          "total_offline_mbd": {
-            "title": "Total Offline Mbd",
-            "type": "number"
           },
           "total_reduced": {
             "title": "Total Reduced",
@@ -8728,10 +9023,10 @@
         "required": [
           "as_of",
           "disrupted_only",
+          "routes_loaded",
           "total_offline",
           "total_reduced",
-          "total_offline_mbd",
-          "total_offline_bcm",
+          "lost_capacity",
           "pipelines"
         ],
         "title": "PipelinesResponse",
@@ -16889,7 +17184,7 @@
     },
     "/api/pipelines": {
       "get": {
-        "description": "Pipeline segments for the map layer and table.\n\nBy default returns only disrupted pipelines (offline + reduced, ~37 rows).\nPass disrupted_only=false for all pipelines: 618 World Monitor globals + 104\nRexTag US domestic FERC gas pipelines (no GPS coords, table-only).\nWorld Monitor records that match RexTag are enriched with owner/length/states.\nData sources: World Monitor (CC-BY 4.0) + RexTag.com (public informational pages).",
+        "description": "Pipelines for the map and the table; offline and reduced ones only by default.\n\n``disrupted_only=false`` returns all: the World Monitor registry (CC-BY 4.0) with double\nrecords folded together, plus the US gas pipelines only RexTag lists. Routes, events and\nflows are extras: if one fails to load, the rest is served, the gap is logged and the next\nrequest after a minute tries again. Without the registry the answer is 503, never an empty\nlist.",
         "operationId": "get_pipelines_api_pipelines_get",
         "parameters": [
           {
@@ -16926,6 +17221,46 @@
           }
         },
         "summary": "Get Pipelines"
+      }
+    },
+    "/api/pipelines/{pipeline_id}/flow": {
+      "get": {
+        "description": "Daily measured gas flow of one pipeline, all the history we hold (ENTSOG).",
+        "operationId": "get_pipeline_flow_api_pipelines__pipeline_id__flow_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pipeline_id",
+            "required": true,
+            "schema": {
+              "title": "Pipeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineFlowResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Pipeline Flow"
       }
     },
     "/api/replay": {

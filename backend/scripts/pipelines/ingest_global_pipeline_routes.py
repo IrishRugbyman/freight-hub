@@ -25,6 +25,8 @@ import sys
 import time
 from pathlib import Path
 
+from _analytics_db import connect_for_write
+
 from quant_lib.freight import haversine_km
 
 ANALYTICS_DB = Path(__file__).resolve().parents[2] / "data" / "freight_analytics.duckdb"
@@ -476,7 +478,6 @@ def route_rextag_by_name(slugs: list[dict]) -> list[dict]:
 
 
 def main():
-    import duckdb
 
     print("=== Global Pipeline Route Ingest (OSM Overpass) ===\n", flush=True)
 
@@ -490,7 +491,7 @@ def main():
     print(f"  {len(unrouted_rt)} RexTag-only pipelines without routes")
 
     # Check what already exists in global_pipeline_routes (for idempotency)
-    con = duckdb.connect(str(ANALYTICS_DB))
+    con = connect_for_write(ANALYTICS_DB)
     con.execute("""
         CREATE TABLE IF NOT EXISTS global_pipeline_routes (
             wm_id        TEXT PRIMARY KEY,
@@ -561,7 +562,7 @@ def main():
 
         # Flush to DuckDB immediately (idempotent; avoids losing work on interrupt)
         if region_results:
-            con_tmp = duckdb.connect(str(ANALYTICS_DB))
+            con_tmp = connect_for_write(ANALYTICS_DB)
             for r in region_results:
                 try:
                     con_tmp.execute(
@@ -597,7 +598,7 @@ def main():
             r.setdefault("snap_km_start", 0.0)
             r.setdefault("snap_km_end", 0.0)
         if rt_results:
-            con_rt = duckdb.connect(str(ANALYTICS_DB))
+            con_rt = connect_for_write(ANALYTICS_DB)
             for r in rt_results:
                 try:
                     con_rt.execute(

@@ -33,6 +33,7 @@ import urllib.request
 from pathlib import Path
 
 import duckdb
+from _analytics_db import connect_for_write
 
 from quant_lib.freight import haversine_km
 
@@ -263,7 +264,7 @@ def main() -> None:
 
     print("=== AER Pipeline Routes Ingest ===\n")
 
-    con = duckdb.connect(args.db)
+    con = connect_for_write(args.db)
     _ensure_table(con)
     already_routed = _already_routed(con)
 

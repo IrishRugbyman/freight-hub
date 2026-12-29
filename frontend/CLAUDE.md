@@ -87,6 +87,12 @@ Pass MMSIs around, not `Vessel` objects: a stored object is a frozen copy. How a
 through `lib/trackerUrl.ts`; the address is read once on arrival, then only written. Ship names are over-the-air text:
 `escapeHtml` them in any Leaflet HTML.
 
+## Pipelines page
+
+`routes/pipelines.tsx` composes `routes/pipelines/-*.tsx`; search, labels and address are in `lib/pipelines.ts` (tested),
+also used by the tracker's `PipelineLayer`. Leaflet lines are built once per dataset and only shown or hidden by a
+filter. A recorded status is never worded as a measurement: only `flow` (ENTSOG) is one, and it carries its credit.
+
 ## Map layers
 
 The basemap is **MapLibre GL vector tiles mounted as a Leaflet layer**

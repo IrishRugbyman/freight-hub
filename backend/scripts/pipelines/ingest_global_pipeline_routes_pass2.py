@@ -18,6 +18,7 @@ from __future__ import annotations
 import time
 
 import duckdb
+from _analytics_db import connect_for_write
 
 # Import shared utilities from the first-pass script
 from ingest_global_pipeline_routes import (
@@ -104,7 +105,7 @@ def main():
     print(f"Unrouted WM pipelines: {len(all_unrouted)}", flush=True)
 
     # Filter to only those still missing from global_pipeline_routes
-    con = duckdb.connect(str(ANALYTICS_DB))
+    con = connect_for_write(ANALYTICS_DB)
     already = {r[0] for r in con.execute("SELECT wm_id FROM global_pipeline_routes").fetchall()}
     con.close()
 
@@ -158,7 +159,7 @@ def main():
         if not results:
             continue
 
-        con_w = duckdb.connect(str(ANALYTICS_DB))
+        con_w = connect_for_write(ANALYTICS_DB)
         for r in results:
             print(
                 f"    OK {r['wm_id']}: {r['n_points']} pts, {r['path_km']:.0f} km"

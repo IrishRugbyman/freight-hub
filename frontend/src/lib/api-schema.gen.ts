@@ -1948,15 +1948,35 @@ export interface paths {
         };
         /**
          * Get Pipelines
-         * @description Pipeline segments for the map layer and table.
+         * @description Pipelines for the map and the table; offline and reduced ones only by default.
          *
-         *     By default returns only disrupted pipelines (offline + reduced, ~37 rows).
-         *     Pass disrupted_only=false for all pipelines: 618 World Monitor globals + 104
-         *     RexTag US domestic FERC gas pipelines (no GPS coords, table-only).
-         *     World Monitor records that match RexTag are enriched with owner/length/states.
-         *     Data sources: World Monitor (CC-BY 4.0) + RexTag.com (public informational pages).
+         *     ``disrupted_only=false`` returns all: the World Monitor registry (CC-BY 4.0) with double
+         *     records folded together, plus the US gas pipelines only RexTag lists. Routes, events and
+         *     flows are extras: if one fails to load, the rest is served, the gap is logged and the next
+         *     request after a minute tries again. Without the registry the answer is 503, never an empty
+         *     list.
          */
         get: operations["get_pipelines_api_pipelines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pipelines/{pipeline_id}/flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pipeline Flow
+         * @description Daily measured gas flow of one pipeline, all the history we hold (ENTSOG).
+         */
+        get: operations["get_pipeline_flow_api_pipelines__pipeline_id__flow_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4752,14 +4772,77 @@ export interface components {
             /** Rows */
             rows: components["schemas"]["OwnerRiskItem"][];
         };
+        /** PipelineEvent */
+        PipelineEvent: {
+            /** Capacity Bcm Yr */
+            capacity_bcm_yr: number | null;
+            /** Capacity Mbd */
+            capacity_mbd: number | null;
+            /** Description */
+            description: string | null;
+            /** End */
+            end: string | null;
+            /** Start */
+            start: string;
+            /** Type */
+            type: string | null;
+        };
+        /** PipelineFlowResponse */
+        PipelineFlowResponse: {
+            /** Dates */
+            dates: string[];
+            /** Id */
+            id: string;
+            /** Net Gwh D */
+            net_gwh_d: number[];
+            /** Where */
+            where: string;
+        };
+        /**
+         * PipelineFlowSummary
+         * @description Measured gas flow. Negative = against the pipeline's usual direction.
+         */
+        PipelineFlowSummary: {
+            /** Latest Date */
+            latest_date: string;
+            /** Week Gwh D */
+            week_gwh_d: number;
+            /** Where */
+            where: string;
+            /** Year Ago Gwh D */
+            year_ago_gwh_d: number | null;
+        };
+        /**
+         * PipelineLostCapacity
+         * @description Capacity of lines that went offline since a date and have not come back.
+         */
+        PipelineLostCapacity: {
+            /** Counted */
+            counted: string[];
+            /** Gas Bcm Yr */
+            gas_bcm_yr: number;
+            /** Left Out */
+            left_out: string[];
+            /** Oil Mbd */
+            oil_mbd: number;
+            /** Since */
+            since: string;
+        };
         /** PipelineSegment */
         PipelineSegment: {
+            /**
+             * Also Listed As
+             * @default []
+             */
+            also_listed_as: string[];
             /** Capacity Bcfd */
             capacity_bcfd: number | null;
             /** Capacity Bcm Yr */
             capacity_bcm_yr: number | null;
             /** Capacity Mbd */
             capacity_mbd: number | null;
+            /** Commercial State */
+            commercial_state: string | null;
             /** Commodity */
             commodity: string;
             /**
@@ -4777,14 +4860,38 @@ export interface components {
             end_lat: number | null;
             /** End Lon */
             end_lon: number | null;
+            /**
+             * Events
+             * @default []
+             */
+            events: components["schemas"]["PipelineEvent"][];
+            flow: components["schemas"]["PipelineFlowSummary"] | null;
             /** From Country */
             from_country: string;
+            /**
+             * Geometry
+             * @default none
+             */
+            geometry: string;
             /** Id */
             id: string;
+            /** In Service */
+            in_service: number | null;
+            /** Last Evidence */
+            last_evidence: string | null;
+            /** Length Km */
+            length_km: number | null;
             /** Length Miles */
             length_miles: number | null;
+            /**
+             * Merged Ids
+             * @default []
+             */
+            merged_ids: string[];
             /** Name */
             name: string;
+            /** Operator */
+            operator: string | null;
             /** Owner */
             owner: string | null;
             /** Physical State */
@@ -4799,6 +4906,11 @@ export interface components {
             states_served: string | null;
             /** To Country */
             to_country: string;
+            /**
+             * Transit Countries
+             * @default []
+             */
+            transit_countries: string[];
         };
         /** PipelinesResponse */
         PipelinesResponse: {
@@ -4806,14 +4918,13 @@ export interface components {
             as_of: string;
             /** Disrupted Only */
             disrupted_only: boolean;
+            lost_capacity: components["schemas"]["PipelineLostCapacity"];
             /** Pipelines */
             pipelines: components["schemas"]["PipelineSegment"][];
+            /** Routes Loaded */
+            routes_loaded: boolean;
             /** Total Offline */
             total_offline: number;
-            /** Total Offline Bcm */
-            total_offline_bcm: number;
-            /** Total Offline Mbd */
-            total_offline_mbd: number;
             /** Total Reduced */
             total_reduced: number;
         };
@@ -8287,6 +8398,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PipelinesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pipeline_flow_api_pipelines__pipeline_id__flow_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineFlowResponse"];
                 };
             };
             /** @description Validation Error */

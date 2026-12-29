@@ -15,6 +15,7 @@ import argparse
 from pathlib import Path
 
 import duckdb
+from _analytics_db import connect_for_write
 
 DB_DEFAULT = Path(__file__).resolve().parents[2] / "data" / "freight_analytics.duckdb"
 
@@ -83,7 +84,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Show what would be added")
     args = parser.parse_args()
 
-    con = duckdb.connect(args.db, read_only=args.dry_run)
+    con = duckdb.connect(args.db, read_only=True) if args.dry_run else connect_for_write(args.db)
 
     # Load existing crosswalk
     existing = {r[0] for r in con.execute("SELECT wm_id FROM rextag_wm_crosswalk").fetchall()}

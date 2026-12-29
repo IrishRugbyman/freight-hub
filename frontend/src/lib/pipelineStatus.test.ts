@@ -12,6 +12,12 @@ describe('pipelineStatusLabel', () => {
   it('says RexTag pipelines have no status data, whatever the default state is', () => {
     expect(pipelineStatusLabel('flowing', 'rextag')).toBe('No status data')
   })
+  it('says an event is on record instead of a bare "flowing" or "unknown"', () => {
+    expect(pipelineStatusLabel('flowing', 'worldmonitor', true)).toBe('Event on record')
+    expect(pipelineStatusLabel('unknown', 'worldmonitor', true)).toBe('Event on record')
+    expect(pipelineStatusLabel('reduced', 'worldmonitor', true)).toBe('Reduced')
+    expect(pipelineStatusTooltip('flowing', 'worldmonitor', true)).not.toMatch(/no open event/)
+  })
   it('handles unknown and unexpected states', () => {
     expect(pipelineStatusLabel('unknown', 'worldmonitor')).toBe('Status unknown')
     expect(pipelineStatusLabel('', 'worldmonitor')).toBe('Status unknown')

@@ -26,6 +26,7 @@ from pathlib import Path
 
 import duckdb
 import psycopg2
+from _analytics_db import connect_for_write
 
 from quant_lib.freight import haversine_km
 
@@ -126,7 +127,7 @@ def main() -> None:
         print("[dry-run] No data written.")
         return
 
-    con = duckdb.connect(args.db)
+    con = connect_for_write(args.db)
     con.execute("""
         CREATE TABLE IF NOT EXISTS eia_oil_pipeline_routes (
             wm_id      TEXT PRIMARY KEY,

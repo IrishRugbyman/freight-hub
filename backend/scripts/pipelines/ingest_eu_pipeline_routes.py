@@ -19,6 +19,8 @@ import math
 import zipfile
 from pathlib import Path
 
+from _analytics_db import connect_for_write
+
 from quant_lib.freight import haversine_km
 
 ANALYTICS_DB = Path(__file__).resolve().parents[2] / "data" / "freight_analytics.duckdb"
@@ -337,7 +339,6 @@ def download_iggielgn(tmp_dir: Path) -> Path:
 
 
 def main():
-    import duckdb
 
     print("=== EU Pipeline Route Ingest (IGGIELGN Dijkstra routing) ===\n")
 
@@ -434,7 +435,7 @@ def main():
 
     # Write to DuckDB
     print(f"\nWriting to {ANALYTICS_DB}...")
-    con = duckdb.connect(str(ANALYTICS_DB))
+    con = connect_for_write(ANALYTICS_DB)
     con.execute("""
         CREATE OR REPLACE TABLE eu_pipeline_routes (
             wm_id        TEXT PRIMARY KEY,

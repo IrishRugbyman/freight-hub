@@ -18,8 +18,8 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
-import duckdb
 import fiona
+from _analytics_db import connect_for_write
 
 # Anchored to backend/ so the script works from any cwd (it rmtree's TMP_DIR).
 _BACKEND = Path(__file__).resolve().parents[2]
@@ -220,7 +220,7 @@ def main():
     )
 
     # Load RexTag slugs from DuckDB
-    con = duckdb.connect(args.db)
+    con = connect_for_write(args.db)
     slugs = [r[0] for r in con.execute("SELECT slug FROM rextag_pipelines").fetchall()]
     print(f"  {len(slugs)} RexTag pipeline slugs to match")
 

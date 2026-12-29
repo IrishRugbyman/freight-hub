@@ -4,6 +4,35 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-29 - Pipelines: the real routes are back, measured gas flows, links that work
+
+**Found.** Since 2026-12-10 the page drew every pipeline as a straight line and showed no US owner. The move of `shared/market-data` to `market-data` shifted the path the loader used to find
+`freight_analytics.duckdb`, and the loader hid the error. It now logs it, the API says `routes_loaded`, and the page shows a notice. A failed or partial load is retried after a minute
+instead of being kept for an hour, and a registry failure is a 503 with a "Try again" button, no longer "0 pipelines".
+
+**16 US routes, lost since 2026-06-22.** Two import scripts wrote between 00:02 and 00:07 while the hourly job worked on its copy of the file; the swap at the end dropped their rows. Every route
+script now writes through `scripts/pipelines/_analytics_db.py`, which holds the job's lock. The five real routes (Acadian, Bridgeline, LIG, Oasis, SoCalGas) were imported again. The other 11 were
+two-point straight lines, which the map draws anyway.
+
+**Bugs, reproduced on the live site first.** Search found no country, operator or "nordstream"; a filter removed the open pipeline from the map; opening the same one again did not zoom; Esc did not
+close; a reload lost everything; 0.024 mb/d read "0.0". "No disruption on record" was shown on 10 pipelines that had an open event: they now say "Event on record".
+
+**Merged.** 37 pipelines were in the registry twice. `app/pipeline_catalogue.py` lists the pairs with the rule; the kept record names its twin, and links to the old id still work. A system and its
+sections are not merged (Druzhba, Enbridge, ESPO, Keystone). 662 pipelines: 581 from World Monitor, 81 US ones from RexTag.
+
+**New.** Card with operator, owner, length, year, contract, last evidence and whether the route is mapped. Events tab: 38 events on 34 pipelines, by year. "Lost since 2021, not back": 115 bcm/yr of gas
+and 0.5 mb/d of oil, from five lines, sized by the event and not the nameplate; the 10 other offline lines are listed with why they are out. The old total counted lines closed since 1948.
+Selection, search, filters and tab are in the address; Back closes the card.
+
+**Measured flows** for 15 European gas pipelines, from ENTSOG border points that see one pipeline only, daily since 2022-01-05 (ENTSOG keeps five years). Pipelines sharing a point have none: no split is
+estimated. New table `entsog_point_flows` in market-data, refreshed by its nightly run.
+
+**Lighter.** Touching pieces of a route are joined and coordinates rounded to 110 m: 275 kB gzipped and 8,826 lines, where the routes sent unchanged were 542 kB and 20,839. It
+is more than the 34 kB of the broken page, which had no routes to send. A filter shows and hides lines instead of redrawing them all: 24 to 76 ms per key typed, where the old
+code took 122 to 391 ms with the routes on.
+
+**Not done.** 190 pipelines still have only their two ends (China, Iran and India mostly) and 40 have no position. The registry's newest evidence is from April 2026.
+
 ## 2026-12-28 - Tracker: ships that update, links that work, a 24 h replay
 
 **Bugs, reproduced on the live site first.** Once drawn, a marker only ever moved: it never turned, stopped or went grey, and the open panel stayed frozen. Markers are now replaced when

@@ -1320,6 +1320,24 @@ class ShadowFleetResponse(ApiModel):
 
 
 # Phase 54: Pipeline disruption map layer
+class PipelineEvent(ApiModel):
+    type: str | None = None
+    start: str
+    end: str | None = None  # None = still open in the source
+    capacity_bcm_yr: float | None = None
+    capacity_mbd: float | None = None
+    description: str | None = None
+
+
+class PipelineFlowSummary(ApiModel):
+    """Measured gas flow. Negative = against the pipeline's usual direction."""
+
+    where: str
+    latest_date: str
+    week_gwh_d: float  # mean of the reported days in the 7 days to latest_date
+    year_ago_gwh_d: float | None = None  # same 7 days, 52 weeks earlier
+
+
 class PipelineSegment(ApiModel):
     id: str
     name: str
@@ -1329,6 +1347,7 @@ class PipelineSegment(ApiModel):
     capacity_bcm_yr: float | None = None
     from_country: str
     to_country: str
+    transit_countries: list[str] = []
     start_lat: float | None = None
     start_lon: float | None = None
     end_lat: float | None = None
@@ -1336,25 +1355,52 @@ class PipelineSegment(ApiModel):
     disruption_description: str | None = None
     disruption_event_type: str | None = None
     disruption_since: str | None = None
+    operator: str | None = None
+    length_km: float | None = None
+    in_service: int | None = None  # year; in the future for a planned line
+    commercial_state: str | None = None
+    last_evidence: str | None = None  # date of the newest report behind the status
     # RexTag enrichment fields (US pipelines)
     owner: str | None = None
     length_miles: float | None = None
     states_served: str | None = None
     capacity_bcfd: float | None = None
     data_source: str = "worldmonitor"
-    # EIA full route geometry: list of segments, each [[lat, lon], ...]
-    # None = only the two-point WM start/end is available
+    # "route" = mapped, "straight" = only its two ends are known, "none" = no position
+    geometry: str = "none"
+    # Mapped route: list of segments, each [[lat, lon], ...]. None unless geometry is "route".
     route_coords: list[list[list[float]]] | None = None
+    merged_ids: list[str] = []  # ids of a second record of the same line, folded into this one
+    also_listed_as: list[str] = []
+    events: list[PipelineEvent] = []  # newest first
+    flow: PipelineFlowSummary | None = None
+
+
+class PipelineLostCapacity(ApiModel):
+    """Capacity of lines that went offline since a date and have not come back."""
+
+    since: str
+    gas_bcm_yr: float
+    oil_mbd: float
+    counted: list[str]
+    left_out: list[str]
 
 
 class PipelinesResponse(ApiModel):
     as_of: str
     disrupted_only: bool
+    routes_loaded: bool  # False = the route file could not be read, lines are straight for now
     total_offline: int
     total_reduced: int
-    total_offline_mbd: float
-    total_offline_bcm: float
+    lost_capacity: PipelineLostCapacity
     pipelines: list[PipelineSegment]
+
+
+class PipelineFlowResponse(ApiModel):
+    id: str
+    where: str
+    dates: list[str]
+    net_gwh_d: list[float]
 
 
 class OwnerFleetStatusRow(ApiModel):

@@ -6034,8 +6034,10 @@ def test_pipelines_response_schema(client):
     assert body["disrupted_only"] is True
     assert body["total_offline"] >= 0
     assert body["total_reduced"] >= 0
-    assert body["total_offline_mbd"] >= 0
-    assert body["total_offline_bcm"] >= 0
+    assert body["lost_capacity"]["gas_bcm_yr"] >= 0
+    # The route file is on this box: without it the whole map is straight lines (2026-12-10 to 29)
+    assert body["routes_loaded"] is True
+    assert any(p["geometry"] == "route" for p in body["pipelines"])
     # Pipeline count consistent with totals
     n_offline = sum(1 for p in body["pipelines"] if p["physical_state"] == "offline")
     n_reduced = sum(1 for p in body["pipelines"] if p["physical_state"] == "reduced")

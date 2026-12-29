@@ -22,6 +22,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import duckdb
+from _analytics_db import connect_for_write
 
 from quant_lib.freight import haversine_km
 
@@ -169,7 +170,7 @@ def main() -> None:
         return
 
     print(f"\nStoring {len(simplified)} routes in DuckDB...")
-    con = duckdb.connect(args.db)
+    con = connect_for_write(args.db)
     con.execute("""
         CREATE TABLE IF NOT EXISTS eia_oil_pipeline_routes (
             wm_id      TEXT PRIMARY KEY,

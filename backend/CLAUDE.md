@@ -387,7 +387,11 @@ governs production analysis inputs, not test fixtures.
 ## Gotchas
 
 - `scripts/pipelines/*.py` are one-shot scripts, not part of the service. They are run by
-  hand and some hit slow external sources.
+  hand and some hit slow external sources. **Any script that writes `freight_analytics.duckdb` must hold
+  `.analytics.lock`** (`_analytics_db.connect_for_write`): the hourly job swaps in its own copy of the file and
+  a write made meanwhile is lost without an error.
+- `/api/pipelines`: twins in the registry are folded together by the hand-made list in `app/pipeline_catalogue.py`
+  (never merge a system with its sections), and `routes_loaded: false` means the route file could not be read.
 - `data/*.duckdb` and `.env` are local state. Nothing in `data/` is reproducible from git alone -
   it comes back by running the batch jobs.
 - `analytics/snapshot_*.py` reach into `research/` projects through `project_paths.project_dir(slug)`, which

@@ -28,6 +28,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import duckdb
+from _analytics_db import connect_for_write
 
 from quant_lib.freight import haversine_km
 
@@ -700,7 +701,7 @@ def main():
 
     # Create table if needed (reuses global_pipeline_routes)
     if not args.dry_run:
-        con = duckdb.connect(str(ANALYTICS_DB))
+        con = connect_for_write(ANALYTICS_DB)
         con.execute("""
             CREATE TABLE IF NOT EXISTS global_pipeline_routes (
                 wm_id          TEXT PRIMARY KEY,
@@ -773,7 +774,7 @@ def main():
                 stored += 1
                 continue
             try:
-                con_w = duckdb.connect(str(ANALYTICS_DB))
+                con_w = connect_for_write(ANALYTICS_DB)
                 con_w.execute(
                     "INSERT OR REPLACE INTO global_pipeline_routes VALUES (?,?,?,?,?,?)",
                     [pipe["wm_id"], n_pts, path_km, d_start_min, d_end_min, json.dumps(simplified)],
