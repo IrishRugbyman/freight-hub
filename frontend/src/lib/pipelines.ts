@@ -1,33 +1,14 @@
 // Pure logic of the pipelines page: address, search, filters, labels. Unit-tested.
 import type { PipelineEvent, PipelineSegment } from './api'
+import { pipelineStage, type PipelineStage } from './pipelineStatus'
+import { decodeLine } from './polyline'
 
+// Shorter or more usual than the browser's own names.
 const COUNTRY: Record<string, string> = {
-  AF: 'Afghanistan', AL: 'Albania', DZ: 'Algeria', AO: 'Angola', AR: 'Argentina',
-  AM: 'Armenia', AU: 'Australia', AZ: 'Azerbaijan', BH: 'Bahrain', BD: 'Bangladesh',
-  BY: 'Belarus', BE: 'Belgium', BO: 'Bolivia', BA: 'Bosnia', BR: 'Brazil',
-  BG: 'Bulgaria', CM: 'Cameroon', CA: 'Canada', CL: 'Chile', CN: 'China',
-  CO: 'Colombia', CD: 'DR Congo', CG: 'Congo', CR: 'Costa Rica', HR: 'Croatia',
-  CZ: 'Czechia', DK: 'Denmark', EC: 'Ecuador', EG: 'Egypt', ET: 'Ethiopia',
-  FI: 'Finland', FR: 'France', GA: 'Gabon', GE: 'Georgia', DE: 'Germany',
-  GH: 'Ghana', GR: 'Greece', GN: 'Guinea', HU: 'Hungary', IN: 'India',
-  ID: 'Indonesia', IR: 'Iran', IQ: 'Iraq', IE: 'Ireland', IL: 'Israel',
-  IT: 'Italy', CI: 'Ivory Coast', JP: 'Japan', JO: 'Jordan', KZ: 'Kazakhstan',
-  KE: 'Kenya', KW: 'Kuwait', KG: 'Kyrgyzstan', LV: 'Latvia', LB: 'Lebanon',
-  LY: 'Libya', LT: 'Lithuania', MY: 'Malaysia', ML: 'Mali', MX: 'Mexico',
-  MD: 'Moldova', MN: 'Mongolia', MA: 'Morocco', MZ: 'Mozambique', MM: 'Myanmar',
-  NL: 'Netherlands', NG: 'Nigeria', NO: 'Norway', OM: 'Oman', PK: 'Pakistan',
-  PE: 'Peru', PH: 'Philippines', PL: 'Poland', PT: 'Portugal', QA: 'Qatar',
-  RO: 'Romania', RU: 'Russia', SA: 'Saudi Arabia', SN: 'Senegal', SK: 'Slovakia',
-  ZA: 'South Africa', KR: 'South Korea', SS: 'South Sudan', ES: 'Spain',
-  SD: 'Sudan', SE: 'Sweden', CH: 'Switzerland', SY: 'Syria', TW: 'Taiwan',
-  TJ: 'Tajikistan', TZ: 'Tanzania', TH: 'Thailand', TN: 'Tunisia', TR: 'Turkey',
-  TM: 'Turkmenistan', UG: 'Uganda', UA: 'Ukraine', AE: 'UAE', GB: 'UK',
-  US: 'USA', UZ: 'Uzbekistan', VE: 'Venezuela', VN: 'Vietnam', YE: 'Yemen',
-  ZM: 'Zambia', ZW: 'Zimbabwe', BJ: 'Benin', CY: 'Cyprus', GT: 'Guatemala',
-  HK: 'Hong Kong', LR: 'Liberia', MR: 'Mauritania', NE: 'Niger', RS: 'Serbia',
-  SG: 'Singapore', SI: 'Slovenia', SL: 'Sierra Leone', TD: 'Chad', TG: 'Togo',
-  AT: 'Austria', GW: 'Guinea-Bissau', PA: 'Panama',
+  AE: 'UAE', BA: 'Bosnia', CD: 'DR Congo', CG: 'Congo', CI: 'Ivory Coast', GB: 'UK', HK: 'Hong Kong', MM: 'Myanmar',
+  PS: 'Palestine', TR: 'Turkey', TT: 'Trinidad and Tobago', US: 'USA',
 }
+const REGIONS = new Intl.DisplayNames('en', { type: 'region', fallback: 'code' })
 
 /** Other names people type for a country. */
 const COUNTRY_ALIAS: Record<string, string> = {
@@ -36,20 +17,31 @@ const COUNTRY_ALIAS: Record<string, string> = {
 }
 
 export function countryName(iso2: string): string {
-  return COUNTRY[iso2?.toUpperCase()] ?? iso2
+  const code = iso2?.toUpperCase() ?? ''
+  return COUNTRY[code] ?? (/^[A-Z]{2}$/.test(code) ? REGIONS.of(code) ?? code : iso2)
+}
+
+/** Where a pipeline runs. Global Energy Monitor lists countries in no order, so no arrow there. */
+export function placesLabel(p: PipelineSegment): string {
+  const via = p.transit_countries.map(countryName)
+  const [from, to] = [countryName(p.from_country), countryName(p.to_country)]
+  if (p.from_country === p.to_country && via.length === 0) return from
+  if (p.data_source === 'gem') return [from, ...via, to].join(', ')
+  return `${from}${from === to ? '' : ` → ${to}`}${via.length ? ` via ${via.join(', ')}` : ''}`
 }
 
 // --- Address ----------------------------------------------------------------
 
 export type CommodityFilter = 'all' | 'oil' | 'gas'
-export type StateFilter = 'all' | 'disrupted' | 'flowing'
+export const STAGES = ['disrupted', 'flowing', 'building', 'planned', 'closed'] as const
+export type StateFilter = 'all' | (typeof STAGES)[number]
 
 /** What a shared link carries. Defaults are left out so a plain visit keeps a plain address. */
 export interface PipelineSearch {
   id?: string
   q?: string
   type?: 'oil' | 'gas'
-  status?: 'disrupted' | 'flowing'
+  status?: (typeof STAGES)[number]
   view?: 'events'
 }
 
@@ -61,7 +53,7 @@ export function parsePipelineSearch(s: Record<string, unknown>): PipelineSearch 
     id: text(s.id),
     q: text(s.q),
     type: s.type === 'oil' || s.type === 'gas' ? s.type : undefined,
-    status: s.status === 'disrupted' || s.status === 'flowing' ? s.status : undefined,
+    status: STAGES.find((x) => x === s.status),
     view: s.view === 'events' ? 'events' : undefined,
   }
 }
@@ -115,7 +107,13 @@ export function matchesQuery(p: PipelineSegment, query: string): boolean {
 }
 
 export function isDisrupted(p: PipelineSegment): boolean {
-  return p.physical_state === 'offline' || p.physical_state === 'reduced'
+  return pipelineStage(p) === 'disrupted'
+}
+
+export function countStages(pipelines: PipelineSegment[]): Record<PipelineStage, number> {
+  const n = { disrupted: 0, flowing: 0, building: 0, planned: 0, closed: 0, unknown: 0 }
+  for (const p of pipelines) n[pipelineStage(p)]++
+  return n
 }
 
 export function filterPipelines(
@@ -125,7 +123,7 @@ export function filterPipelines(
   return pipelines.filter(
     (p) =>
       (f.type === 'all' || p.commodity === f.type) &&
-      (f.status === 'all' || (f.status === 'disrupted' ? isDisrupted(p) : p.physical_state === 'flowing')) &&
+      (f.status === 'all' || pipelineStage(p) === f.status) &&
       matchesQuery(p, f.q),
   )
 }
@@ -176,8 +174,11 @@ export function contractLabel(state: string | null): string {
 }
 
 export function routeNote(p: PipelineSegment): string {
-  if (p.geometry === 'route') return 'Mapped, approximate'
+  const by = p.route_source ? ` (${p.route_source})` : ''
+  if (p.geometry === 'route') return `Mapped, approximate${by}`
+  if (p.geometry === 'sketch') return `Rough: a few points, or only a part${by}`
   if (p.geometry === 'straight') return 'Unknown: drawn straight between its two ends'
+  if (p.geometry === 'site') return 'Storage site, shown as a point'
   return 'No position on record'
 }
 
@@ -215,9 +216,8 @@ export function eventsByYear(pipelines: PipelineSegment[]): { year: string; item
 
 // --- Geometry ---------------------------------------------------------------
 
-/** Lines to draw: the mapped route, else a straight one between the ends, else nothing. */
+/** Lines to draw. A storage site is one line of one point; no position is no line. */
 export function pipelineLatLngs(p: PipelineSegment): [number, number][][] {
-  if (p.geometry === 'route' && p.route_coords) return p.route_coords as [number, number][][]
-  if (p.geometry === 'straight') return [[[p.start_lat!, p.start_lon!], [p.end_lat!, p.end_lon!]]]
-  return []
+  if (p.site) return [[p.site as [number, number]]]
+  return p.route?.map(decodeLine) ?? []
 }

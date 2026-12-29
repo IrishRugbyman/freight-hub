@@ -1,39 +1,75 @@
 // Honest wording for a pipeline's status (pure, unit-tested).
 //
-// `physical_state` is NOT a live flow measurement. It is a field of the World Monitor open
-// dataset (a classifier over public reports, refreshed only when its fetcher runs). The US gas
-// pipelines from RexTag have no status at all: the API labels every one "flowing" as a default.
-// Showing a bare "FLOWING" next to 660 rows read as live telemetry, so the UI says where the
-// word comes from. Measured flow exists for a few European gas lines and is shown apart.
+// `physical_state` is NOT a live flow measurement. It was read in a dated report, or taken from a
+// Global Energy Monitor release; some US lines from RexTag have none at all. So the badge says
+// "In operation", never "flowing", and the card says who said it and when. Measured flow exists
+// for a few European gas lines and is shown apart.
+import type { PipelineSegment } from './api'
 
-export type PipelineDataSource = 'worldmonitor' | 'rextag' | string
+/** The groups the status filter offers. `flowing` keeps its name: it is in links people saved. */
+export type PipelineStage = 'disrupted' | 'flowing' | 'building' | 'planned' | 'closed' | 'unknown'
 
-/** Badge text for a state. Offline, reduced and an open event are findings; the rest a default. */
-export function pipelineStatusLabel(state: string, source: PipelineDataSource, openEvent = false): string {
+const STAGE: Record<string, PipelineStage> = {
+  offline: 'disrupted', reduced: 'disrupted',
+  flowing: 'flowing',
+  construction: 'building',
+  proposed: 'planned',
+  shelved: 'closed', cancelled: 'closed', idled: 'closed', mothballed: 'closed', retired: 'closed',
+}
+
+export function pipelineStage(p: Pick<PipelineSegment, 'physical_state'>): PipelineStage {
+  return STAGE[p.physical_state] ?? 'unknown'
+}
+
+/** Pipes that are in the ground: not planned, being built or given up before they were built. */
+export function isBuilt(p: Pick<PipelineSegment, 'physical_state'>): boolean {
+  return !['construction', 'proposed', 'shelved', 'cancelled'].includes(p.physical_state)
+}
+
+const LABEL: Record<string, string> = {
+  flowing: 'In operation', construction: 'Being built', proposed: 'Planned', idled: 'Idle', unknown: 'Status unknown',
+}
+
+type Status = Pick<PipelineSegment, 'physical_state' | 'status_source'>
+
+/** Badge text. Offline, reduced and an open event are findings and come first. */
+export function pipelineStatusLabel(p: Status, openEvent = false): string {
+  const state = p.physical_state
   if (state === 'offline') return 'Offline'
   if (state === 'reduced') return 'Reduced'
-  if (source === 'rextag') return 'No status data'
   if (openEvent) return 'Event on record'
-  if (state === 'flowing') return 'Listed as flowing'
-  if (state === 'unknown') return 'Status unknown'
-  return state ? state.charAt(0).toUpperCase() + state.slice(1) : 'Status unknown'
+  if (p.status_source === 'none') return 'No status data'
+  return LABEL[state] ?? (state ? state.charAt(0).toUpperCase() + state.slice(1) : LABEL.unknown)
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** "2026-10" or "2026-10-01" as "October 2026". */
+export function monthLabel(iso: string): string {
+  return `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''} ${iso.slice(0, 4)}`.trim()
+}
+
+/** Who gives the status, and as of when. */
+export function statusSource(p: Pick<PipelineSegment, 'status_source' | 'status_date'>): string {
+  const when = p.status_date ? monthLabel(p.status_date) : 'no date'
+  if (p.status_source === 'report') return `Public report, ${when}`
+  if (p.status_source === 'gem') return `Global Energy Monitor, ${when} release`
+  if (p.status_source === 'import') return `World Monitor list, ${when}`
+  return 'No source gives one'
 }
 
 /** Hover text spelling out what the badge does and does not claim. */
-export function pipelineStatusTooltip(state: string, source: PipelineDataSource, openEvent = false): string {
-  if (source === 'rextag') {
-    return 'US domestic gas pipeline from RexTag: the source carries no operating status, so none is claimed. Shown as flowing only because that is the default.'
-  }
-  if (state === 'offline' || state === 'reduced') {
-    return `Status as recorded in the World Monitor dataset (classified from public reports, not live flow data): ${state}.`
-  }
-  const listed = state === 'flowing' ? 'listed as flowing' : 'of unknown status'
-  if (openEvent) {
-    return `In the World Monitor dataset this pipeline is ${listed}, with an event that has no end date: open it to read what happened.`
-  }
-  return `In the World Monitor dataset this pipeline is ${listed}, with no open event. This is not a live flow measurement.`
+export function pipelineStatusTooltip(
+  p: Status & Pick<PipelineSegment, 'status_date'>, openEvent = false,
+): string {
+  if (p.status_source === 'none') return 'The US list this pipeline comes from (RexTag) gives no operating status.'
+  const event = openEvent ? ' It has an event with no end date: open it to read what happened.' : ''
+  return `${pipelineStatusLabel(p)}. ${statusSource(p)}. Not a live flow measurement.${event}`
 }
 
 /** One-line note for the top of the pipelines page. */
-export const PIPELINE_STATUS_NOTE =
-  'Status is as recorded in the World Monitor dataset, from public reports. "Listed as flowing" means no open event on record; US pipelines from RexTag have no status data. Measured flows, for some European gas lines, are from ENTSOG.'
+export function pipelineStatusNote(releases: Record<string, string>): string {
+  const parts = Object.entries(releases).map(([what, month]) => `${what} ${monthLabel(month)}`)
+  const gem = parts.length ? ` or Global Energy Monitor's latest release (${parts.join(', ')})` : ''
+  return `Status is from dated public reports${gem}, not live. Only the flows of some European gas lines are measured (ENTSOG).`
+}

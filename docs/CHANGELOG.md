@@ -4,6 +4,25 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-29 - Pipelines: every line of Global Energy Monitor, dated statuses
+
+**5,426 pipelines, up from 662.** Global Energy Monitor (GEM, CC BY 4.0) publishes 5,362 gas and oil lines with a route (gas October 2026, oil June 2026), 1,786 of the rows now shown touching
+Asia. Those we already had are matched in `app/pipeline_matches.json` (592 of ours) and shown once; the rest are added with their own state. In all: 297 being built, 559 planned, 505 closed or cancelled.
+
+**Many of our old routes were wrong.** 432 were said to be mapped. 298 of the old routes can be compared with a well-drawn GEM line: 112 of them ran mostly (over half) more than 30 km away from it, and 40 more covered under half of it.
+Now GEM's line comes first; an old one is kept only if it passes within 40 km of both recorded ends and is 0.6 to 1.6 times the recorded length, and a well-drawn line covering under 0.6 of the length counts
+as rough (`app/pipeline_gem.py`). Of our 654: 380 have a real route, 188 a rough or partial one, 63 a straight line, 12 are storage sites drawn as a point, 11 have no position (all in the US). Over all rows:
+2,695 real, 1,313 rough, 1,395 straight, 12 points. GEM itself has only the two ends of most lines still drawn straight. The card says which is which.
+
+**Statuses.** "No newer than April 2026" was our mistake: the registry holds reports up to December 2026 and the page did not show them. The card now gives the date, the sentence and the link of the
+report; without one, the state is GEM's, dated by its release. A report that could not tell gives way to GEM (Keystone XL is cancelled, not "unknown"). None of this is live; only the ENTSOG flows are.
+
+**Twins.** Eight more pairs merged, among them Urengoy-Uzhhorod, listed both offline and flowing. The gas lost since 2021 stays at 115 bcm/yr: GEM gives Nord Stream 2 a start year though it never ran, so a
+start year is not borrowed for a line with its own report.
+
+**Weight.** 814 kB gzipped against 275 kB, for eight times the pipelines, compressed once and kept: 2 ms per request. On this server the built page opens in 0.8 s and a filter takes 0.1 to 0.45 s. The tracker draws only lines
+in the ground.
+
 ## 2026-12-29 - Pipelines: the real routes are back, measured gas flows, links that work
 
 **Found.** Since 2026-12-10 the page drew every pipeline as a straight line and showed no US owner. The move of `shared/market-data` to `market-data` shifted the path the loader used to find
@@ -31,7 +50,7 @@ estimated. New table `entsog_point_flows` in market-data, refreshed by its night
 is more than the 34 kB of the broken page, which had no routes to send. A filter shows and hides lines instead of redrawing them all: 24 to 76 ms per key typed, where the old
 code took 122 to 391 ms with the routes on.
 
-**Not done.** 190 pipelines still have only their two ends (China, Iran and India mostly) and 40 have no position. The registry's newest evidence is from April 2026.
+**Not done.** 190 pipelines still have only their two ends (China, Iran and India mostly) and 40 have no position (see the entry above, which also corrects the 432 mapped routes).
 
 ## 2026-12-28 - Tracker: ships that update, links that work, a 24 h replay
 

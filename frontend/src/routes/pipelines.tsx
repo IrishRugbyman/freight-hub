@@ -3,9 +3,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import { usePipelines, type PipelineSegment } from '@/lib/api'
 import { SkeletonListRows } from '@/components/ui/skeleton'
 import {
-  filterPipelines, findPipeline, parsePipelineSearch, type CommodityFilter, type PipelineSearch, type StateFilter,
+  countStages, filterPipelines, findPipeline, parsePipelineSearch, type CommodityFilter, type PipelineSearch, type StateFilter,
 } from '@/lib/pipelines'
-import { PIPELINE_STATUS_NOTE } from '@/lib/pipelineStatus'
+import { pipelineStatusNote } from '@/lib/pipelineStatus'
 import { PipelineCard } from './pipelines/-PipelineCard'
 import { EventTimeline, PipelineList } from './pipelines/-PipelineLists'
 import { PipelineMap } from './pipelines/-PipelineMap'
@@ -25,13 +25,13 @@ function Toggle<T extends string>({ label, options, value, onChange }: {
   onChange: (v: T) => void
 }) {
   return (
-    <div role="group" aria-label={label} className="flex w-fit overflow-hidden rounded border border-border text-xs">
+    <div role="group" aria-label={label} className="flex w-fit max-w-full overflow-x-auto rounded border border-border text-xs">
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
           aria-pressed={value === o.value}
-          className={`px-2.5 py-1 transition-colors ${
+          className={`shrink-0 whitespace-nowrap px-1.5 py-1 transition-colors sm:px-2.5 ${
             value === o.value ? 'bg-primary/20 font-medium text-primary' : 'text-muted-foreground hover:bg-muted/40'
           }`}
         >
@@ -46,9 +46,12 @@ const COMMODITIES = [
   { value: 'all', label: 'All' }, { value: 'oil', label: 'Oil' }, { value: 'gas', label: 'Gas' },
 ] as const
 const STATES = [
-  { value: 'all', label: 'All' }, { value: 'disrupted', label: 'Disrupted' }, { value: 'flowing', label: 'Listed flowing' },
+  { value: 'all', label: 'All' }, { value: 'disrupted', label: 'Disrupted' }, { value: 'flowing', label: 'In operation' },
+  { value: 'building', label: 'Being built' }, { value: 'planned', label: 'Planned' }, { value: 'closed', label: 'Closed' },
 ] as const
 const VIEWS = [{ value: 'list', label: 'Pipelines' }, { value: 'events', label: 'Events' }] as const
+
+const number = (n: number) => n.toLocaleString('en-US')
 
 /** The search box types at full speed; the address follows once typing pauses. */
 function useQueryText(fromAddress: string, write: (q: string) => void) {
@@ -97,7 +100,7 @@ function PipelinesPage() {
     (id: string) => (id === selectedId ? close() : set({ id }, false)),
     [selectedId, close, set],
   )
-  // Rows and lines get one handler for life: a new one per selection would redraw 660 rows.
+  // Rows and lines get one handler for life: a new one per selection would redraw every row.
   const toggleRef = useRef(toggle)
   useEffect(() => { toggleRef.current = toggle }, [toggle])
   const onSelect = useCallback((id: string) => toggleRef.current(id), [])
@@ -115,9 +118,10 @@ function PipelinesPage() {
   const view = search.view ?? 'list'
   const filtered = useMemo(() => filterPipelines(pipelines, { q: query, type, status }), [pipelines, query, type, status])
 
-  const count = (test: (p: PipelineSegment) => boolean, of = pipelines) => of.filter(test).length
-  const mapped = count((p) => p.geometry === 'route')
-  const straight = count((p) => p.geometry === 'straight')
+  const { mapped, stages } = useMemo(() => ({
+    mapped: pipelines.filter((p) => p.geometry === 'route').length, stages: countStages(pipelines),
+  }), [pipelines])
+  const onMap = useMemo(() => filtered.filter((p) => p.geometry !== 'none').length, [filtered])
   const failed = !data && !isLoading
 
   return (
@@ -125,10 +129,11 @@ function PipelinesPage() {
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border/60 bg-background/80 px-4 py-2">
         {data && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span><span className="font-semibold text-foreground">{pipelines.length}</span> pipelines</span>
-            <span title="Pipelines whose real route is on the map. The others are drawn straight between their two ends, or have no position.">
-              <span className="font-semibold text-foreground">{mapped}</span> mapped, {straight} drawn straight
+            <span><span className="font-semibold text-foreground">{number(pipelines.length)}</span> pipelines</span>
+            <span title="Pipelines whose real route is on the map. The others are drawn faint: from a few points, or straight between their two ends.">
+              <span className="font-semibold text-foreground">{number(mapped)}</span> with their real route
             </span>
+            <span>{number(stages.building)} being built, {number(stages.planned)} planned</span>
             <span className="font-medium text-red-400">{data.total_offline} offline</span>
             <span className="font-medium text-orange-400">{data.total_reduced} reduced</span>
           </div>
@@ -145,17 +150,17 @@ function PipelinesPage() {
         <Toggle label="Status" options={STATES} value={status} onChange={(v) => set({ status: v === 'all' ? undefined : v })} />
         {data && (
           <span className="ml-auto text-xs text-muted-foreground">
-            {filtered.length} shown / {count((p) => p.geometry !== 'none', filtered)} on map
+            {number(filtered.length)} shown / {number(onMap)} on map
           </span>
         )}
       </div>
 
       <p className="shrink-0 border-b border-border/60 bg-muted/20 px-4 py-1.5 text-[11px] leading-snug text-muted-foreground">
-        {PIPELINE_STATUS_NOTE}
+        {pipelineStatusNote(data?.gem_releases ?? {})} Data: Global Energy Monitor and World Monitor (CC BY 4.0), RexTag, EIA, OpenStreetMap contributors.
       </p>
       {data && !data.routes_loaded && (
         <p role="status" className="shrink-0 border-b border-border/60 bg-orange-500/10 px-4 py-1.5 text-[11px] text-orange-300">
-          The routes could not be loaded, so every pipeline is drawn as a straight line for now.
+          Part of the data could not be loaded: some pipelines are missing or drawn as a straight line for now.
         </p>
       )}
 

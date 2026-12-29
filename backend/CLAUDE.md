@@ -391,7 +391,10 @@ governs production analysis inputs, not test fixtures.
   `.analytics.lock`** (`_analytics_db.connect_for_write`): the hourly job swaps in its own copy of the file and
   a write made meanwhile is lost without an error.
 - `/api/pipelines`: twins in the registry are folded together by the hand-made list in `app/pipeline_catalogue.py`
-  (never merge a system with its sections), and `routes_loaded: false` means the route file could not be read.
+  (never merge a system with its sections), and `routes_loaded: false` means the route file or the GEM table could not be read.
+  Global Energy Monitor lines come from `loaders.gem_pipelines`; `app/pipeline_matches.json` (kept by hand) says which are ours:
+  `gem` = the same pipeline, shown once; `sections` = only lends its route. An old route is drawn only if `pipeline_gem.plausible`.
+  The body is kept gzipped: change `_send`, not the middleware.
 - `data/*.duckdb` and `.env` are local state. Nothing in `data/` is reproducible from git alone -
   it comes back by running the batch jobs.
 - `analytics/snapshot_*.py` reach into `research/` projects through `project_paths.project_dir(slug)`, which

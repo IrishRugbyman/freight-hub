@@ -1,6 +1,6 @@
-import { memo } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { PipelineSegment, PipelinesResponse } from '@/lib/api'
-import { capacityLabel, eventsByYear, isDisrupted, lengthLabel, oilRate } from '@/lib/pipelines'
+import { capacityLabel, countryName, eventsByYear, isDisrupted, lengthLabel, oilRate } from '@/lib/pipelines'
 import { CommodityDot, EventText, StateBadge } from './-PipelineParts'
 
 function Empty({ children }: { children: string }) {
@@ -29,7 +29,7 @@ const PipelineRow = memo(function PipelineRow({ p, selected, onSelect }: {
           <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground/60">
             <CommodityDot commodity={p.commodity} />
             {facts && <span>{facts}</span>}
-            {p.geometry === 'none' && <span>not on the map</span>}
+            <span className="truncate">{p.geometry === 'none' ? 'not on the map' : countryName(p.from_country)}</span>
           </div>
         </div>
         <div className="mt-0.5 shrink-0"><StateBadge p={p} /></div>
@@ -38,13 +38,41 @@ const PipelineRow = memo(function PipelineRow({ p, selected, onSelect }: {
   )
 })
 
+const PAGE = 100
+
+/** Asks for the next rows when it comes near the view; also a button, for the keyboard. */
+function More({ left, onMore }: { left: number; onMore: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const more = useRef(onMore)
+  useEffect(() => { more.current = onMore }, [onMore])
+  useEffect(() => {
+    const seen = new IntersectionObserver((e) => { if (e[0].isIntersecting) more.current() }, { rootMargin: '600px' })
+    seen.observe(ref.current!)
+    return () => seen.disconnect()
+  }, [])
+  return (
+    <button ref={ref} onClick={onMore} className="w-full px-3 py-3 text-center text-xs text-muted-foreground hover:bg-muted/30">
+      Show more ({left.toLocaleString('en-US')} left)
+    </button>
+  )
+}
+
 export const PipelineList = memo(function PipelineList({ pipelines, selectedId, onSelect }: {
   pipelines: PipelineSegment[]
   selectedId: string | null
   onSelect: (id: string) => void
 }) {
+  // 5,600 rows at once froze the page for a second: they come in pages as the list is scrolled.
+  const [page, setPage] = useState({ of: pipelines, rows: PAGE })
+  const rows = page.of === pipelines ? page.rows : PAGE
+  const left = pipelines.length - rows
   if (pipelines.length === 0) return <Empty>No pipelines match.</Empty>
-  return pipelines.map((p) => <PipelineRow key={p.id} p={p} selected={p.id === selectedId} onSelect={onSelect} />)
+  return (
+    <>
+      {pipelines.slice(0, rows).map((p) => <PipelineRow key={p.id} p={p} selected={p.id === selectedId} onSelect={onSelect} />)}
+      {left > 0 && <More key={rows} left={left} onMore={() => setPage({ of: pipelines, rows: rows + PAGE })} />}
+    </>
+  )
 })
 
 /** What stopped since 2021 and has not come back, with what is in the sum and what is not. */

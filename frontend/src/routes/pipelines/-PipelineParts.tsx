@@ -5,8 +5,8 @@ import { COMMODITY, PIPELINE_STATE } from '@/lib/status'
 
 export function StateBadge({ p }: { p: PipelineSegment }) {
   const open = hasOpenEvent(p)
-  const label = pipelineStatusLabel(p.physical_state, p.data_source, open)
-  const tip = pipelineStatusTooltip(p.physical_state, p.data_source, open)
+  const label = pipelineStatusLabel(p, open)
+  const tip = pipelineStatusTooltip(p, open)
   if (p.physical_state === 'offline' || p.physical_state === 'reduced') {
     return (
       <span

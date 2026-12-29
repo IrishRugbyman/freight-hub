@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 import pandas as pd
@@ -9,9 +10,23 @@ import pytest
 from app.pipeline_catalogue import TWINS
 from app.routers import pipelines as router
 from fastapi.testclient import TestClient
-from loaders import pipeline_flows, worldmonitor
+from loaders import gem_pipelines, pipeline_flows, worldmonitor
+from loaders.route_geometry import encode
 
 LAST = date(2026, 12, 27)
+ROUTE = [[1 + i / 10, 2 + i / 10] for i in range(21)]  # from (1, 2) to (3, 4)
+
+
+def _gem():
+    def row(pid, status):
+        base = {"project_id": pid, "tracker": "ggit", "name": pid, "segment": None}
+        base |= {"commodity": "gas", "status": status, "countries": '["DZ", "ES"]', "owner": "O"}
+        base |= {"capacity_bcm_yr": 8.0, "capacity_mbd": None, "in_service": 2011, "wiki_url": "w"}
+        base |= {"length_km": 314.0, "route_kind": "route", "route": json.dumps([encode(ROUTE)])}
+        return base | {"release_month": date(2026, 10, 1)}
+
+    # P2055 is Medgaz's offshore part in the match file; nothing of ours is PX.
+    return pd.DataFrame([row("P2055", "operating"), row("PX", "proposed")])
 
 
 def _registry(routes_loaded=True):
@@ -20,13 +35,19 @@ def _registry(routes_loaded=True):
         ends = {"start_lat": 1.0, "start_lon": 2.0, "end_lat": 3.0, "end_lon": 4.0}
         fixed = {"commodity": "gas", "physical_state": "flowing", "commercial_state": "unknown"}
         where = {"from_country": "DZ", "to_country": "ES", "transit_countries": '["MA"]'}
-        return {"id": id_, "name": id_, "route_json": route, **base, **ends, **fixed, **where, **kw}
+        report = {"status_source": "press", "evidence_text": "Seen.", "evidence_url": "https://x"}
+        report |= {"last_evidence_update": date(2026, 12, 5)}
+        parts = (base, ends, fixed, where, report, kw)
+        row = {"id": id_, "name": id_, "route_json": route}
+        for part in parts:
+            row |= part
+        return row
 
     df = pd.DataFrame(
         [
-            row("medgaz", "[[[1.0, 2.0], [3.0, 4.0]]]", in_service=2011, operator="Medgaz SA"),
+            row("medgaz", in_service=2011, operator="Medgaz SA"),
             row("btc"),
-            row(TWINS["btc"], "[[[5.0, 6.0], [7.0, 8.0]]]"),
+            row(TWINS["btc"], json.dumps([ROUTE])),
             row("same-ends", end_lat=1.0, end_lon=2.0),
         ]
     )
@@ -56,6 +77,7 @@ def api(monkeypatch):
     monkeypatch.setattr(worldmonitor, "load_pipelines_for_map", lambda **k: _registry())
     monkeypatch.setattr(worldmonitor, "load_pipeline_disruptions", _events)
     monkeypatch.setattr(pipeline_flows, "load_pipeline_flows", _flows)
+    monkeypatch.setattr(gem_pipelines, "load_gem_pipelines", _gem)
     us = pd.DataFrame(
         [
             {"id": "us", "name": "US", "commodity": "gas", "physical_state": "flowing"}
@@ -77,10 +99,19 @@ def _get(api, ok=200):
 def test_pipelines_row_carries_stored_details(api):
     body = _get(api)
     by_id = {p["id"]: p for p in body["pipelines"]}
-    assert set(by_id) == {"medgaz", "btc", "same-ends", "us"}
+    assert set(by_id) == {"medgaz", "btc", "same-ends", "us", "gem-PX"}
+    assert body["gem_releases"] == {"gas": "2026-10"}
     m = by_id["medgaz"]
     assert (m["operator"], m["in_service"], m["commercial_state"]) == ("Medgaz SA", 2011, None)
     assert m["transit_countries"] == ["MA"]
+    assert (m["physical_state"], m["status_source"], m["status_date"]) == (
+        "flowing",
+        "report",
+        "2026-12-05",
+    )
+    assert (m["evidence_text"], m["evidence_url"], m["wiki_url"]) == ("Seen.", "https://x", "w")
+    assert by_id["gem-PX"]["physical_state"] == "proposed"
+    assert by_id["us"]["status_source"] == "none"
     assert [e["description"] for e in m["events"]] == ["open", "old"]
     assert (m["events"][0]["end"], m["events"][1]["end"]) == (None, "2020-02-01")
     assert {k: p["geometry"] for k, p in by_id.items()} == {
@@ -88,6 +119,7 @@ def test_pipelines_row_carries_stored_details(api):
         "btc": "route",  # borrowed from its twin
         "same-ends": "none",
         "us": "none",
+        "gem-PX": "route",
     }
     assert by_id["us"]["length_km"] == 161
 
@@ -132,6 +164,22 @@ def test_pipelines_flows_down_keeps_the_rest(api, monkeypatch):
     m = {p["id"]: p for p in _get(api)["pipelines"]}["medgaz"]
     assert m["flow"] is None
     assert m["geometry"] == "route"
+
+
+def test_pipelines_gem_down_keeps_the_registry_and_retries(api, monkeypatch):
+    monkeypatch.setattr(gem_pipelines, "load_gem_pipelines", _boom)
+    body = _get(api)
+    assert {p["id"] for p in body["pipelines"]} == {"medgaz", "btc", "same-ends", "us"}
+    assert (body["routes_loaded"], body["gem_releases"]) == (False, {})
+    assert router._pipelines_cache[False][0] - router.time.monotonic() <= router._RETRY_S
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "identity"])
+def test_pipelines_same_answer_compressed_or_not(api, encoding):
+    want = _get(api)
+    r = api.get("/api/pipelines?disrupted_only=false", headers={"Accept-Encoding": encoding})
+    assert r.json() == want
+    assert r.headers.get("content-encoding", "identity") == encoding
 
 
 def test_pipeline_flow_history_in_date_order(api):

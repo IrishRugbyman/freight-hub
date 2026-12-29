@@ -3,9 +3,9 @@ import { useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { usePipelines, type PipelineSegment } from '@/lib/api'
 import {
-  capacityLabel, countryName, eventPeriod, findPipeline, hasOpenEvent, lengthLabel, pipelineLatLngs,
+  capacityLabel, eventPeriod, findPipeline, hasOpenEvent, lengthLabel, pipelineLatLngs, placesLabel,
 } from '@/lib/pipelines'
-import { pipelineStatusLabel } from '@/lib/pipelineStatus'
+import { isBuilt, pipelineStatusLabel } from '@/lib/pipelineStatus'
 import { escapeHtml } from '@/lib/vesselLook'
 
 const STATE_COLOR: Record<string, string> = {
@@ -24,7 +24,7 @@ const STATE_WEIGHT: Record<string, number> = {
 
 function popupHtml(p: PipelineSegment): string {
   const facts = [capacityLabel(p) || 'capacity unknown', lengthLabel(p)].filter(Boolean).join(' &middot; ')
-  const status = escapeHtml(pipelineStatusLabel(p.physical_state, p.data_source, hasOpenEvent(p)))
+  const status = escapeHtml(pipelineStatusLabel(p, hasOpenEvent(p)))
   const color = p.physical_state === 'offline' || p.physical_state === 'reduced' ? STATE_COLOR[p.physical_state] : ''
   const stateLabel = color ? `<span style="color:${color};font-weight:600">${status}</span>` : status
 
@@ -35,7 +35,7 @@ function popupHtml(p: PipelineSegment): string {
     html += `<div style="color:#9ca3af;margin-bottom:2px">${escapeHtml(p.owner)}</div>`
   }
 
-  html += `<div style="margin-bottom:2px">${escapeHtml(countryName(p.from_country))} → ${escapeHtml(countryName(p.to_country))} &middot; ${escapeHtml(p.commodity)}</div>
+  html += `<div style="margin-bottom:2px">${escapeHtml(placesLabel(p))} &middot; ${escapeHtml(p.commodity)}</div>
     <div style="margin-bottom:2px">${facts}</div>`
 
   if (p.states_served) {
@@ -65,7 +65,7 @@ function makeLine(p: PipelineSegment, highlight = false): L.Polyline | null {
     opacity: highlight ? 1 : 0.85,
     dashArray: p.physical_state === 'offline' && !highlight ? '6 4' : undefined,
   })
-  line.bindPopup(popupHtml(p), { maxWidth: 300 })
+  line.bindPopup(() => popupHtml(p), { maxWidth: 300 })
   return line
 }
 
@@ -85,9 +85,9 @@ export function PipelineLayer({ visible, highlightId }: { visible: boolean; high
 
     const hp = findPipeline(data.pipelines, highlightId ?? undefined)
 
-    // Draw all non-highlighted pipelines first (skip records with no position)
+    // Draw all non-highlighted pipelines first. Planned and cancelled ones are on /pipelines.
     for (const p of data.pipelines) {
-      if (p === hp) continue
+      if (p === hp || !isBuilt(p)) continue
       const line = makeLine(p)
       if (!line) continue
       line.addTo(map)

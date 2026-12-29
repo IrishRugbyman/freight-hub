@@ -13,6 +13,9 @@ matter. Writers go through `_analytics_db.connect_for_write`, which waits for th
 swaps in its own copy of the file, so a write made while it runs is lost without an error (16 routes
 on 2026-06-22). Never open the file for writing any other way.
 
+Since 2026-12-29 the first choice is Global Energy Monitor's own line (`market_data.gem_pipelines`, loaded by market-data's
+`ingest.py gem-pipelines`). The tables below fill in where it has no real route, and only if the line fits the pipeline's ends and length.
+
 | Script | Source | Table in `freight_analytics.duckdb` |
 |---|---|---|
 | `scrape_rextag.py` | RexTag.com FERC pipeline pages | none: writes `data/rextag_pipelines.json` |

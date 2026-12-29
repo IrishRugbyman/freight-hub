@@ -6023,8 +6023,7 @@ def test_pipelines_disrupted_only(client):
     assert isinstance(body["pipelines"], list)
     for p in body["pipelines"]:
         assert p["physical_state"] in ("offline", "reduced")
-        assert p["start_lat"] is not None
-        assert p["end_lat"] is not None
+        assert p["geometry"] != "none"
 
 
 def test_pipelines_response_schema(client):
@@ -6050,6 +6049,11 @@ def test_pipelines_all_mode(client):
     assert r.status_code == 200
     body = r.json()
     assert body["disrupted_only"] is False
+    assert set(body["gem_releases"]) == {"gas", "oil"}
+    ids = [p["id"] for p in body["pipelines"]]
+    assert len(ids) == len(set(ids)) > 5000
+    lost = [p["id"] for p in body["pipelines"] if p["geometry"] == "route" and not p["route"]]
+    assert lost == []
     # All-pipelines mode returns more than disrupted-only mode
     r2 = client.get("/api/pipelines")
     body2 = r2.json()

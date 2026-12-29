@@ -2,8 +2,9 @@ import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
 import type { PipelineSegment } from '@/lib/api'
 import {
-  capacityLabel, contractLabel, countryName, dayLabel, flowLabel, lengthLabel, routeNote, yearlyPaceBcm,
+  capacityLabel, contractLabel, dayLabel, flowLabel, lengthLabel, placesLabel, routeNote, yearlyPaceBcm,
 } from '@/lib/pipelines'
+import { statusSource } from '@/lib/pipelineStatus'
 import { FlowChart } from './-FlowChart'
 import { CommodityDot, EventText, StateBadge } from './-PipelineParts'
 
@@ -34,8 +35,27 @@ function Flow({ p }: { p: PipelineSegment }) {
   )
 }
 
+function Source({ href, children }: { href: string; children: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="text-primary hover:underline">{children}</a>
+  )
+}
+
+/** What was reported, when, and where to read it. */
+function Status({ p }: { p: PipelineSegment }) {
+  return (
+    <section className="mt-3 border-t border-border/40 pt-2 text-[11px] leading-snug text-muted-foreground">
+      <p>Status: {p.status_source === 'report' && p.status_date ? `public report, ${dayLabel(p.status_date)}` : statusSource(p)}.</p>
+      {p.evidence_text && <p className="mt-0.5 text-foreground/80">{p.evidence_text}</p>}
+      <p className="mt-0.5 flex flex-wrap gap-x-3">
+        {p.evidence_url && <Source href={p.evidence_url}>Read the report</Source>}
+        {p.wiki_url && <Source href={p.wiki_url}>History and sources</Source>}
+      </p>
+    </section>
+  )
+}
+
 export function PipelineCard({ p, onClose }: { p: PipelineSegment; onClose: () => void }) {
-  const via = p.transit_countries.map(countryName).join(', ')
   const thisYear = new Date().getUTCFullYear()
   return (
     <div className="max-h-[82%] md:max-h-[65%] shrink-0 overflow-y-auto border-b border-border/60 bg-muted/20 p-3">
@@ -56,9 +76,7 @@ export function PipelineCard({ p, onClose }: { p: PipelineSegment; onClose: () =
         <span className="text-muted-foreground">{capacityLabel(p)}</span>
       </div>
       <div className="mt-1.5 text-xs text-muted-foreground">
-        {countryName(p.from_country)}
-        {p.from_country !== p.to_country && <> → {countryName(p.to_country)}</>}
-        {via && <> via {via}</>}
+        {placesLabel(p)}
       </div>
       {p.events.length > 0 && (
         <ul className="mt-2 space-y-2">
@@ -70,6 +88,7 @@ export function PipelineCard({ p, onClose }: { p: PipelineSegment; onClose: () =
         </ul>
       )}
       <Flow p={p} />
+      <Status p={p} />
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-border/40 pt-2 text-[11px]">
         <Fact label="Operator">{p.operator}</Fact>
         <Fact label="Owner">{p.owner}</Fact>
@@ -78,7 +97,6 @@ export function PipelineCard({ p, onClose }: { p: PipelineSegment; onClose: () =
         <Fact label="Contract">{contractLabel(p.commercial_state)}</Fact>
         <Fact label="States">{p.states_served}</Fact>
         <Fact label="Route">{routeNote(p)}</Fact>
-        <Fact label="Last evidence">{p.last_evidence && dayLabel(p.last_evidence)}</Fact>
         <Fact label="Also listed as">{p.also_listed_as.join(', ')}</Fact>
       </dl>
     </div>

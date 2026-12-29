@@ -91,7 +91,8 @@ through `lib/trackerUrl.ts`; the address is read once on arrival, then only writ
 
 `routes/pipelines.tsx` composes `routes/pipelines/-*.tsx`; search, labels and address are in `lib/pipelines.ts` (tested),
 also used by the tracker's `PipelineLayer`. Leaflet lines are built once per dataset and only shown or hidden by a
-filter. A recorded status is never worded as a measurement: only `flow` (ENTSOG) is one, and it carries its credit.
+filter. Routes arrive as encoded lines (`lib/polyline.ts`). `geometry` says how far to trust one: `route`, `sketch`,
+`straight`, `site`, `none`. The list draws 100 rows at a time. The tracker shows only `isBuilt` lines. A recorded status is never worded as a measurement: only `flow` (ENTSOG) is one, and it carries its credit.
 
 ## Map layers
 

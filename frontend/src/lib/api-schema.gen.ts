@@ -1951,8 +1951,9 @@ export interface paths {
          * @description Pipelines for the map and the table; offline and reduced ones only by default.
          *
          *     ``disrupted_only=false`` returns all: the World Monitor registry (CC-BY 4.0) with double
-         *     records folded together, plus the US gas pipelines only RexTag lists. Routes, events and
-         *     flows are extras: if one fails to load, the rest is served, the gap is logged and the next
+         *     records folded together, the US gas pipelines only RexTag lists, and every other pipeline of
+         *     Global Energy Monitor (CC BY 4.0), planned and cancelled ones included. Routes, events, flows
+         *     and GEM are extras: if one fails to load, the rest is served, the gap is logged and the next
          *     request after a minute tries again. Without the registry the answer is 503, never an empty
          *     list.
          */
@@ -4850,21 +4851,15 @@ export interface components {
              * @default worldmonitor
              */
             data_source: string;
-            /** Disruption Description */
-            disruption_description: string | null;
-            /** Disruption Event Type */
-            disruption_event_type: string | null;
-            /** Disruption Since */
-            disruption_since: string | null;
-            /** End Lat */
-            end_lat: number | null;
-            /** End Lon */
-            end_lon: number | null;
             /**
              * Events
              * @default []
              */
             events: components["schemas"]["PipelineEvent"][];
+            /** Evidence Text */
+            evidence_text: string | null;
+            /** Evidence Url */
+            evidence_url: string | null;
             flow: components["schemas"]["PipelineFlowSummary"] | null;
             /** From Country */
             from_country: string;
@@ -4877,12 +4872,8 @@ export interface components {
             id: string;
             /** In Service */
             in_service: number | null;
-            /** Last Evidence */
-            last_evidence: string | null;
             /** Length Km */
             length_km: number | null;
-            /** Length Miles */
-            length_miles: number | null;
             /**
              * Merged Ids
              * @default []
@@ -4896,14 +4887,21 @@ export interface components {
             owner: string | null;
             /** Physical State */
             physical_state: string;
-            /** Route Coords */
-            route_coords: number[][][] | null;
-            /** Start Lat */
-            start_lat: number | null;
-            /** Start Lon */
-            start_lon: number | null;
+            /** Route */
+            route: string[] | null;
+            /** Route Source */
+            route_source: string | null;
+            /** Site */
+            site: number[] | null;
             /** States Served */
             states_served: string | null;
+            /** Status Date */
+            status_date: string | null;
+            /**
+             * Status Source
+             * @default none
+             */
+            status_source: string;
             /** To Country */
             to_country: string;
             /**
@@ -4911,6 +4909,8 @@ export interface components {
              * @default []
              */
             transit_countries: string[];
+            /** Wiki Url */
+            wiki_url: string | null;
         };
         /** PipelinesResponse */
         PipelinesResponse: {
@@ -4918,6 +4918,10 @@ export interface components {
             as_of: string;
             /** Disrupted Only */
             disrupted_only: boolean;
+            /** Gem Releases */
+            gem_releases: {
+                [key: string]: string;
+            };
             lost_capacity: components["schemas"]["PipelineLostCapacity"];
             /** Pipelines */
             pipelines: components["schemas"]["PipelineSegment"][];

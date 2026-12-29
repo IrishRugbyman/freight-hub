@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { PipelineSegment } from './api'
 import {
-  capacityLabel, countryName, eventPeriod, eventsByYear, filterPipelines, findPipeline, flowLabel, matchesQuery,
-  oilRate, parsePipelineSearch, pipelineLatLngs, yearlyPaceBcm,
+  capacityLabel, countStages, countryName, eventPeriod, eventsByYear, filterPipelines, findPipeline, flowLabel, matchesQuery,
+  oilRate, parsePipelineSearch, pipelineLatLngs, placesLabel, yearlyPaceBcm, type StateFilter,
 } from './pipelines'
 
 function pipe(over: Partial<PipelineSegment>): PipelineSegment {
   return {
     id: 'x', name: 'X', commodity: 'gas', physical_state: 'flowing', from_country: 'NO', to_country: 'DE',
-    transit_countries: [], merged_ids: [], also_listed_as: [], events: [], geometry: 'none', route_coords: null,
+    transit_countries: [], merged_ids: [], also_listed_as: [], events: [], geometry: 'none', route: null, site: null,
+    status_source: 'report',
     operator: null, owner: null, data_source: 'worldmonitor', ...over,
   } as PipelineSegment
 }
@@ -44,14 +45,22 @@ describe('filterPipelines', () => {
     pipe({ id: 'b', physical_state: 'reduced', commodity: 'oil' }),
     pipe({ id: 'c' }),
     pipe({ id: 'd', physical_state: 'unknown' }),
+    pipe({ id: 'e', physical_state: 'construction' }),
+    pipe({ id: 'f', physical_state: 'cancelled' }),
+    pipe({ id: 'g', physical_state: 'idled', commodity: 'oil' }),
   ]
-  const ids = (type: 'all' | 'oil' | 'gas', status: 'all' | 'disrupted' | 'flowing') =>
+  const ids = (type: 'all' | 'oil' | 'gas', status: StateFilter) =>
     filterPipelines(all, { q: '', type, status }).map((p) => p.id).join('')
   it('combines commodity and status', () => {
-    expect(ids('all', 'all')).toBe('abcd')
+    expect(ids('all', 'all')).toBe('abcdefg')
     expect(ids('all', 'disrupted')).toBe('ab')
     expect(ids('gas', 'disrupted')).toBe('a')
     expect(ids('all', 'flowing')).toBe('c')
+    expect(ids('all', 'building')).toBe('e')
+    expect(ids('gas', 'closed')).toBe('f')
+  })
+  it('counts every pipeline in one group', () => {
+    expect(countStages(all)).toEqual({ disrupted: 2, flowing: 1, building: 1, planned: 0, closed: 2, unknown: 1 })
   })
 })
 
@@ -83,6 +92,16 @@ describe('labels', () => {
   it('keeps an unknown country code readable', () => {
     expect(countryName('no')).toBe('Norway')
     expect(countryName('QQ')).toBe('QQ')
+    expect(countryName('')).toBe('')
+  })
+  it('knows the countries of the wider list, in everyday words', () => {
+    expect(['KH', 'XK', 'TT', 'GB', 'HK'].map(countryName)).toEqual(['Cambodia', 'Kosovo', 'Trinidad and Tobago', 'UK', 'Hong Kong'])
+  })
+  it('draws an arrow only where the direction is known', () => {
+    const over = { from_country: 'TM', to_country: 'CN', transit_countries: ['UZ', 'KZ'] }
+    expect(placesLabel(pipe(over))).toBe('Turkmenistan → China via Uzbekistan, Kazakhstan')
+    expect(placesLabel(pipe({ ...over, data_source: 'gem' }))).toBe('Turkmenistan, Uzbekistan, Kazakhstan, China')
+    expect(placesLabel(pipe({ from_country: 'CN', to_country: 'CN' }))).toBe('China')
   })
   it('says which way the gas went', () => {
     expect(flowLabel(252.6)).toBe('253 GWh/d')
@@ -111,10 +130,9 @@ describe('eventsByYear', () => {
 })
 
 describe('pipelineLatLngs', () => {
-  const ends = { start_lat: 1, start_lon: 2, end_lat: 3, end_lon: 4 }
-  it('draws the route, else the straight line, else nothing', () => {
-    expect(pipelineLatLngs(pipe({ ...ends, geometry: 'route', route_coords: [[[5, 6], [7, 8]]] }))).toEqual([[[5, 6], [7, 8]]])
-    expect(pipelineLatLngs(pipe({ ...ends, geometry: 'straight' }))).toEqual([[[1, 2], [3, 4]]])
-    expect(pipelineLatLngs(pipe({ ...ends, geometry: 'none' }))).toEqual([])
+  it('draws every line of the route, a site as one point, and nothing without a position', () => {
+    expect(pipelineLatLngs(pipe({ geometry: 'route', route: ['_p~iF~ps|U', '_p~iF~ps|U'] }))).toEqual([[[3850, -12020]], [[3850, -12020]]])
+    expect(pipelineLatLngs(pipe({ geometry: 'site', site: [30.5, -92] }))).toEqual([[[30.5, -92]]])
+    expect(pipelineLatLngs(pipe({ geometry: 'none' }))).toEqual([])
   })
 })

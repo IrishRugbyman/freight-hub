@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import logging
 import math
@@ -10,10 +11,10 @@ from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 
-from ..pipeline_catalogue import lost_capacity, merge_twins
-from ..pipeline_geometry import chain_segments
+from ..pipeline_catalogue import listing_order, lost_capacity, merge_twins
+from ..pipeline_gem import attach, others, releases
 from ..schemas import (
     PipelineEvent,
     PipelineFlowResponse,
@@ -28,9 +29,8 @@ router = APIRouter()
 # The registry changes about once a quarter, flows once a day.
 _TTL_S = 3600.0
 _RETRY_S = 60.0  # after a load with something missing
-_pipelines_cache: dict[bool, tuple[float, PipelinesResponse]] = {}  # until, response
-
-_MILES_TO_KM = 1.609344
+# Kept as sent, compressed once: 5,400 rows are 4.6 MB of JSON.
+_pipelines_cache: dict[bool, tuple[float, bytes]] = {}  # until, gzipped body
 
 
 def _missing(v) -> bool:
@@ -46,12 +46,7 @@ def _str(v) -> str | None:
 
 
 def _segment(r: dict, events: list[PipelineEvent], flow, source: str) -> PipelineSegment:
-    """One API row from a loader row; the fields a source does not have stay None."""
-    raw = r.get("route_json")
-    route = chain_segments(json.loads(raw)) if isinstance(raw, str) and raw else None
-    ends = [_float(r.get(k)) for k in ("start_lat", "start_lon", "end_lat", "end_lon")]
-    has_ends = None not in ends and ends[:2] != ends[2:]
-    miles, km = _float(r.get("length_miles")), _float(r.get("length_km"))
+    """One API row from a joined row; the fields a source does not have stay None."""
     year = _float(r.get("in_service"))
     transit = r.get("transit_countries")
     state = _str(r.get("commercial_state"))
@@ -66,24 +61,22 @@ def _segment(r: dict, events: list[PipelineEvent], flow, source: str) -> Pipelin
         from_country=str(r["from_country"]),
         to_country=str(r["to_country"]),
         transit_countries=json.loads(transit) if isinstance(transit, str) and transit else [],
-        start_lat=ends[0],
-        start_lon=ends[1],
-        end_lat=ends[2],
-        end_lon=ends[3],
-        disruption_description=_str(r.get("disruption_description")),
-        disruption_event_type=_str(r.get("disruption_event_type")),
-        disruption_since=_str(r.get("disruption_since")),
         operator=_str(r.get("operator")),
-        length_km=km or (round(miles * _MILES_TO_KM) if miles else None),
+        owner=_str(r.get("owner")),
+        length_km=round(length) if (length := _float(r.get("length_km"))) else None,
         in_service=int(year) if year else None,
         commercial_state=None if state == "unknown" else state,
-        last_evidence=_str(r.get("last_evidence_update")),
-        owner=_str(r.get("owner")),
-        length_miles=miles,
         states_served=_str(r.get("states_served")),
         data_source=source,
-        geometry="route" if route else "straight" if has_ends else "none",
-        route_coords=route or None,
+        status_source=r["status_source"],
+        status_date=_str(r.get("status_date")),
+        evidence_text=_str(r.get("evidence_text")),
+        evidence_url=_str(r.get("evidence_url")),
+        wiki_url=_str(r.get("wiki_url")),
+        geometry=r["geometry"],
+        route=r.get("route"),
+        route_source=r.get("route_source"),
+        site=r.get("site"),
         merged_ids=r.get("merged_ids", []),
         also_listed_as=r.get("also_listed_as", []),
         events=events,
@@ -137,13 +130,32 @@ def _flow_summaries() -> dict[str, PipelineFlowSummary]:
     return {k: PipelineFlowSummary(where=PIPELINE_METERS[k].where, **v) for k, v in found.items()}
 
 
+def _gem_projects() -> dict[str, dict]:
+    from loaders.gem_pipelines import load_gem_pipelines
+
+    df = load_gem_pipelines()
+    if df.empty:
+        raise RuntimeError("gem_pipelines is empty")
+    return {r["project_id"]: r for r in df.to_dict("records")}
+
+
+def _send(request: Request, body: bytes) -> Response:
+    headers = {"Vary": "Accept-Encoding"}
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        headers["Content-Encoding"] = "gzip"
+    else:
+        body = gzip.decompress(body)
+    return Response(body, media_type="application/json", headers=headers)
+
+
 @router.get("/api/pipelines", response_model=PipelinesResponse)
-def get_pipelines(disrupted_only: bool = True):
+def get_pipelines(request: Request, disrupted_only: bool = True):
     """Pipelines for the map and the table; offline and reduced ones only by default.
 
     ``disrupted_only=false`` returns all: the World Monitor registry (CC-BY 4.0) with double
-    records folded together, plus the US gas pipelines only RexTag lists. Routes, events and
-    flows are extras: if one fails to load, the rest is served, the gap is logged and the next
+    records folded together, the US gas pipelines only RexTag lists, and every other pipeline of
+    Global Energy Monitor (CC BY 4.0), planned and cancelled ones included. Routes, events, flows
+    and GEM are extras: if one fails to load, the rest is served, the gap is logged and the next
     request after a minute tries again. Without the registry the answer is 503, never an empty
     list.
     """
@@ -152,7 +164,7 @@ def get_pipelines(disrupted_only: bool = True):
     now = time.monotonic()
     cached = _pipelines_cache.get(disrupted_only)
     if cached and now < cached[0]:
-        return cached[1]
+        return _send(request, cached[1])
 
     try:
         df = load_pipelines_for_map(disrupted_only=disrupted_only)
@@ -162,41 +174,45 @@ def get_pipelines(disrupted_only: bool = True):
         logger.exception("pipelines: registry not loaded")
         if cached:
             _pipelines_cache[disrupted_only] = (now + _RETRY_S, cached[1])
-            return cached[1]
+            return _send(request, cached[1])
         raise HTTPException(503, "The pipeline registry cannot be read right now.") from exc
 
     routes_loaded = bool(df.attrs.get("routes_loaded", False))
     complete = routes_loaded
     extras: list[dict] = []
-    for load in (_events_by_pipeline, _flow_summaries):
+    for load in (_events_by_pipeline, _flow_summaries, _gem_projects):
         try:
             extras.append(load())
         except Exception:
             logger.exception("pipelines: %s failed", load.__name__)
             extras.append({})
             complete = False
-    events, flows = extras
+    events, flows, gem = extras
 
-    rows = [
-        _segment(r, events.get(r["id"], []), flows.get(r["id"]), "worldmonitor")
-        for r in merge_twins(df.to_dict("records"))
-    ]
+    records = [r | {"list": "worldmonitor"} for r in df.to_dict("records")]
     if not disrupted_only:
         us = load_rextag_us_only_pipelines()
         complete = complete and not us.empty
-        rows += [_segment(r, [], None, "rextag") for r in us.to_dict("records")]
+        records += [r | {"list": "rextag"} for r in us.to_dict("records")]
+    known = attach(merge_twins(records), gem)
+    rows = [_segment(r, events.get(r["id"], []), flows.get(r["id"]), r["list"]) for r in known]
+    if not disrupted_only:
+        rows += [_segment(r, [], None, "gem") for r in others(gem, [r["id"] for r in known])]
+    rows.sort(key=listing_order)
 
     result = PipelinesResponse(
         as_of=datetime.now(UTC).isoformat(),
         disrupted_only=disrupted_only,
-        routes_loaded=routes_loaded,
+        routes_loaded=routes_loaded and bool(gem),
+        gem_releases={k: f"{month:%Y-%m}" for k, month in releases(gem).items()},
         total_offline=sum(1 for p in rows if p.physical_state == "offline"),
         total_reduced=sum(1 for p in rows if p.physical_state == "reduced"),
         lost_capacity=lost_capacity(rows),
         pipelines=rows,
     )
-    _pipelines_cache[disrupted_only] = (now + (_TTL_S if complete else _RETRY_S), result)
-    return result
+    body = gzip.compress(result.model_dump_json().encode(), 6)
+    _pipelines_cache[disrupted_only] = (now + (_TTL_S if complete else _RETRY_S), body)
+    return _send(request, body)
 
 
 @router.get("/api/pipelines/{pipeline_id}/flow", response_model=PipelineFlowResponse)

@@ -1342,35 +1342,36 @@ class PipelineSegment(ApiModel):
     id: str
     name: str
     commodity: str
+    # flowing, reduced, offline, unknown, or GEM's construction, proposed, shelved, cancelled,
+    # idled, mothballed, retired
     physical_state: str
     capacity_mbd: float | None = None
     capacity_bcm_yr: float | None = None
     from_country: str
     to_country: str
     transit_countries: list[str] = []
-    start_lat: float | None = None
-    start_lon: float | None = None
-    end_lat: float | None = None
-    end_lon: float | None = None
-    disruption_description: str | None = None
-    disruption_event_type: str | None = None
-    disruption_since: str | None = None
     operator: str | None = None
+    owner: str | None = None
     length_km: float | None = None
     in_service: int | None = None  # year; in the future for a planned line
     commercial_state: str | None = None
-    last_evidence: str | None = None  # date of the newest report behind the status
-    # RexTag enrichment fields (US pipelines)
-    owner: str | None = None
-    length_miles: float | None = None
-    states_served: str | None = None
+    states_served: str | None = None  # US lines (RexTag)
     capacity_bcfd: float | None = None
-    data_source: str = "worldmonitor"
-    # "route" = mapped, "straight" = only its two ends are known, "none" = no position
+    data_source: str = "worldmonitor"  # which list the line is from: or "rextag", "gem"
+    # Where physical_state comes from: "report" (text and link below), "gem" (its release),
+    # "import" (GEM data as copied in April 2026), "none" (nobody gives a status)
+    status_source: str = "none"
+    status_date: str | None = None  # day of the report, or month of the release
+    evidence_text: str | None = None
+    evidence_url: str | None = None
+    wiki_url: str | None = None  # Global Energy Monitor's page on the line, with its sources
+    # "route" = mapped, "sketch" = a few points, "straight" = only its ends are known,
+    # "site" = one point, "none" = no position
     geometry: str = "none"
-    # Mapped route: list of segments, each [[lat, lon], ...]. None unless geometry is "route".
-    route_coords: list[list[list[float]]] | None = None
-    merged_ids: list[str] = []  # ids of a second record of the same line, folded into this one
+    route: list[str] | None = None  # lines as encoded polylines, 3 decimals
+    route_source: str | None = None
+    site: list[float] | None = None  # [lat, lon] when geometry is "site"
+    merged_ids: list[str] = []  # ids of other records of the same line, folded into this one
     also_listed_as: list[str] = []
     events: list[PipelineEvent] = []  # newest first
     flow: PipelineFlowSummary | None = None
@@ -1389,7 +1390,8 @@ class PipelineLostCapacity(ApiModel):
 class PipelinesResponse(ApiModel):
     as_of: str
     disrupted_only: bool
-    routes_loaded: bool  # False = the route file could not be read, lines are straight for now
+    routes_loaded: bool  # False = a source of routes could not be read, some lines are straight
+    gem_releases: dict[str, str]  # month of the Global Energy Monitor data: "gas", "oil"
     total_offline: int
     total_reduced: int
     lost_capacity: PipelineLostCapacity

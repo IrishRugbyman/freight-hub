@@ -8716,61 +8716,6 @@
             "title": "Data Source",
             "type": "string"
           },
-          "disruption_description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Disruption Description"
-          },
-          "disruption_event_type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Disruption Event Type"
-          },
-          "disruption_since": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Disruption Since"
-          },
-          "end_lat": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End Lat"
-          },
-          "end_lon": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End Lon"
-          },
           "events": {
             "default": [],
             "items": {
@@ -8778,6 +8723,28 @@
             },
             "title": "Events",
             "type": "array"
+          },
+          "evidence_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Text"
+          },
+          "evidence_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Url"
           },
           "flow": {
             "anyOf": [
@@ -8813,17 +8780,6 @@
             ],
             "title": "In Service"
           },
-          "last_evidence": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Evidence"
-          },
           "length_km": {
             "anyOf": [
               {
@@ -8834,17 +8790,6 @@
               }
             ],
             "title": "Length Km"
-          },
-          "length_miles": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Length Miles"
           },
           "merged_ids": {
             "default": [],
@@ -8884,17 +8829,11 @@
             "title": "Physical State",
             "type": "string"
           },
-          "route_coords": {
+          "route": {
             "anyOf": [
               {
                 "items": {
-                  "items": {
-                    "items": {
-                      "type": "number"
-                    },
-                    "type": "array"
-                  },
-                  "type": "array"
+                  "type": "string"
                 },
                 "type": "array"
               },
@@ -8902,29 +8841,32 @@
                 "type": "null"
               }
             ],
-            "title": "Route Coords"
+            "title": "Route"
           },
-          "start_lat": {
+          "route_source": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Start Lat"
+            "title": "Route Source"
           },
-          "start_lon": {
+          "site": {
             "anyOf": [
               {
-                "type": "number"
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Start Lon"
+            "title": "Site"
           },
           "states_served": {
             "anyOf": [
@@ -8937,6 +8879,22 @@
             ],
             "title": "States Served"
           },
+          "status_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Date"
+          },
+          "status_source": {
+            "default": "none",
+            "title": "Status Source",
+            "type": "string"
+          },
           "to_country": {
             "title": "To Country",
             "type": "string"
@@ -8948,6 +8906,17 @@
             },
             "title": "Transit Countries",
             "type": "array"
+          },
+          "wiki_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wiki Url"
           }
         },
         "required": [
@@ -8960,25 +8929,23 @@
           "from_country",
           "to_country",
           "transit_countries",
-          "start_lat",
-          "start_lon",
-          "end_lat",
-          "end_lon",
-          "disruption_description",
-          "disruption_event_type",
-          "disruption_since",
           "operator",
+          "owner",
           "length_km",
           "in_service",
           "commercial_state",
-          "last_evidence",
-          "owner",
-          "length_miles",
           "states_served",
           "capacity_bcfd",
           "data_source",
+          "status_source",
+          "status_date",
+          "evidence_text",
+          "evidence_url",
+          "wiki_url",
           "geometry",
-          "route_coords",
+          "route",
+          "route_source",
+          "site",
           "merged_ids",
           "also_listed_as",
           "events",
@@ -8996,6 +8963,13 @@
           "disrupted_only": {
             "title": "Disrupted Only",
             "type": "boolean"
+          },
+          "gem_releases": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Gem Releases",
+            "type": "object"
           },
           "lost_capacity": {
             "$ref": "#/components/schemas/PipelineLostCapacity"
@@ -9024,6 +8998,7 @@
           "as_of",
           "disrupted_only",
           "routes_loaded",
+          "gem_releases",
           "total_offline",
           "total_reduced",
           "lost_capacity",
@@ -17184,7 +17159,7 @@
     },
     "/api/pipelines": {
       "get": {
-        "description": "Pipelines for the map and the table; offline and reduced ones only by default.\n\n``disrupted_only=false`` returns all: the World Monitor registry (CC-BY 4.0) with double\nrecords folded together, plus the US gas pipelines only RexTag lists. Routes, events and\nflows are extras: if one fails to load, the rest is served, the gap is logged and the next\nrequest after a minute tries again. Without the registry the answer is 503, never an empty\nlist.",
+        "description": "Pipelines for the map and the table; offline and reduced ones only by default.\n\n``disrupted_only=false`` returns all: the World Monitor registry (CC-BY 4.0) with double\nrecords folded together, the US gas pipelines only RexTag lists, and every other pipeline of\nGlobal Energy Monitor (CC BY 4.0), planned and cancelled ones included. Routes, events, flows\nand GEM are extras: if one fails to load, the rest is served, the gap is logged and the next\nrequest after a minute tries again. Without the registry the answer is 503, never an empty\nlist.",
         "operationId": "get_pipelines_api_pipelines_get",
         "parameters": [
           {

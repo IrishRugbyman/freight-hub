@@ -3,24 +3,36 @@ import { MapContainer, ZoomControl, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { VectorBasemap } from '@/components/tracker/VectorBasemap'
 import type { PipelineSegment } from '@/lib/api'
-import { isDisrupted, pipelineLatLngs } from '@/lib/pipelines'
+import { pipelineLatLngs } from '@/lib/pipelines'
+import { pipelineStage } from '@/lib/pipelineStatus'
 import { COMMODITY, PIPELINE_STATE } from '@/lib/status'
 
-const STRAIGHT_OPACITY = 0.35
+const ROUGH_OPACITY = 0.35
+const CLOSED = '#94a3b8'
+const DOTS = '1 5'
 
 function lineStyle(p: PipelineSegment, selected: boolean): L.PolylineOptions {
+  const stage = pipelineStage(p)
   const color =
     p.physical_state === 'offline' || p.physical_state === 'reduced'
       ? PIPELINE_STATE[p.physical_state].hex
-      : COMMODITY[p.commodity === 'oil' ? 'oil' : 'gas'].hex
+      : stage === 'closed' ? CLOSED : COMMODITY[p.commodity === 'oil' ? 'oil' : 'gas'].hex
   if (selected) return { color, weight: 4, opacity: 1 }
-  if (isDisrupted(p)) return { color, weight: 2, opacity: 0.95 }
-  return { color, weight: 1.5, opacity: p.geometry === 'route' ? 0.7 : STRAIGHT_OPACITY }
+  if (stage === 'disrupted') return { color, weight: 2, opacity: 0.95 }
+  if (stage === 'closed') return { color, weight: 1, opacity: ROUGH_OPACITY }
+  return { color, weight: 1.5, opacity: p.geometry === 'route' || p.geometry === 'site' ? 0.7 : ROUGH_OPACITY }
+}
+
+function dashes(p: PipelineSegment): string | undefined {
+  if (p.physical_state === 'offline') return '7 5'
+  const stage = pipelineStage(p)
+  return stage === 'planned' || stage === 'building' ? DOTS : undefined
 }
 
 /**
  * One Leaflet line per pipeline, built once per dataset. A filter only adds and removes lines:
- * rebuilding them all (20,000 pieces) on each key typed took a third of a second.
+ * rebuilding them all (20,000 pieces) on each key typed took a third of a second. Lines that matter
+ * are built last, so they end up on top.
  */
 function PipelineLines({
   pipelines, shown, selected, onSelect,
@@ -31,19 +43,18 @@ function PipelineLines({
   onSelect: (id: string) => void
 }) {
   const map = useMap()
-  const lines = useRef(new Map<string, L.Polyline>())
+  const lines = useRef(new Map<string, L.Path>())
   const selectRef = useRef(onSelect)
   useEffect(() => { selectRef.current = onSelect }, [onSelect])
 
   useEffect(() => {
-    const built = new Map<string, L.Polyline>()
-    for (const p of pipelines) {
+    const built = new Map<string, L.Path>()
+    for (const p of [...pipelines].reverse()) {
       const latlngs = pipelineLatLngs(p)
       if (latlngs.length === 0) continue
-      const line = L.polyline(latlngs, {
-        ...lineStyle(p, false),
-        dashArray: p.physical_state === 'offline' ? '7 5' : undefined,
-      })
+      const line = p.site
+        ? L.circleMarker(latlngs[0][0], { ...lineStyle(p, false), radius: 3 })
+        : L.polyline(latlngs, { ...lineStyle(p, false), dashArray: dashes(p) })
       line.on('click', () => selectRef.current(p.id))
       built.set(p.id, line)
     }
@@ -85,14 +96,14 @@ function ZoomToSelected({ selected }: { selected: PipelineSegment | null }) {
   return null
 }
 
-function LegendRow({ color, children, faint, dashed }: {
-  color: string; children: string; faint?: boolean; dashed?: boolean
+function LegendRow({ color, children, faint, line = 'solid' }: {
+  color: string; children: string; faint?: boolean; line?: 'solid' | 'dashed' | 'dotted'
 }) {
   return (
     <div className="flex items-center gap-1.5">
       <span
         className="w-5 border-t-2"
-        style={{ borderColor: color, borderStyle: dashed ? 'dashed' : 'solid', opacity: faint ? STRAIGHT_OPACITY : 1 }}
+        style={{ borderColor: color, borderStyle: line, opacity: faint ? ROUGH_OPACITY : 1 }}
       />
       {children}
     </div>
@@ -128,8 +139,9 @@ export function PipelineMap(props: {
         <LegendRow color={COMMODITY.oil.hex}>Oil</LegendRow>
         <LegendRow color={COMMODITY.gas.hex}>Gas</LegendRow>
         <LegendRow color={PIPELINE_STATE.reduced.hex}>Reduced</LegendRow>
-        <LegendRow color={PIPELINE_STATE.offline.hex} dashed>Offline</LegendRow>
-        <LegendRow color="currentColor" faint>Route unknown</LegendRow>
+        <LegendRow color={PIPELINE_STATE.offline.hex} line="dashed">Offline</LegendRow>
+        <LegendRow color="currentColor" line="dotted">Planned, being built</LegendRow>
+        <LegendRow color="currentColor" faint>Rough or closed</LegendRow>
       </div>
     </>
   )
