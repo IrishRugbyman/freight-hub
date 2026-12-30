@@ -5,8 +5,9 @@ import { GateCard } from './eta/-Gate'
 import { LedgerScoreCard } from './eta/-LedgerScore'
 import { LiveEtasCard } from './eta/-LiveEtas'
 import { OutOfTimeCard } from './eta/-OutOfTime'
+import { parseEtaSearch } from '@/lib/etaPage'
 
-export const Route = createFileRoute('/eta')({ component: EtaPage })
+export const Route = createFileRoute('/eta')({ component: EtaPage, validateSearch: parseEtaSearch })
 
 const SECTIONS = [
   ['live', 'Live predictions'],

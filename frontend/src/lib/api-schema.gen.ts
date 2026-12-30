@@ -567,7 +567,9 @@ export interface paths {
          *     the vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the
          *     model chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row
          *     whose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a
-         *     few hours old still reads correctly. `p_arrive` is the chance, stated at issue, that the
+         *     few hours old still reads correctly. An ETA the ship can no longer make from where it was last
+         *     heard is left out and counted in `n_out_of_reach` (`runner_eta.out_of_reach`), and the rows too
+         *     far out for a time come last. `p_arrive` is the chance, stated at issue, that the
          *     vessel is seen arriving there (`/api/analytics/eta-arrival-prob`); `min_chance` above 0 keeps
          *     only the rows at or over it, so those without a chance go too. `limit` caps the rows (max 1000); `total` and
          *     `by_method` count every match.
@@ -3498,6 +3500,11 @@ export interface components {
             };
             /** Horizon H */
             horizon_h: number;
+            /**
+             * N Out Of Reach
+             * @default 0
+             */
+            n_out_of_reach: number;
             /** Rows */
             rows: components["schemas"]["EtaLiveRow"][];
             /** Total */

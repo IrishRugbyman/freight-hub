@@ -9,6 +9,7 @@ import {
   useEtaAccuracy, useEtaByTarget, useEtaTrend, type EtaByTargetRow, type EtaLeadBasis,
 } from '@/lib/api'
 import { EmptyState, ChartSkeleton, TOOLTIP_STYLE, LEGEND_STYLE } from '../analytics/-analyticsShared'
+import { etaTargetLabel } from '@/lib/etaPage'
 import { formatUtc } from '@/lib/time'
 
 // ---------------------------------------------------------------------------
@@ -84,7 +85,7 @@ export function EtaAccuracyCard() {
   if (isLoading) {
     return (
       <Card>
-        <CardHeader><CardTitle className="text-sm">Hourly scoreboard (in-sample)</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-sm">Nightly scoreboard (in-sample)</CardTitle></CardHeader>
         <CardContent><ChartSkeleton /></CardContent>
       </Card>
     )
@@ -93,7 +94,7 @@ export function EtaAccuracyCard() {
   if (!data || data.rows.length === 0) {
     return (
       <Card>
-        <CardHeader><CardTitle className="text-sm">Hourly scoreboard (in-sample)</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-sm">Nightly scoreboard (in-sample)</CardTitle></CardHeader>
         <CardContent>
           <EmptyState message="No backtest metrics yet - the scoreboard populates once the analytics job has scored arrivals." />
         </CardContent>
@@ -107,7 +108,7 @@ export function EtaAccuracyCard() {
         <div className="flex items-start justify-between gap-2">
           <div>
             <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
-              Hourly scoreboard
+              Nightly scoreboard
               <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-px text-[9px] font-semibold uppercase leading-none text-amber-300">
                 in-sample
               </span>
@@ -115,7 +116,7 @@ export function EtaAccuracyCard() {
             <p className="mt-0.5 text-xs text-muted-foreground">
               Median absolute error per model over reconstructed AIS arrivals, bucketed by {leadBasis === 'actual' ? 'actual lead time' : 'the model’s own predicted lead'}.
               The naive, route and physics rows are scored on a random half of the voyages, interleaved in time with the voyages the
-              interval was fitted on; the ML row on the newest quarter of voyages, a window that moves every build.
+              interval was fitted on; the ML row on the newest quarter of voyages, once a week when the model is retrained.
               Neither is a fixed out-of-time test: see the out-of-time section above. Lower is better.
             </p>
           </div>
@@ -181,10 +182,10 @@ export function EtaAccuracyCard() {
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData} margin={{ top: 8, right: 8, left: -8, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-              <XAxis dataKey="bucket" tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))" />
-              <YAxis tick={{ fontSize: 11 }} stroke="hsl(var(--muted-foreground))"
-                label={{ value: 'median |err| (h)', angle: -90, position: 'insideLeft', style: { fontSize: 10, fill: 'hsl(var(--muted-foreground))' } }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+              <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} stroke="var(--color-muted-foreground)" />
+              <YAxis tick={{ fontSize: 11, fill: 'var(--color-muted-foreground)' }} stroke="var(--color-muted-foreground)"
+                label={{ value: 'median |err| (h)', angle: -90, position: 'insideLeft', style: { fontSize: 10, fill: 'var(--color-muted-foreground)' } }} />
               <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(val, name) => [`${val}h`, ETA_MODEL_META[String(name)]?.label ?? String(name)]} />
               <Legend wrapperStyle={LEGEND_STYLE} formatter={name => ETA_MODEL_META[String(name)]?.label ?? String(name)} />
               {data.models.map(m => (
@@ -208,10 +209,10 @@ export function EtaAccuracyCard() {
             <div className="h-36">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={calibrationData} margin={{ top: 4, right: 8, left: -8, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis dataKey="bucket" tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                  <XAxis dataKey="bucket" tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} stroke="var(--color-muted-foreground)" />
                   <YAxis
-                    tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))"
+                    tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} stroke="var(--color-muted-foreground)"
                     domain={[0, 100]}
                     tickFormatter={v => `${v}%`}
                     width={36}
@@ -279,9 +280,9 @@ export function EtaAccuracyCard() {
             <div className="h-32">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trendPoints} margin={{ top: 4, right: 8, left: -8, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fontSize: 9 }} stroke="hsl(var(--muted-foreground))" />
-                  <YAxis tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))" tickFormatter={v => `${v}h`} width={34} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                  <XAxis dataKey="date" tick={{ fontSize: 9, fill: 'var(--color-muted-foreground)' }} stroke="var(--color-muted-foreground)" />
+                  <YAxis tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }} stroke="var(--color-muted-foreground)" tickFormatter={v => `${v}h`} width={34} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v: unknown) => [`${Number(v).toFixed(2)}h`, '']} />
                   <Line type="monotone" dataKey="naive" stroke="#475569" strokeWidth={1.5} dot={false} name="Naive" />
                   <Line type="monotone" dataKey="physics" stroke="#38bdf8" strokeWidth={1.5} dot={false} name="Physics" />
@@ -289,7 +290,7 @@ export function EtaAccuracyCard() {
               </ResponsiveContainer>
             </div>
             <p className="mt-0.5 text-[10px] text-muted-foreground/50">
-              Each point is one hourly analytics build. Slate = naive baseline, blue = physics v1.
+              Each point is one nightly analytics build. Slate = naive baseline, blue = physics v1.
               Stable or declining MAE confirms the model is not degrading as the dataset grows.
             </p>
           </div>
@@ -325,7 +326,7 @@ export function EtaByTargetCard() {
 
   const chartData = React.useMemo(() => {
     const top = rows.slice(0, 15)
-    return top.map(r => ({
+    return top.map(r => ({ ...r, name: etaTargetLabel(r.target_id, r.name) })).map(r => ({
       name: r.name.length > 14 ? r.name.slice(0, 13) + '…' : r.name,
       physics: r.med_abs_err_h != null ? parseFloat(r.med_abs_err_h.toFixed(2)) : null,
       naive: r.naive_med_abs_err_h != null ? parseFloat(r.naive_med_abs_err_h.toFixed(2)) : null,
@@ -339,7 +340,7 @@ export function EtaByTargetCard() {
         <CardTitle className="text-sm font-semibold">
           Physics ETA accuracy by target
           <span className="ml-2 text-xs font-normal text-muted-foreground">
-            physics_v1 vs naive baseline, median absolute error (hours), sorted best to worst
+            Physics against the naive baseline, median absolute error (hours), sorted best to worst
           </span>
         </CardTitle>
       </CardHeader>
@@ -371,18 +372,18 @@ export function EtaByTargetCard() {
               <div className="mb-4 h-48">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData} margin={{ top: 4, right: 8, left: -10, bottom: 40 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
                     <XAxis
                       dataKey="name"
-                      tick={{ fontSize: 9 }}
-                      stroke="hsl(var(--muted-foreground))"
+                      tick={{ fontSize: 9, fill: 'var(--color-muted-foreground)' }}
+                      stroke="var(--color-muted-foreground)"
                       angle={-40}
                       textAnchor="end"
                       interval={0}
                     />
                     <YAxis
-                      tick={{ fontSize: 10 }}
-                      stroke="hsl(var(--muted-foreground))"
+                      tick={{ fontSize: 10, fill: 'var(--color-muted-foreground)' }}
+                      stroke="var(--color-muted-foreground)"
                       tickFormatter={v => `${v}h`}
                       width={36}
                     />
@@ -395,6 +396,7 @@ export function EtaByTargetCard() {
                     />
                     <Legend
                       wrapperStyle={LEGEND_STYLE}
+                      verticalAlign="top"
                       formatter={(v: string) => v === 'physics' ? 'Physics v1' : 'Naive baseline'}
                     />
                     <Bar dataKey="naive" fill="#475569" opacity={0.45} radius={[1, 1, 0, 0]} name="naive" />
@@ -437,7 +439,7 @@ export function EtaByTargetCard() {
                     return (
                       <tr key={i} className="border-b border-border/40 hover:bg-muted/30">
                         <td className="py-1 pr-3 font-medium" style={{ color: TYPE_COLOR[r.target_type] }}>
-                          {r.name}
+                          {etaTargetLabel(r.target_id, r.name)}
                         </td>
                         <td className="py-1 pr-3 text-muted-foreground capitalize">{r.target_type}</td>
                         <td className="py-1 pr-3 text-right tabular-nums">{r.n.toLocaleString()}</td>

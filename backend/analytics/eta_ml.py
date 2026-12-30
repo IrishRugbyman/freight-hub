@@ -900,45 +900,6 @@ def demote_uncovered(
 # ---------------------------------------------------------------------------
 
 
-def score_and_write_ml(
-    conn: duckdb.DuckDBPyConnection, samples: pd.DataFrame, run_ts: datetime
-) -> pd.DataFrame:
-    """Score the promoted ML champion and persist model='ml' scoreboard rows.
-
-    Called by the hourly build (`eta_samples.score_baselines`) with the same
-    ``run_ts`` as the naive/route/physics baselines so the public scoreboard
-    surfaces all models from one run. ML is scored on its *own* leakage-free
-    time-based hold-out (the latest voyages by arrival), not the baselines' random
-    split: the frozen model trained only on voyages strictly earlier than any in
-    this test window, so no test voyage was ever seen in training. (Physics is
-    deterministic and split-invariant, so scoring it on the random split remains a
-    fair comparator.) No-op (empty frame) when no artifact is present.
-    """
-    required = {"voyage_id", "arrival_ts", "remaining_h", *FEATURES}
-    if samples.empty or not required.issubset(samples.columns):
-        return pd.DataFrame()
-    model = ETAModel.load()
-    if model is None or not model.fitted:
-        return pd.DataFrame()
-    # Only the test quarter is scored; time_voyage_split would also copy train and calib.
-    test = samples[time_voyage_parts(samples) == 2]
-    if test.empty:
-        return pd.DataFrame()
-    # The same routing serving applies: each row takes the target its physics
-    # cell was promoted to, else the model's default target.
-    q = model.routed_quantiles(test, vectorized_physics_p50(test))
-    scored = _score_frame(test, q[:, 1], q[:, 0], q[:, 2])
-    if scored.empty:
-        return pd.DataFrame()
-    metrics = pd.DataFrame(_metric_rows(scored, "ml", run_ts))
-    if not metrics.empty:
-        write_metrics(conn, metrics)
-        by_tgt = _metric_rows_by_target(scored, "ml", run_ts)
-        if by_tgt:
-            write_metrics_by_target(conn, by_tgt)
-    return metrics
-
-
 def _load_samples(conn: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     """Load underway, positive-lead training samples from eta_samples."""
     try:
@@ -1103,8 +1064,9 @@ def train_and_evaluate(
     report["model"] = model
 
     # The "ml" scoreboard rows score what is served - the refit, routed each row
-    # to the target its physics cell was promoted to, the default elsewhere -
-    # exactly as the hourly `score_and_write_ml` does from the saved artifact.
+    # to the target its physics cell was promoted to, the default elsewhere. These
+    # rows stay on the scoreboard until the next retrain: the model does not change
+    # in between.
     ml_scored = _score_frame(test, *_routed_columns(model, test, phys_p50))
     cov = ml_scored["covered"].dropna()
     report["ml_coverage"] = float(cov.mean()) if not cov.empty else float("nan")

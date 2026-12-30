@@ -222,6 +222,25 @@ class IntervalModel:
         self.fitted = True
         return self
 
+    def to_dict(self) -> dict:
+        """The fitted offsets as plain JSON values."""
+        return {
+            "lo": self._lo,
+            "hi": self._hi,
+            "lo_global": self._lo_global,
+            "hi_global": self._hi_global,
+            "fitted": self.fitted,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> IntervalModel:
+        """Rebuild a model from `to_dict`."""
+        m = cls()
+        m._lo, m._hi = dict(d["lo"]), dict(d["hi"])
+        m._lo_global, m._hi_global = float(d["lo_global"]), float(d["hi_global"])
+        m.fitted = bool(d["fitted"])
+        return m
+
     def offsets(self, p50: float) -> tuple[float, float]:
         """Additive (low, high) offsets for a P50 prediction, from its bucket or the global fallback."""
         b = _pred_bucket(p50)

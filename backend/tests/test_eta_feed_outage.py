@@ -86,10 +86,10 @@ def stages(monkeypatch):
     ran: list[str] = []
     state = {"live": False, "fail": False}
 
-    def eta(conn, q):
+    def eta(conn, q, refresh=False):
         if state["fail"]:
             raise RuntimeError("scorer exploded")
-        ran.append("eta")
+        ran.append("refresh" if refresh else "eta")
 
     monkeypatch.setattr(eta_serving, "feed_is_live", lambda q: state["live"])
     monkeypatch.setattr(eta_serving, "run_in_conn", eta)
@@ -159,36 +159,48 @@ def _marked(live) -> bool:
         c.close()
 
 
-def test_run_deferred_serving_does_nothing_without_a_deferral(live_db, stages, monkeypatch):
+def test_hourly_serving_refreshes_without_logging_on_an_ordinary_hour(live_db, stages):
     ran, state = stages
     state["live"] = True
-    # It runs every hour: an ordinary one must not even copy the 2 GB database.
-    monkeypatch.setattr(build, "_open_analytics_scratch", lambda: pytest.fail("copied the DB"))
-    assert build.run_deferred_serving() is False
-    assert ran == []
+    assert build.run_hourly_serving() is True
+    assert ran == ["refresh", "dest"]
 
 
-def test_run_deferred_serving_waits_while_the_feed_is_down(live_db, stages):
+def test_hourly_serving_leaves_everything_alone_while_the_feed_is_down(
+    live_db, stages, monkeypatch
+):
     live, set_marker = live_db
     set_marker()
-    assert build.run_deferred_serving() is False
+    monkeypatch.setattr(build, "_open_analytics_scratch", lambda: pytest.fail("copied the DB"))
+    assert build.run_hourly_serving() is False
     assert stages[0] == [] and _marked(live)
 
 
-def test_run_deferred_serving_promotes_the_result_and_clears_the_marker(live_db, stages):
+def test_hourly_serving_issues_deferred_etas_once_then_refreshes(live_db, stages):
     live, set_marker = live_db
     set_marker()
     ran, state = stages
     state["live"] = True
-    assert build.run_deferred_serving() is True
+    assert build.run_hourly_serving() is True
     assert ran == ["eta", "dest"] and not _marked(live)
-    assert build.run_deferred_serving() is False  # issued once, not every hour
-    assert ran == ["eta", "dest"]
+    assert build.run_hourly_serving() is True
+    assert ran == ["eta", "dest", "refresh", "dest"]
 
 
-def test_run_deferred_serving_without_a_database(live_db, stages):
+def test_hourly_serving_failed_scorer_leaves_the_live_database_untouched(live_db, stages):
+    live, _ = live_db
+    stages[1].update(live=True, fail=True)
+    before = live.read_bytes()
+    assert build.run_hourly_serving() is False
+    assert live.read_bytes() == before
+    assert not build._ANALYTICS_NEW.exists()
+
+
+def test_hourly_serving_without_a_database(live_db, stages):
     live_db[0].unlink()
-    assert build.run_deferred_serving() is False
+    stages[1]["live"] = True
+    assert build.run_hourly_serving() is False
+    assert stages[0] == []
 
 
 # ---------------------------------------------------------------------------

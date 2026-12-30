@@ -428,7 +428,7 @@ def score_baselines(
         return pd.DataFrame()
     # The split as a mask, each half copied only while it is used: holding train and
     # test beside `samples` was one more full copy of the scoring frame, and it stayed
-    # alive through the ML scoring below.
+    # alive through the scoring below.
     is_test = bt.voyage_test_mask(samples, test_frac=_TEST_FRAC, seed=_SPLIT_SEED)
     with memtrace.stage("7c.3 interval fit", log):
         interval = IntervalModel().fit(samples[~is_test])
@@ -460,15 +460,9 @@ def score_baselines(
         if tgt_metrics:
             bt.write_metrics_by_target(conn, tgt_metrics)
 
-    # Score the promoted ML champion (Phase D) on its own leakage-free time-based
-    # hold-out, sharing this run_ts so the scoreboard surfaces it beside physics.
-    # No-op when no ML artifact has been promoted (physics-only serving).
-    from analytics.eta_ml import score_and_write_ml
-
-    with memtrace.stage("7c.5 ml scoring", log):
-        ml = score_and_write_ml(conn, samples, run_ts)
-
-    return pd.concat([naive, route, physics, ml], ignore_index=True)
+    # The ML row is written by the weekly retrain (`eta_ml.persist_run`) and stays until the next:
+    # rescoring an unchanged model here took 142 s of the nightly pass (2026-12-29).
+    return pd.concat([naive, route, physics], ignore_index=True)
 
 
 def _log_long_haul_improvement(conn: duckdb.DuckDBPyConnection, samples: pd.DataFrame) -> None:

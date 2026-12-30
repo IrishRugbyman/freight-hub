@@ -43,6 +43,33 @@ export function chanceClass(p: number | null | undefined): string {
   return 'text-muted-foreground'
 }
 
+/** From this chance on, an arrival is called likely: the list opens on those. */
+export const LIKELY = 0.5
+
+/** Filters of the live list, as a shared link carries them. Defaults are left out. */
+export interface EtaSearch {
+  to?: 'port' | 'chokepoint' | 'destination'
+  model?: 'ml' | 'physics' | 'naive'
+  chance?: '0.1' | 'any'
+}
+
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined =>
+  allowed.find((a) => a === String(v)) // the router reads ?chance=0.1 as a number
+
+/** Keeps only known values: the address bar is user input. */
+export function parseEtaSearch(s: Record<string, unknown>): EtaSearch {
+  return {
+    to: oneOf(s.to, ['port', 'chokepoint', 'destination']),
+    model: oneOf(s.model, ['ml', 'physics', 'naive']),
+    chance: oneOf(s.chance, ['0.1', 'any']),
+  }
+}
+
+/** Lowest chance asked of the API for a filter; the list opens on likely arrivals. */
+export function minChance(chance: EtaSearch['chance']): string {
+  return chance === 'any' ? '0' : (chance ?? String(LIKELY))
+}
+
 /** The cases of the gate as a kind x lead grid, in reading order. */
 export const GATE_KINDS = [
   ['reported_destination', 'Port the crew reported'],

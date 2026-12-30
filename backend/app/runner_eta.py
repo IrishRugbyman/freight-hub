@@ -16,9 +16,10 @@ Two access shapes:
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
-from quant_lib.freight import haversine_nm
+from quant_lib.freight import haversine_nm, haversine_nm_vec
 
 from . import db
 
@@ -52,6 +53,45 @@ def observed_destinations() -> set[str] | None:
         "SELECT target_id, observed FROM eta_destination_targets", db=db.analytics_db_path()
     )
     return None if df.empty else {str(t) for t in df.loc[df["observed"], "target_id"]}
+
+
+#: Ring around a target whose stored one cannot be read: a port's.
+_DEFAULT_REACH_NM = 15.0
+#: Loaded or not, tankers and bulk carriers do not average more than this over a leg.
+MAX_AVERAGE_KN = 20.0
+
+
+def target_reach() -> dict[str, float]:
+    """Radius in nm inside which a ship counts as arrived, by target."""
+    out: dict[str, float] = {}
+    for table in ("eta_destination_targets", "eta_targets"):
+        df = db.query(f"SELECT target_id, reach_nm FROM {table}", db=db.analytics_db_path())
+        if not df.empty:
+            out |= {str(t): float(r) for t, r in zip(df["target_id"], df["reach_nm"], strict=True)}
+    return out
+
+
+def out_of_reach(
+    preds: pd.DataFrame, live: pd.DataFrame, reach: dict[str, float], now: pd.Timestamp
+) -> np.ndarray:
+    """Which ETAs the ship can no longer make, even in a straight line at `MAX_AVERAGE_KN`.
+
+    ``preds``: mmsi, target_id, target_lat, target_lon, remaining_p50_h. ``live``: mmsi, lat, lon
+    and updated_ts, when the ship was last heard; the time since then counts as sailing time.
+    A ship with no known position is never ruled out.
+    """
+    if live.empty:
+        return np.zeros(len(preds), dtype=bool)
+    at = live.drop_duplicates("mmsi").set_index("mmsi")
+    mmsi = preds["mmsi"].astype("int64")
+    lat, lon = (mmsi.map(at[c]).to_numpy(float) for c in ("lat", "lon"))
+    silent_h = (now - mmsi.map(at["updated_ts"])).dt.total_seconds().to_numpy(float) / 3600.0
+    dist = haversine_nm_vec(
+        lat, lon, preds["target_lat"].to_numpy(float), preds["target_lon"].to_numpy(float)
+    )
+    ring = preds["target_id"].map(reach).fillna(_DEFAULT_REACH_NM).to_numpy(float)
+    hours = preds["remaining_p50_h"].to_numpy(float) + np.maximum(silent_h, 0.0)
+    return dist - ring > MAX_AVERAGE_KN * hours  # False where the position is unknown (NaN)
 
 
 def target_observed(

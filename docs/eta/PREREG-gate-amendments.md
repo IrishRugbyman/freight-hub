@@ -63,3 +63,16 @@ switch. Calls in between belong to neither part. The parts can only make the res
 - With fewer than 30 arrivals in the second part, the registered result stands and is published as not checked on the new feed.
 - A case that fails the registered test is never rescued by a part.
 - H5 is also published by part. If the second part alone is outside 76% to 84%, the interval is redesigned as if H5 had failed.
+
+## 2026-12-30 - The site recomputes its ETAs every hour
+
+No outcome of a covered call has been looked at for this note.
+
+**What changes.** Between two nightly runs, an hourly job recomputes the ETAs that the site shows. It logs nothing: the forecast ledger
+still receives one set of calls a night, from the 03:20 run, or from the first hour after a feed outage as before.
+
+**What it touches.** Nothing covered by the test. The nightly run itself became faster; on the same ships at the same instant (820 calls)
+the old and new code gave the same values, column by column. The shadow port list of 04:12 copies the time shown for a port, which is now
+the one of 04:00 rather than 03:20; its registered tests ran on earlier nights.
+
+**What does not change.** Data window, hypotheses, test, seed, thresholds, date.

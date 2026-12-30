@@ -335,39 +335,40 @@ def run(
         raise
 
 
-def run_deferred_serving() -> bool:
-    """Issue the ETAs an earlier pass deferred, if any and if the feed is back.
+def run_hourly_serving() -> bool:
+    """Bring the shown ETAs up to date after an hourly pass. Returns whether new ones went live.
 
-    A process of its own (`--serve-deferred`, the hourly unit's second command): stage 7d loads
-    the whole sample history to fit its interval, and on top of the hourly pass's snapshot
-    window that ran past the unit's 3 GB (rehearsed 2026-12-12). Returns whether it served.
+    An ordinary hour refreshes `eta_predictions` and `destination_predictions` without logging
+    to the forecast ledger. If the nightly pass deferred serving because the AIS feed was down,
+    this issues that night's ETAs instead, logged as the nightly pass would have.
+
+    A process of its own (`--serve`, the hourly unit's second command), so its memory adds
+    nothing to the hourly pass's snapshot window and its failure costs none of that pass.
     """
     if not ANALYTICS_DB.exists():
         return False
-    conn = duckdb.connect(str(ANALYTICS_DB), read_only=True)
-    try:
-        if not _serving_deferred(conn):
-            return False
-    finally:
-        conn.close()
-
     from .eta_serving import feed_is_live
 
     if not feed_is_live(_ais_query):
-        log.info("ETA serving still deferred")
+        log.info("AIS feed is down: ETAs left as they are")
         return False
-    log.info("AIS feed is back: issuing the deferred ETAs")
     conn = _open_analytics_scratch()
     try:
-        _run_serving_stages(conn)
-        served = not _serving_deferred(conn)
+        deferred = _serving_deferred(conn)
+        if deferred:
+            log.info("AIS feed is back: issuing the deferred ETAs")
+        served = _run_serving_stages(conn, refresh=not deferred)
     except Exception:
         conn.close()
         _ANALYTICS_NEW.unlink(missing_ok=True)
         raise
     conn.close()
+    if not served:  # half-written tables must not replace good ones
+        _ANALYTICS_NEW.unlink(missing_ok=True)
+        _wal_for(_ANALYTICS_NEW).unlink(missing_ok=True)
+        return False
     _commit_scratch()
-    return served
+    return True
 
 
 _AIS_EVENT_SQL = (
@@ -574,12 +575,14 @@ def _defer_serving(conn: duckdb.DuckDBPyConnection) -> None:
     log.warning("ETA serving deferred until the feed is back: %d ETAs kept", kept)
 
 
-def _run_serving_stages(conn: duckdb.DuckDBPyConnection) -> None:
-    """Stages 7d and 7f, or a deferral when the AIS feed is down.
+def _run_serving_stages(conn: duckdb.DuckDBPyConnection, refresh: bool = False) -> bool:
+    """Stages 7d and 7f, or a deferral when the AIS feed is down. Returns whether 7d ran.
+
+    ``refresh``: an hourly update, which reuses the nightly inputs and logs no call.
 
     aisstream sometimes refuses the collector for hours after the 02:30 backup restart (3 of
     33 nights to 2026-12-12). Serving then has no vessel to score and would empty both tables
-    until the next night. Instead the last predictions stay, and `run_deferred_serving`
+    until the next night. Instead the last predictions stay, and `run_hourly_serving`
     issues new ones after the first hourly pass that finds the feed back.
     """
     from .eta_serving import feed_is_live
@@ -587,10 +590,10 @@ def _run_serving_stages(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         if not feed_is_live(_ais_query):
             _defer_serving(conn)
-            return
+            return False
     except Exception as exc:
         log.warning("AIS feed check failed, serving skipped: %s", exc, exc_info=True)
-        return
+        return False
 
     # ------------------------------------------------------------------
     # 7d. ETA serving (True ETA Phase E): score every live underway vessel to
@@ -598,12 +601,14 @@ def _run_serving_stages(conn: duckdb.DuckDBPyConnection) -> None:
     # ml->physics->naive) into eta_predictions, the live snapshot the API serves.
     # Fits its interval on the eta_samples just rebuilt in 7c.
     # ------------------------------------------------------------------
+    served = False
     try:
         from .eta_serving import run_in_conn as _eta_serving_run
 
         with memtrace.stage("7d eta_serving", log):
-            _eta_serving_run(conn, _ais_query)
+            _eta_serving_run(conn, _ais_query, refresh=refresh)
         conn.execute("DELETE FROM meta_watermark WHERE key = ?", [_SERVING_DEFERRED_KEY])
+        served = True
     except Exception as exc:
         log.warning("ETA serving scorer failed, skipping: %s", exc, exc_info=True)
 
@@ -619,6 +624,7 @@ def _run_serving_stages(conn: duckdb.DuckDBPyConnection) -> None:
             _dest_serving_run(conn, _ais_query)
     except Exception as exc:
         log.warning("destination serving scorer failed, skipping: %s", exc, exc_info=True)
+    return served
 
 
 def _run_derived_stages(conn: duckdb.DuckDBPyConnection, full_remine: bool = False) -> None:
@@ -1051,16 +1057,18 @@ if __name__ == "__main__":
         ),
     )
     parser.add_argument(
+        "--serve",
         "--serve-deferred",
+        dest="serve",
         action="store_true",
         help=(
-            "Only issue the ETAs that a pass deferred because the AIS feed was down, if it is "
-            "back. Does nothing otherwise. Runs after each hourly pass."
+            "Only recompute the ETAs shown on the site, without logging them, or issue those a "
+            "nightly pass deferred while the AIS feed was down. Runs after each hourly pass."
         ),
     )
     args = parser.parse_args()
-    if args.serve_deferred:
-        run_deferred_serving()
+    if args.serve:
+        run_hourly_serving()
     else:
         run(
             reset=args.reset,

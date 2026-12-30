@@ -205,8 +205,9 @@ export function LedgerScoreCard() {
           </span>
         </CardTitle>
         <p className="max-w-3xl text-xs text-muted-foreground">
-          Every ETA the hub issues is written to a forecast ledger and scored when the vessel
-          arrives, so this is the only number on the page nobody could have tuned against. Error is
+          Each night&apos;s ETAs are written to a forecast ledger and scored when the vessel arrives,
+          so this is the only number on the page nobody could have tuned against. The hourly updates
+          in between are shown above but not scored. Error is
           predicted minus actual hours; coverage is the share of arrivals inside the P10 to P90
           interval, which is built to hold 80%.
         </p>

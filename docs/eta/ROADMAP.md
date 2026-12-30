@@ -19,7 +19,8 @@ right about when it gets there, and measured live against the baselines a scepti
 - **The published live record restarted at `_LEDGER_EPOCH`** and needs weeks of arrivals.
 - **The published record counts only calls for ships heard within the hour at issue.** The
   2026-12-12 signal rule was applied to the earlier calls instead of restarting the record.
-- **ETAs are issued once a day**, in the 03:20 derived pass, not hourly.
+- **ETAs are logged and scored once a day**, by the 03:20 derived pass. The site shows an hourly
+  recomputation that is not logged, until the locked test of 2027-02-08 has run.
 
 ## What the literature and vendors allow us to claim
 
@@ -87,8 +88,8 @@ choice of statistic were settled on the same calls, so the test that counts is t
 - [ ] Promotion in `eta_champion_map` requires beating the best baseline out of time, not physics alone.
       Since 2026-12-13 `eta_gate` overrides it where the chain lost to distance / speed live.
 - [ ] Short lead: test a physics/naive blend below 12 h.
-- [ ] Issue ETAs more often than daily if the hourly pass can afford a serving-only stage, measured
-      against its 3 GB cap.
+- [ ] After the locked test of 2027-02-08: log the hourly ETAs too, or a sample of them. Several calls
+      for one arrival are not independent, so the score must count ships, not calls.
 
 **Done when:** no served cell loses to a baseline on the live ledger.
 

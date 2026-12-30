@@ -1708,6 +1708,7 @@ class EtaLiveResponse(ApiModel):
     as_of: str
     horizon_h: int
     total: int  # rows matching the filters, before `limit`
+    n_out_of_reach: int = 0  # matches left out: the ship is too far to make that time
     by_method: dict[str, int]  # row count per serving model, over the same matches
     rows: list[EtaLiveRow]
 

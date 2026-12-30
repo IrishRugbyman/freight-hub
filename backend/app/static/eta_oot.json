@@ -3553,7 +3553,7 @@
   ]
  },
  "notes": [
-  "ml_routed is the hourly scoreboard's 'ml' row: the promoted target in promoted cells and the default target everywhere else. served is what a user sees: ML in promoted cells, physics elsewhere.",
+  "The ML row is computed like the nightly scoreboard's: the promoted target in promoted cells and the default target everywhere else. served is what a user sees: ML in promoted cells, physics elsewhere.",
   "All models are scored on the same rows, so their buckets and sample counts match.",
   "Samples are hourly fixes of an approach, so n overstates the evidence; the voyage count and the voyage-clustered interval are the honest sizes.",
   "Training reaches the end of the first three quarters of the pre-cutoff voyages, as the weekly retrain's production refit does; the last quarter is the promotion gate."

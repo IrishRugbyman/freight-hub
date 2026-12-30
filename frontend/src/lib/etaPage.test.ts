@@ -10,7 +10,9 @@ import {
   gateCase,
   gateEvidence,
   ledgerState,
+  minChance,
   ootRow,
+  parseEtaSearch,
 } from './etaPage'
 import type { EtaGateCase, EtaGateResponse, EtaLedgerResponse, EtaOotComparison, EtaOotResponse, EtaOotRow } from './api'
 
@@ -28,6 +30,21 @@ describe('etaTargetLabel', () => {
   })
   it('falls back to the id tail when the name is missing', () => {
     expect(etaTargetLabel('zone:busan', null)).toBe('Busan')
+  })
+})
+
+describe('parseEtaSearch', () => {
+  it('keeps the filters a shared link carries, whatever type the router read', () => {
+    expect(parseEtaSearch({ to: 'port', model: 'ml', chance: 0.1 })).toEqual({ to: 'port', model: 'ml', chance: '0.1' })
+    expect(parseEtaSearch({ chance: 'any' }).chance).toBe('any')
+  })
+  it('drops what it does not know', () => {
+    expect(parseEtaSearch({ to: 'moon', model: 7, chance: '0.9', x: 1 })).toEqual({})
+  })
+  it('opens on likely arrivals', () => {
+    expect(minChance(parseEtaSearch({}).chance)).toBe('0.5')
+    expect(minChance('0.1')).toBe('0.1')
+    expect(minChance('any')).toBe('0')
   })
 })
 

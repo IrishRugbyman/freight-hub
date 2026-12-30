@@ -115,7 +115,7 @@ line of `_CONDITIONS`; the list, its menus, its CSV and their counts follow.
 | Unit | Cadence | Writes | MemoryMax |
 |---|---|---|---|
 | `freight-api.service` | always on, `:8003`, `Restart=always` | nothing | - |
-| `freight-analytics.timer` | hourly, `--skip-derived`, then `--serve-deferred` | `data/freight_analytics.duckdb` | 3G |
+| `freight-analytics.timer` | hourly, `--skip-derived`, then `--serve` | `data/freight_analytics.duckdb` | 3G |
 | `freight-analytics-derived.timer` | 03:20 daily, full pass | `data/freight_analytics.duckdb` | 5G |
 | `freight-registry.timer` | 04:30 daily | `data/vessel_registry.duckdb` + PG `vessels` | - |
 | `freight-mst.timer` | **off since 2026-12-12**: the site answers 403, no data since 2026-09-26. Back on: `sudo systemctl enable --now ~/quant/freight/backend/freight-mst.timer` | `data/mst.duckdb` | - |
@@ -152,8 +152,13 @@ each run overwrites the last, so only their final state matters.
 
 **When the AIS feed is down at 03:20** (under `eta_serving.FEED_MIN_HEARD` vessels heard in the
 hour), the pass keeps the last ETAs (48 h at most), sets `eta_serving_deferred` in
-`meta_watermark`, and `--serve-deferred` issues new ones after the first hourly pass that finds the
+`meta_watermark`, and `--serve` issues new ones after the first hourly pass that finds the
 feed back. It must stay its own process: inside the hourly pass it ran past the 3 GB cap.
+
+**On an ordinary hour `--serve` recomputes the ETAs the site shows** (`run_hourly_serving`, with
+`refresh=True` down to `eta_serving.run_in_conn`). It reuses the two slow inputs the nightly pass
+stores in `eta_serving_inputs` (`analytics/eta_inputs.py`, 36 h at most) and **must never log to the
+forecast ledger**: the locked test of `docs/eta/PREREG-gate.md` is defined on one set of calls a night.
 
 **Check `systemctl list-timers 'freight-*'`, never only the service status.** Until
 2026-08-16 each timer carried `Requires=` on its service, so stopping a hand-run job also stopped
@@ -350,7 +355,7 @@ naive, naive+route, physics (interval fitted pre-cutoff), `ml_routed` (the score
 sample whose `[obs - 6 h, arrival + 24 h]` window touches it is dropped and counted; the canal staging
 prior is re-measured from pre-cutoff transits. Result: `app/static/eta_oot.json` (committed, dated),
 served by `GET /api/analytics/eta-oot`. Buckets under 1000 samples or 200 voyages are published as
-withheld. The hourly scoreboard is not out of time (random half of the voyages for the baselines,
+withheld. The nightly scoreboard is not out of time (random half of the voyages for the baselines,
 newest quarter for `ml`); do not quote it as such.
 
 The destination predictor mirrors this: `destination_labels` (transition graph) ->

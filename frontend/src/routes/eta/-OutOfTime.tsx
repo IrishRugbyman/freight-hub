@@ -221,7 +221,7 @@ function VersusInSample({ oot }: { oot: EtaOotResponse }) {
         </div>
         <div>
           <div className="text-muted-foreground">
-            Hourly scoreboard, true lead, in-sample ({oot.in_sample?.run_ts ? day(oot.in_sample.run_ts) : 'latest'})
+            Nightly scoreboard, true lead, in-sample ({oot.in_sample?.run_ts ? day(oot.in_sample.run_ts) : 'latest'})
           </div>
           <div className="mt-0.5 text-sm">
             ML row <span className="font-semibold">{inMl != null ? `${inMl.toFixed(1)} h` : '-'}</span>, naive{' '}

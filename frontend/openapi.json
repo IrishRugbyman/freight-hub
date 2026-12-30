@@ -3860,6 +3860,11 @@
             "title": "Horizon H",
             "type": "integer"
           },
+          "n_out_of_reach": {
+            "default": 0,
+            "title": "N Out Of Reach",
+            "type": "integer"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/EtaLiveRow"
@@ -3876,6 +3881,7 @@
           "as_of",
           "horizon_h",
           "total",
+          "n_out_of_reach",
           "by_method",
           "rows"
         ],
@@ -14281,7 +14287,7 @@
     },
     "/api/analytics/eta-live": {
       "get": {
-        "description": "The ETAs being served right now, soonest first, with the model that serves each.\n\nReads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for\nthe vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the\nmodel chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row\nwhose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a\nfew hours old still reads correctly. `p_arrive` is the chance, stated at issue, that the\nvessel is seen arriving there (`/api/analytics/eta-arrival-prob`); `min_chance` above 0 keeps\nonly the rows at or over it, so those without a chance go too. `limit` caps the rows (max 1000); `total` and\n`by_method` count every match.",
+        "description": "The ETAs being served right now, soonest first, with the model that serves each.\n\nReads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for\nthe vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the\nmodel chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row\nwhose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a\nfew hours old still reads correctly. An ETA the ship can no longer make from where it was last\nheard is left out and counted in `n_out_of_reach` (`runner_eta.out_of_reach`), and the rows too\nfar out for a time come last. `p_arrive` is the chance, stated at issue, that the\nvessel is seen arriving there (`/api/analytics/eta-arrival-prob`); `min_chance` above 0 keeps\nonly the rows at or over it, so those without a chance go too. `limit` caps the rows (max 1000); `total` and\n`by_method` count every match.",
         "operationId": "analytics_eta_live_api_analytics_eta_live_get",
         "parameters": [
           {

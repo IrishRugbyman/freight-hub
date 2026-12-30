@@ -138,6 +138,10 @@ def reported_relation(reported, lat, lon, target_lat, target_lon) -> list[str]:
 
 def _counts_before(arrivals: pd.DataFrame, keys: list[str], wanted, before) -> np.ndarray:
     """Arrivals per key strictly before each instant."""
+    wanted = list(wanted)
+    # One group per ship that ever arrived anywhere: keep only the ones asked about.
+    for i, col in enumerate(keys):
+        arrivals = arrivals[arrivals[col].isin({w[i] for w in wanted})]
     by = {k: np.sort(v.to_numpy()) for k, v in arrivals.groupby(keys)["arrival_ts"]}
     return np.array(
         [

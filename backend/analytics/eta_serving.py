@@ -26,7 +26,7 @@ the ETA path.
 
 Sole writer of `eta_predictions` is the analytics job; the table is rewritten
 each run (a live snapshot, not history - the history lives in the forecast ledger,
-`eta_ledger`, written at the end of `run_in_conn`). The resolved-AIS-destination row
+`eta_ledger`, written at the end of the nightly `run_in_conn`, never by the hourly refreshes). The resolved-AIS-destination row
 (`target_type='destination'`) is the one exception to "geometric, never
 destination-string based": it exists to show an ETA to the port the crew reports
 (`_reported_ports`).
@@ -44,7 +44,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analytics import eta_arrival_prob, eta_destinations, eta_gate
+from analytics import eta_arrival_prob, eta_destinations, eta_gate, eta_inputs
 from analytics.destination_resolver import ResolvedPort
 from analytics.destination_resolver import resolve as resolve_destination
 from analytics.eta_backtest import _MIN_SOG_KN, lead_buckets
@@ -453,8 +453,11 @@ def build_predictions(
     conn: duckdb.DuckDBPyConnection,
     ais_query,
     now: datetime | None = None,
+    refresh: bool = False,
 ) -> pd.DataFrame:
     """Score every live underway vessel to its resolvable targets.
+
+    ``refresh``: reuse the intervals the nightly pass fitted (`eta_inputs`).
 
     Returns a frame ready for `persist_predictions` (one row per scored
     (vessel, target) pair). Pure read of the AIS DB via the injected `ais_query`.
@@ -470,7 +473,9 @@ def build_predictions(
     if targets.empty or live.empty:
         return pd.DataFrame(columns=_FRAME_COLS)
 
-    interval = _fit_interval(conn)
+    interval = IntervalModel.from_dict(
+        eta_inputs.kept(conn, "interval", now, lambda: _fit_interval(conn).to_dict(), reuse=refresh)
+    )
     ml_model = ETAModel.load()  # None if no promoted artifact -> physics-only serving
     if ml_model is not None:
         log.info(
@@ -677,8 +682,17 @@ def persist_predictions(conn: duckdb.DuckDBPyConnection, preds: pd.DataFrame) ->
     return int(n)
 
 
-def run_in_conn(conn: duckdb.DuckDBPyConnection, ais_query, now: datetime | None = None) -> int:
+def run_in_conn(
+    conn: duckdb.DuckDBPyConnection,
+    ais_query,
+    now: datetime | None = None,
+    refresh: bool = False,
+) -> int:
     """Build + persist live ETA predictions into an open analytics connection.
+
+    ``refresh``: an hourly update of what is shown. It reuses the slow inputs of the nightly pass
+    and logs nothing: the forecast ledger holds one set of calls a night, and the locked test of
+    `docs/eta/PREREG-gate.md` is defined on those.
 
     Called by build.py against the scratch DB (shares the atomic swap) after the
     sample/physics phase, so the interval is fit on the freshest eta_samples.
@@ -691,12 +705,13 @@ def run_in_conn(conn: duckdb.DuckDBPyConnection, ais_query, now: datetime | None
     from quant_lib.freight.eta import set_measured_staging
 
     set_measured_staging(load_canal_staging(conn))
-    preds = eta_gate.apply(build_predictions(conn, ais_query, now=now))
+    now = now or datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+    preds = eta_gate.apply(build_predictions(conn, ais_query, now=now, refresh=refresh))
     # Which reported destinations AIS can observe decides which are logged, and which get a
     # probability of arrival, just below.
     try:
         eta_destinations.refresh_targets(
-            conn, preds, ais_query, (now or datetime.now(UTC)).replace(tzinfo=None)
+            conn, preds, ais_query, now.replace(tzinfo=None), refresh=refresh
         )
     except Exception:  # noqa: BLE001 - optional metadata must not cost the serving snapshot
         log.warning("eta destinations: refresh skipped", exc_info=True)
@@ -704,7 +719,8 @@ def run_in_conn(conn: duckdb.DuckDBPyConnection, ais_query, now: datetime | None
     n = persist_predictions(conn, preds)
     # Log each issued ETA to the forecast ledger now, before any of them can have arrived.
     # Never raises: a PG outage costs this run's log, not the serving snapshot above.
-    log_issued_etas(conn, preds)
+    if not refresh:
+        log_issued_etas(conn, preds)
     return n
 
 

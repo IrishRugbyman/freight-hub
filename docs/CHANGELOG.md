@@ -4,6 +4,36 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-30 - ETA page: times recomputed every hour, likely arrivals first, no arrival the ship cannot make
+
+**The list was up to a day old.** ETAs were computed once, at 03:20. At 01:23 UTC the page opened on ships with a 1 to 3% chance
+of going there, in orange, and three likely arrivals were left out of 619 ETAs: 114 of the 118 likely ones had passed. The second command
+of the hourly job (`analytics.build --serve`, was `--serve-deferred`) now recomputes what the page shows. It writes nothing to the forecast
+ledger: the locked test of 2027-02-08 is defined on the nightly calls (`docs/eta/PREREG-gate-amendments.md`).
+
+| | before | after |
+|---|---|---|
+| Computing the ETAs, nightly run | 30.2 s | 19.3 s |
+| Computing the ETAs, hourly run | - | 10.1 s, 482 MB |
+| Whole hourly refresh, database copy included | - | 33 s on a busy server, 548 MB |
+| Rescoring the ML model in the nightly pass | 142 s | 0 |
+| Likely arrivals (50% or more) listed at 01:55 UTC | 3 | 109 |
+
+- **Same numbers.** On the same ships at the same instant, old and new code give the same 820 ETAs, every column, in both runs.
+- **Where the time went.** The intervals (9.5 s) and the places where ships stop (1.3 s) hardly move in a day: the nightly run stores
+  them (`analytics/eta_inputs.py`) and the hourly one reuses them. Past arrivals are now looked up for the ships being predicted, not
+  for every ship that ever arrived.
+- **ML rescoring is weekly.** The model changes only at the Sunday retrain, which already writes the scoreboard row. Scoring it again
+  each night was 142 to 157 s of the pass.
+- **An arrival the ship cannot make is left out** and counted above the list: over 20 knots in a straight line from where it was last
+  heard, the time since then counted as sailing. A ship silent for long is therefore kept, until the next hourly run drops it.
+- **The list** opens on chances of 50% or more, puts "2+ days" rows last, and colours a near time only when the arrival is likely. Filters
+  are in the address, so Back, reload and a shared link keep them. "Show all" shows all, not the first 100. On a phone the chance and
+  the arrival time are visible without scrolling sideways.
+- **Names and wording.** Targets no longer show raw names in the by-target table and chart; the "hourly scoreboard" is nightly and says so. The axis labels of the scoreboard charts
+  were black on black (a colour that does not exist) and are readable.
+- The list request is about 0.1 s slower (0.39 to 0.48 s for 749 rows), for the position check.
+
 ## 2026-12-29 - Fleet: scores that hold, search by MMSI, every sanctioned ship, a card per ship
 
 **Risk scores were wrong for a third of the registry.** Three faults: an insurer written another way ("The West of  England",

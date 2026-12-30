@@ -19,6 +19,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from analytics import eta_inputs
 from analytics.eta_labels import _PORT_REACH_NM, _ArrivalMiner
 from quant_lib.freight import haversine_nm_vec
 
@@ -91,9 +92,15 @@ def stopped_vessels_near(cells: pd.DataFrame, lat: float, lon: float, reach_nm: 
 
 
 def refresh_targets(
-    conn: duckdb.DuckDBPyConnection, preds: pd.DataFrame, ais_query, now: datetime
+    conn: duckdb.DuckDBPyConnection,
+    preds: pd.DataFrame,
+    ais_query,
+    now: datetime,
+    refresh: bool = False,
 ) -> int:
     """Record the reported destinations served in this run and re-judge observability.
+
+    ``refresh``: judge on the stopped ships counted by the nightly pass (`eta_inputs`).
 
     Returns the number of destinations in the table that qualify.
     """
@@ -123,14 +130,29 @@ def refresh_targets(
     targets = conn.execute("SELECT target_id, lat, lon, reach_nm FROM eta_destination_targets").df()
     if targets.empty:
         return 0
-    cells = stopped_vessel_cells(ais_query, now - timedelta(days=OBSERVED_WINDOW_DAYS))
-    for t in targets.itertuples():
-        n = stopped_vessels_near(cells, float(t.lat), float(t.lon), float(t.reach_nm))
-        conn.execute(
-            "UPDATE eta_destination_targets SET observed = ?, n_stopped_vessels = ? "
-            "WHERE target_id = ?",
-            [n >= MIN_STOPPED_VESSELS, n, t.target_id],
+    since = now - timedelta(days=OBSERVED_WINDOW_DAYS)
+    cells = pd.DataFrame(
+        eta_inputs.kept(
+            conn,
+            "stopped_vessel_cells",
+            now,
+            lambda: stopped_vessel_cells(ais_query, since).to_dict("list"),
+            reuse=refresh,
         )
+    )
+    judged = targets[["target_id"]].assign(
+        n=[
+            stopped_vessels_near(cells, float(t.lat), float(t.lon), float(t.reach_nm))
+            for t in targets.itertuples()
+        ]
+    )
+    conn.register("_judged", judged)
+    conn.execute(
+        "UPDATE eta_destination_targets t SET observed = j.n >= ?, n_stopped_vessels = j.n "
+        "FROM _judged j WHERE t.target_id = j.target_id",
+        [MIN_STOPPED_VESSELS],
+    )
+    conn.unregister("_judged")
     n_observed = conn.execute(
         "SELECT count(*) FROM eta_destination_targets WHERE observed"
     ).fetchone()[0]

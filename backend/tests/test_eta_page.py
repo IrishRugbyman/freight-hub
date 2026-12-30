@@ -71,8 +71,12 @@ def live_client(tmp_path, monkeypatch) -> TestClient:
     an.executemany("INSERT INTO eta_predictions VALUES (" + ",".join("?" * 19) + ")", _preds())
     an.close()
     ais = duckdb.connect(str(tmp_path / "ais_positions.duckdb"))
-    ais.execute("CREATE TABLE live_positions (mmsi BIGINT, name VARCHAR, updated_ts TIMESTAMP)")
-    ais.execute("INSERT INTO live_positions VALUES (2, 'EAGLE ROTTERDAM', ?)", [_NOW])
+    ais.execute(
+        "CREATE TABLE live_positions (mmsi BIGINT, name VARCHAR, updated_ts TIMESTAMP, "
+        "lat DOUBLE, lon DOUBLE)"
+    )
+    ais.execute("INSERT INTO live_positions VALUES (2, 'EAGLE ROTTERDAM', ?, 0.0, 0.0)", [_NOW])
+    ais.execute("CREATE TABLE ais_snapshots (mmsi BIGINT, snapshot_ts TIMESTAMP, pos_ts TIMESTAMP)")
     ais.close()
     monkeypatch.setenv("ANALYTICS_DB", str(tmp_path / "freight_analytics.duckdb"))
     monkeypatch.setenv("AIS_POSITIONS_DB", str(tmp_path / "ais_positions.duckdb"))
@@ -102,6 +106,48 @@ def test_eta_live_filters_on_the_chance(live_client, tmp_path):
     assert body["total"] == 2
     every = live_client.get("/api/analytics/eta-live").json()["rows"]
     assert {r["mmsi"]: r["p_arrive"] for r in every}[3] is None
+
+
+def _place(tmp_path, mmsi, lat, heard_ago_h=0.0):
+    """Put a live ship at (lat, 0); every target in `_preds` is at (0, 0)."""
+    with duckdb.connect(str(tmp_path / "ais_positions.duckdb")) as ais:
+        ais.execute(
+            "INSERT INTO live_positions VALUES (?, 'X', ?, ?, 0.0)",
+            [mmsi, _NOW - timedelta(hours=heard_ago_h), lat],
+        )
+
+
+# Ship 3 is due in 3 h and a port's ring is 15 nm: at 20 knots it can come from 75 nm, 1.25 degrees.
+@pytest.mark.parametrize(
+    ("lat", "heard_ago_h", "shown"),
+    [
+        (1.2, 0.0, True),
+        (1.3, 0.0, False),
+        (1.3, 1.0, True),  # not heard for an hour: it may have sailed 20 nm since
+        (3.0, 1.0, False),
+    ],
+)
+def test_eta_live_leaves_out_an_arrival_the_ship_cannot_make(
+    live_client, tmp_path, lat, heard_ago_h, shown
+):
+    _place(tmp_path, 3, lat, heard_ago_h)
+    body = live_client.get("/api/analytics/eta-live").json()
+    assert (3 in {r["mmsi"] for r in body["rows"]}) is shown
+    assert body["n_out_of_reach"] == (0 if shown else 1)
+    assert body["total"] == len(body["rows"]) == (4 if shown else 3)
+
+
+def test_eta_live_keeps_ships_whose_position_is_unknown(live_client):
+    body = live_client.get("/api/analytics/eta-live").json()
+    assert body["n_out_of_reach"] == 0 and body["total"] == 4
+
+
+def test_eta_live_lists_rows_too_far_out_for_a_time_last(live_client, tmp_path):
+    with duckdb.connect(str(tmp_path / "freight_analytics.duckdb")) as an:
+        an.execute("UPDATE eta_predictions SET eta_naive_h = 48 WHERE mmsi = 3")
+    rows = live_client.get("/api/analytics/eta-live").json()["rows"]
+    assert [r["mmsi"] for r in rows] == [1, 5, 2, 3]
+    assert rows[-1]["lead_bucket"] == "48h+"
 
 
 def test_the_check_behind_the_chance_is_served(live_client):

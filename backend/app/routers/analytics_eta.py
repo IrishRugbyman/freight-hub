@@ -12,12 +12,14 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 from analytics.eta_backtest import lead_bucket
+from analytics.eta_gate import VAGUE_FROM_H
 from fastapi import APIRouter
 
 from .. import db
 from .. import runner_destination as _runner_destination
 from .. import runner_eta as _runner_eta
 from ..common import iso, str_or_none
+from ..live import LIVE_HEARD, visible_cutoff
 from ..ports import call_kind_of
 from ..schemas import (
     ArrivalsResponse,
@@ -687,7 +689,9 @@ def analytics_eta_live(
     the vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the
     model chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row
     whose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a
-    few hours old still reads correctly. `p_arrive` is the chance, stated at issue, that the
+    few hours old still reads correctly. An ETA the ship can no longer make from where it was last
+    heard is left out and counted in `n_out_of_reach` (`runner_eta.out_of_reach`), and the rows too
+    far out for a time come last. `p_arrive` is the chance, stated at issue, that the
     vessel is seen arriving there (`/api/analytics/eta-arrival-prob`); `min_chance` above 0 keeps
     only the rows at or over it, so those without a chance go too. `limit` caps the rows (max 1000); `total` and
     `by_method` count every match.
@@ -723,19 +727,23 @@ def analytics_eta_live(
     if df.empty:
         return empty
 
-    names: dict[int, str | None] = {}
-    try:
-        live = db.query(
-            "SELECT mmsi, name FROM live_positions WHERE updated_ts >= ?",
-            [now_dt - timedelta(hours=db.VISIBLE_HOURS)],
-            db=db.db_path(),
-        )
-        names = {int(r["mmsi"]): str_or_none(r["name"]) for r in live.to_dict("records")}
-    except Exception:
-        pass
+    live = db.query(
+        f"SELECT mmsi, name, lat, lon, updated_ts FROM {LIVE_HEARD} WHERE updated_ts > ?",
+        [visible_cutoff()],
+    )
+    names = (
+        {}
+        if live.empty
+        else {int(m): str_or_none(n) for m, n in zip(live["mmsi"], live["name"], strict=True)}
+    )
+    late = _runner_eta.out_of_reach(df, live, _runner_eta.target_reach(), pd.Timestamp(now_dt))
+    n_out_of_reach = int(late.sum())
+    df = df[~late]
 
     observed, destinations = _runner_eta.observed_targets(), _runner_eta.observed_destinations()
-    df = df.sort_values("remaining_p50_h")
+    df = df.assign(vague=df["eta_naive_h"] >= VAGUE_FROM_H).sort_values(
+        ["vague", "remaining_p50_h"]
+    )
     by_method = {str(k): int(v) for k, v in df["method"].value_counts().items()}
     rows: list[EtaLiveRow] = []
     for r in df.head(limit).to_dict("records"):
@@ -753,7 +761,7 @@ def analytics_eta_live(
                     str(r["target_id"]), str(r["target_type"]), observed, destinations
                 ),
                 method=str(r["method"]),
-                lead_bucket=lead_bucket(rem),
+                lead_bucket=lead_bucket(VAGUE_FROM_H if r["vague"] else rem),
                 remaining_p50_h=round(rem, 2),
                 # The band keeps the width it was issued with, around the clock-corrected P50.
                 remaining_p10_h=round(max(0.0, rem - (p50 - lo)), 2)
@@ -772,6 +780,7 @@ def analytics_eta_live(
         as_of=now_dt.isoformat(),
         horizon_h=horizon_h,
         total=int(len(df)),
+        n_out_of_reach=n_out_of_reach,
         by_method=by_method,
         rows=rows,
     )

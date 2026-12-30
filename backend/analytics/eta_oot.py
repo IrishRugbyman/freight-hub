@@ -1,6 +1,6 @@
 """Out-of-time validation of the True ETA model (ROADMAP Phase 8).
 
-The hourly scoreboard (``eta_model_metrics``) never had a clean out-of-time split:
+The nightly scoreboard (``eta_model_metrics``) never had a clean out-of-time split:
 the naive / route / physics rows are scored on a *random* 50% voyage split that is
 interleaved in time with the voyages the interval was fitted on, and the ``ml`` row
 is scored on the latest 25% of voyages by arrival, a window that moves every hour
@@ -148,7 +148,7 @@ def predictions(
 ) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """(p50, low, high) per model for every test row; NaN where a model has no estimate.
 
-    ``ml_routed`` is what the hourly scoreboard calls ``ml``: each row takes the target
+    ``ml_routed`` is what the nightly scoreboard calls ``ml``: each row takes the target
     its physics cell was promoted to, else the model's default target. ``served`` is what
     a user sees: ML only in promoted cells, physics (with its own interval) everywhere
     else.
@@ -500,7 +500,7 @@ def run(
         "comparisons": comparisons,
         "in_sample": in_sample,
         "notes": [
-            "ml_routed is the hourly scoreboard's 'ml' row: the promoted target in promoted "
+            "The ML row is computed like the nightly scoreboard's: the promoted target in promoted "
             "cells and the default target everywhere else. served is what a user sees: ML in "
             "promoted cells, physics elsewhere.",
             "All models are scored on the same rows, so their buckets and sample counts match.",
