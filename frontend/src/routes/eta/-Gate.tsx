@@ -20,7 +20,11 @@ export function GateCard() {
           {data
             ? `Decided on ${data.decided_on} from ${data.n_calls.toLocaleString()} live calls that arrived. `
             : ''}
-          The model keeps a case only if its average error on the same calls is lower than distance over
+          This table rules the nightly record that the live score counts, which a fixed test judges on 8
+          February 2027. The list above already uses a newer model for ports: on 708 port calls of 26
+          November to 11 December 2026 that it had not seen, its median error was 1.3 h, against 2.0 h for
+          this table&apos;s choices. Those calls came from the ship feed used until 24 December. In
+          this table, the older model keeps a case only if its average error on the same calls is lower than distance over
           speed (p below 0.05 after correcting for every case tested) and its typical error is no worse.
           Each box shows the model&apos;s average error minus that of distance over speed, with a 95%
           range; the columns are the time left by distance over speed. The model&apos;s answer is still logged where it is not served, so it can earn a case back.

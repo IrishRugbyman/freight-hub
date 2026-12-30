@@ -116,7 +116,7 @@ line of `_CONDITIONS`; the list, its menus, its CSV and their counts follow.
 |---|---|---|---|
 | `freight-api.service` | always on, `:8003`, `Restart=always` | nothing | - |
 | `freight-analytics.timer` | hourly, `--skip-derived`, then `--serve` | `data/freight_analytics.duckdb` | 3G |
-| `freight-analytics-derived.timer` | 03:20 daily, full pass | `data/freight_analytics.duckdb` | 5G |
+| `freight-analytics-derived.timer` | 03:20 daily, full pass, then `analytics.eta_recent` | `data/freight_analytics.duckdb`, `analytics/models/eta_recent.json` | 5G |
 | `freight-registry.timer` | 04:30 daily | `data/vessel_registry.duckdb` + PG `vessels` | - |
 | `freight-mst.timer` | **off since 2026-12-12**: the site answers 403, no data since 2026-09-26. Back on: `sudo systemctl enable --now ~/quant/freight/backend/freight-mst.timer` | `data/mst.duckdb` | - |
 | `freight-routes.timer` | every 6 h at :40 | `data/routes.json` | 1G |
@@ -296,7 +296,14 @@ a model swap is a data change, not a code change.
 **Predict with the ETA heads through `eta_ml._predict_in_tree_blocks`, never `booster.predict` on many rows.** At
 8,000 trees the one-pass call is about 7 times slower (CHANGELOG 2026-12-21).
 
-**`eta_gate` has the last word on what is served** (2026-12-13). That chain is served only in the
+**The site shows `eta_recent` for ports under 48 h, and its ranges for ports and straits** (2026-12-30). It is
+a small model refitted every night on the last 60 days, applied to the frame after `eta_gate`. The nightly
+ledger call keeps the gate's numbers, with this model's beside them as `recent_*`: **never let them reach
+`p50_h`, `low_h` or `high_h` before the locked test of 2027-02-08**. Without a model file, or with one older
+than 7 days, the gate's ETAs are shown. `runner_eta.listed_twice` drops a port guessed from the course
+when the crew reports the same one.
+
+**`eta_gate` has the last word on what is logged** (2026-12-13). That chain is served only in the
 (call kind, distance / speed lead) cases where it beat distance / speed on live calls; elsewhere
 distance / speed is. The decision is committed in `app/static/eta_gate.json` (`python -m
 analytics.eta_gate` rewrites it: do not, before the locked test of `docs/eta/PREREG-gate.md`

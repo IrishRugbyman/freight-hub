@@ -150,6 +150,41 @@ def test_eta_live_lists_rows_too_far_out_for_a_time_last(live_client, tmp_path):
     assert rows[-1]["lead_bucket"] == "48h+"
 
 
+def _twins(tmp_path):
+    """Ship 3 guessed for Fujairah and reporting it, 6 nm apart; ship 2 reporting another port."""
+    twin = list(_pred(3, "dest:AEFJR", "Fujairah", "destination", "ml", 3.5, 2.0, 6.0, 2.6))
+    twin[17] = 0.1
+    other = list(_pred(2, "dest:BEANR", "Antwerpen", "destination", "ml", 9.0, 5.0, 14.0, 8.0))
+    other[17] = 0.7  # 42 nm from Rotterdam's place in `_preds`
+    with duckdb.connect(str(tmp_path / "freight_analytics.duckdb")) as an:
+        an.executemany(
+            "INSERT INTO eta_predictions VALUES (" + ",".join("?" * 19) + ")", [twin, other]
+        )
+
+
+def test_a_port_both_guessed_and_reported_is_listed_once_as_reported(live_client, tmp_path):
+    _twins(tmp_path)
+    rows = live_client.get("/api/analytics/eta-live").json()["rows"]
+    assert [r["target_id"] for r in rows if r["mmsi"] == 3] == ["dest:AEFJR"]
+    assert {r["target_id"] for r in rows if r["mmsi"] == 2} == {"port:rotterdam", "dest:BEANR"}
+    panel = live_client.get("/api/analytics/eta?mmsi=3").json()["predictions"]
+    assert [p["target_id"] for p in panel] == ["dest:AEFJR"]
+
+
+def test_the_ports_filter_keeps_a_port_the_crew_reports_too(live_client, tmp_path):
+    _twins(tmp_path)
+    rows = live_client.get("/api/analytics/eta-live?target_type=port").json()["rows"]
+    assert "port:fujairah" in [r["target_id"] for r in rows]
+
+
+def test_a_strait_at_the_reported_port_is_kept(live_client, tmp_path):
+    twin = _pred(1, "dest:X", "Bandar Abbas", "destination", "ml", 8.0, 6.0, 12.0, 9.0)
+    with duckdb.connect(str(tmp_path / "freight_analytics.duckdb")) as an:
+        an.execute("INSERT INTO eta_predictions VALUES (" + ",".join("?" * 19) + ")", list(twin))
+    rows = live_client.get("/api/analytics/eta-live").json()["rows"]
+    assert {r["target_id"] for r in rows if r["mmsi"] == 1} == {"cp:hormuz", "dest:X"}
+
+
 def test_the_check_behind_the_chance_is_served(live_client):
     body = live_client.get("/api/analytics/eta-arrival-prob").json()
     assert set(body["walk_forward"]["by_kind"]) == {"candidate", "passage", "reported_destination"}

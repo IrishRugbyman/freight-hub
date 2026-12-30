@@ -94,6 +94,31 @@ def out_of_reach(
     return dist - ring > MAX_AVERAGE_KN * hours  # False where the position is unknown (NaN)
 
 
+def listed_twice(preds: pd.DataFrame) -> np.ndarray:
+    """Which rows guess from the course the port that the same ship's crew reports.
+
+    The ship then has two rows for one port, each with its own time, and the reported one stays.
+    On 503 such pairs up to 2026-12-11 neither time was reliably the better one.
+    """
+    from analytics.destination_resolver import SAME_PORT_NM
+
+    twice = np.zeros(len(preds), dtype=bool)
+    if preds.empty:
+        return twice
+    rows = preds.reset_index(drop=True)
+    guess = rows[~rows["target_type"].isin(["destination", "chokepoint"])]
+    crew = rows[rows["target_type"] == "destination"]
+    pairs = guess.reset_index().merge(crew, on="mmsi", suffixes=("", "_crew"))
+    if pairs.empty:
+        return twice
+    at = (
+        pairs[c].to_numpy(float)
+        for c in ("target_lat", "target_lon", "target_lat_crew", "target_lon_crew")
+    )
+    twice[pairs.loc[haversine_nm_vec(*at) <= SAME_PORT_NM, "index"].to_numpy(int)] = True
+    return twice
+
+
 def target_observed(
     target_id: str,
     target_type: str | None,
@@ -149,6 +174,7 @@ def vessel_predictions(mmsi: int) -> list[dict]:
     )
     if df.empty:
         return []
+    df = df[~listed_twice(df)]
     observed, destinations = observed_targets(), observed_destinations()
     return [_row_to_dict(r, observed, destinations) for _, r in df.iterrows()]
 

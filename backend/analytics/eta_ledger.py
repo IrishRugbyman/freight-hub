@@ -63,6 +63,9 @@ OBSERVABLE_LEAD = timedelta(minutes=5)
 #: Floor of the grace added to the issued P50 before a call expires, in hours.
 EXPIRY_MIN_GRACE_H = 24.0
 
+#: `analytics.eta_recent`'s time and range, logged beside the served ones and scored by nothing yet.
+RECENT_KEYS = ("recent_p50_h", "recent_low_h", "recent_high_h")
+
 #: Every arrival a call can be scored against: mined targets and reported destinations.
 _ALL_ARRIVALS = (
     "SELECT mmsi, target_id, arrival_ts FROM eta_arrivals UNION ALL "
@@ -150,6 +153,8 @@ def build_ledger_rows(
             "model_method": r.get("model_method")
             if isinstance(r.get("model_method"), str)
             else None,
+            # What the site showed instead of p50_h, where `eta_recent` had an estimate.
+            **{k: _finite_or_none(r.get(k)) for k in RECENT_KEYS if k in r},
             # The chance, stated at issue, of being seen at the target before the deadline.
             "p_arrive": _finite_or_none(r.get("p_arrive")),
             "p_arrive_version": r.get("p_arrive_version")

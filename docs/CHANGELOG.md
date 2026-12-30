@@ -4,6 +4,42 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-30 - A better ETA for ports under two days out, ranges that fit straits, each port listed once
+
+**The model** (`analytics/eta_recent.py`). The served chain learns from every hour of every approach, ships not yet on their way
+included. This one learns only from moments like the ones an ETA is issued at: under way, closing on the target, arrived before the call would expire.
+It predicts log(actual / distance-over-speed) from the ship's last 24 h, its position, the target and how far the crew's port is from it.
+
+**Test.** Fitted on arrivals of 2026-09-10 to 11-09, then run through the serving code on the pre-seal calls that arrived. Designed on
+those issued before 11-26, read once on the rest (11-26 to 12-11, 708 port calls under 48 h, same calls):
+
+| Median error | Calls | Gate | New |
+|---|---|---|---|
+| All ports | 708 | 1.95 h | **1.28 h** |
+| 0-6 h | 474 | 1.49 h | 0.90 h |
+| 6-12 h | 134 | 4.48 h | 2.74 h |
+| 12-24 h | 75 | 5.63 h | 5.23 h |
+| 24-48 h | 25 | 26.0 h | 12.9 h |
+
+Mean error 4.95 to 4.27 h (difference -1.14 to -0.23, resampled by ship); within 3 h, 63% to 72%. At 12-24 h the mean is worse, 8.8 to
+10.0 h. For 24 calls the ship had not been heard enough and the gate's time was kept.
+
+| 80% ranges | Calls | Held, before / new | Median width | Interval score |
+|---|---|---|---|---|
+| Straits | 606 | 74% / 80% | 5.1 / 3.4 h | 23.3 / 12.8 |
+| Ports | 660 | 79% / 81% | 11.3 / 11.5 h | 20.4 / 22.8 |
+
+- **Why strait ranges were too wide.** When the crew's port is within 20 nm of the strait, 45% of ships arrive over 3 h late, against 0 to 6% when it is
+  farther. One range for both had to cover the stops. Port ranges are no better than before.
+- **Strait times stay distance / speed**: its typical error is lower (0.41 h against 0.45 h on the first half).
+- **Tried and dropped: training on trips of 3 to 10 days.** From 48 h on it was worse than the chain by 16 h of mean error (5.7 to 26.6), under 48 h it changed nothing.
+- **Each port once.** A ship had two rows when we guessed the port its crew reports, with two times. On 503 such pairs neither was reliably
+  better, so the reported one stays. The "Ports" filter still shows the guess.
+- **Every night** after the 03:20 pass it is refitted on the last 60 days, about 70 s. It is written only if it beats distance / speed on the newest 20%
+  of voyages. The nightly ledger call is unchanged, with the new figures beside it (`docs/eta/PREREG-gate-amendments.md`).
+- **Rehearsed on a private copy of the live data**: the hourly step took 12.5 s and gave 851 ETAs, all with a range around their time.
+- **Not known: how it does on the new ship feed.** All of this is on the old one, and arrivals since 12-14 stay sealed until 2027-02-08.
+
 ## 2026-12-30 - ETA page: times recomputed every hour, likely arrivals first, no arrival the ship cannot make
 
 **The list was up to a day old.** ETAs were computed once, at 03:20. At 01:23 UTC the page opened on ships with a 1 to 3% chance

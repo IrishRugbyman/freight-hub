@@ -25,10 +25,10 @@ function EtaPage() {
         <header className="space-y-2">
           <h1 className="text-xl font-semibold tracking-tight">True ETA</h1>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Arrival times for tankers and bulk carriers at chokepoints and ports, from real AIS. A
-            gradient-boosted model is served only where it beat distance over speed on live calls;
-            everywhere else the simple estimate is what you see. The sections below go from what is
-            predicted now, to why, to how it is scoring, to the tests behind it.
+            Arrival times for tankers and bulk carriers at chokepoints and ports, from real AIS. Times
+            to ports come from a model refitted every night, times to straits from distance over speed.
+            The sections below go from what is predicted now, to why, to how the nightly record is
+            scoring, to the tests behind it.
           </p>
           <nav aria-label="On this page" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
             {SECTIONS.map(([id, label]) => (

@@ -167,9 +167,10 @@ export function LiveEtasCard() {
         <div>
           <CardTitle className="text-base">Live predictions</CardTitle>
           <p className="mt-1 max-w-3xl text-xs text-muted-foreground">
-            Recomputed every hour, soonest first, each with the range that held 80% of recent arrivals
-            like it. The list opens on ships with at least an even chance of going there; the others are
-            one click away. More than two days out no time is given, because nothing we have is good enough.
+            Recomputed every hour, soonest first, each with a range meant to hold 80% of arrivals. Port
+            times come from a model refitted every night, strait times from distance over speed. The list
+            opens on ships with at least an even chance of going there; the others are one click away. More
+            than two days out no time is given, because nothing we have is good enough.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

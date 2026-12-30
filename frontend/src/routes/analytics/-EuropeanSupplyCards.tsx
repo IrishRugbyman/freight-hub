@@ -174,7 +174,7 @@ export function EuropeanInboundCard() {
             <CardTitle className="text-sm">European Supply Intelligence</CardTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Inbound vessel arrivals at European import terminals with cargo origin inference from transit history.
-              The ETA is distance over speed, or a model where it has beaten that on live calls; hover for the range that held 80% of recent arrivals.
+              The ETA comes from a model refitted every night, or from distance over speed where it has none; hover for the 80% range.
             </p>
           </div>
           <div className="flex items-center gap-2">

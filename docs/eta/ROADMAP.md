@@ -87,7 +87,8 @@ choice of statistic were settled on the same calls, so the test that counts is t
 
 - [ ] Promotion in `eta_champion_map` requires beating the best baseline out of time, not physics alone.
       Since 2026-12-13 `eta_gate` overrides it where the chain lost to distance / speed live.
-- [ ] Short lead: test a physics/naive blend below 12 h.
+- [ ] **On 2027-02-08, after the registered test:** score `recent_p50_h` and its range on the logged calls beside the gate and
+      distance / speed, by part (old feed, new feed). Where it wins on the new feed, it becomes what the ledger logs as served.
 - [ ] After the locked test of 2027-02-08: log the hourly ETAs too, or a sample of them. Several calls
       for one arrival are not independent, so the score must count ships, not calls.
 

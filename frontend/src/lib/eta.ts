@@ -1,7 +1,7 @@
 // True ETA presentation logic (pure, no React, unit-tested).
 //
-// The backend serves one estimate per call: distance / speed, or the model where it beat
-// that on live calls, with an 80% interval taken from recent arrivals. This module turns
+// The backend serves one estimate per call: the model for ports under two days out, distance /
+// speed for straits, each with an 80% range. This module turns
 // those raw fields into the strings + flags the EtaChip renders, and owns the urgency
 // color ramp so it is defined once.
 
@@ -94,7 +94,7 @@ export function resolveEta(v: TrueEta, fallbackH: number | null | undefined): Et
   } else if (hasTrue) {
     const method = v.eta_method ?? 'physics'
     const parts = [`${METHOD_WORDS[method] ?? method}: ${formatEtaHours(trueH)}`]
-    if (bandLabel) parts.push(`(80% of recent arrivals took ${bandLabel})`)
+    if (bandLabel) parts.push(`(80% range ${bandLabel})`)
     if (naiveH != null && method !== 'naive') {
       const sign = (deltaH as number) >= 0 ? '+' : ''
       parts.push(`vs distance / speed ${formatEtaHours(naiveH)} (${sign}${(deltaH as number).toFixed(1)}h)`)

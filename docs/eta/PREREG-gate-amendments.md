@@ -76,3 +76,21 @@ the old and new code gave the same values, column by column. The shadow port lis
 the one of 04:00 rather than 03:20; its registered tests ran on earlier nights.
 
 **What does not change.** Data window, hypotheses, test, seed, thresholds, date.
+
+## 2026-12-30 - The site shows a new model, the nightly record does not
+
+Written 2026-12-30, before the first call it touches. No outcome of a covered call has been looked at for this note.
+
+**What changes.** For ports under 48 h, and for the ranges of ports and straits, the site shows a new model
+(`analytics.eta_recent`) instead of what the gate serves. Each nightly call carries its time and range as extra fields, `recent_p50_h`,
+`recent_low_h` and `recent_high_h`.
+
+**What it touches.** Nothing covered by the test. `p50_h`, `low_h`, `high_h`, `model_p50_h` and `naive_h` are made and logged as before, on the same
+ships. The shadow port list of 04:12 copies the time shown for a port, which is now the new model's.
+
+**What it sees.** It was designed on calls issued up to 2026-12-11. Its nightly refit learns from arrivals of covered nights, as the weekly
+retrain does, and logs its own error and that of distance / speed on replayed approaches. Those lines are not used to change anything before 2027-02-08. One was seen on 2026-12-30, in a
+rehearsal on a private copy: on the newest 20% of replayed port voyages, median 2.7 h against 4.0 h for distance / speed. Nothing in the model was changed after it.
+
+**What does not change.** Data window, hypotheses, test, seed, thresholds, date. On that day, and outside the registered test, the new model is
+compared with the gate and with distance / speed on the same calls, before and after the change of feed.

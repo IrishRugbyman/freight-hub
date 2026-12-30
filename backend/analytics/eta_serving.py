@@ -44,7 +44,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analytics import eta_arrival_prob, eta_destinations, eta_gate, eta_inputs
+from analytics import eta_arrival_prob, eta_destinations, eta_gate, eta_inputs, eta_recent
 from analytics.destination_resolver import ResolvedPort
 from analytics.destination_resolver import resolve as resolve_destination
 from analytics.eta_backtest import _MIN_SOG_KN, lead_buckets
@@ -716,12 +716,24 @@ def run_in_conn(
     except Exception:  # noqa: BLE001 - optional metadata must not cost the serving snapshot
         log.warning("eta destinations: refresh skipped", exc_info=True)
     preds = eta_arrival_prob.attach(conn, preds, ais_query)
-    n = persist_predictions(conn, preds)
+    est, shown = _recent(preds, ais_query, now)
+    n = persist_predictions(conn, shown)
     # Log each issued ETA to the forecast ledger now, before any of them can have arrived.
     # Never raises: a PG outage costs this run's log, not the serving snapshot above.
+    # It holds what the gate served, not what the site shows: the locked test judges the gate.
     if not refresh:
-        log_issued_etas(conn, preds)
+        log_issued_etas(conn, preds.assign(**{f"recent_{c}_h": est[c] for c in est}))
     return n
+
+
+def _recent(preds: pd.DataFrame, ais_query, now: datetime) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """`eta_recent`'s estimates, and the frame to show with them. A failure shows the gate's."""
+    try:
+        est = eta_recent.estimate(preds, ais_query, now)
+        return est, eta_recent.apply(preds, est)
+    except Exception:  # noqa: BLE001 - a better time is worth less than having one
+        log.warning("eta recent: skipped, the gate's ETAs are shown", exc_info=True)
+        return eta_recent.no_estimate(preds), preds
 
 
 def run() -> int:

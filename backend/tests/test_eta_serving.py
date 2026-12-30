@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 import duckdb
 import pandas as pd
 import pytest
+from analytics import eta_serving
 from analytics import eta_serving as es
 from analytics.eta_labels import ETA_SCHEMA
 from analytics.eta_samples import ETA_SAMPLES_SCHEMA
@@ -293,6 +294,35 @@ def test_run_in_conn_persists_predictions(tmp_path):
     # the ledger columns are frame-only, never persisted into the snapshot table
     cols = {r[0] for r in conn.execute("DESCRIBE eta_predictions").fetchall()}
     assert not cols & {"ledger_model", "ledger_version"}
+
+
+def test_the_ledger_gets_what_the_gate_served_and_the_new_estimate_beside_it(tmp_path, monkeypatch):
+    """The locked test judges the gate, so the time shown must not reach the logged p50."""
+    conn = duckdb.connect(str(tmp_path / "an.duckdb"))
+    _seed_targets(conn)
+    _seed_samples(conn)
+    logged = []
+    monkeypatch.setattr(eta_serving, "log_issued_etas", lambda _c, preds: logged.append(preds))
+
+    def estimate(preds, *_):
+        return pd.DataFrame({"p50": 99.0, "low": 90.0, "high": 110.0}, index=preds.index)
+
+    monkeypatch.setattr(eta_serving.eta_recent, "estimate", estimate)
+    run_in_conn(conn, _fake_ais_query(), now=_NOW)
+    shown = {r[0] for r in conn.execute("SELECT eta_p50_h FROM eta_predictions").fetchall()}
+    assert shown == {99.0}
+    assert (logged[0]["eta_p50_h"] != 99.0).all()
+    assert (logged[0]["recent_p50_h"] == 99.0).all()
+
+    def broken(*_):
+        raise RuntimeError("no model")
+
+    for step in ("apply", "estimate"):  # whichever fails, the gate's ETAs are shown and logged
+        monkeypatch.setattr(eta_serving.eta_recent, step, broken)
+        run_in_conn(conn, _fake_ais_query(), now=_NOW)
+        kept = conn.execute("SELECT eta_p50_h FROM eta_predictions ORDER BY ALL").df()
+        assert kept["eta_p50_h"].tolist() == sorted(logged[-1]["eta_p50_h"])
+        assert logged[-1]["recent_p50_h"].isna().all()
 
 
 def test_build_predictions_caps_absurd_long_eta(tmp_path):

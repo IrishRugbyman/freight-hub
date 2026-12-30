@@ -410,11 +410,10 @@ export interface paths {
          * Analytics Eta
          * @description True ETA for one vessel to every target it is resolvably heading toward.
          *
-         *     Serves the physics ETA + calibrated [P10, P90] interval the analytics job
-         *     precomputed into `eta_predictions` (True ETA Phase E), one entry per resolved
-         *     chokepoint / port target, soonest arrival first. Each entry carries the naive
-         *     great-circle baseline (`eta_naive_h`) and the method label for transparency.
-         *     The free-text destination is never used: targets are geometric.
+         *     Serves the ETA and 80% range the analytics job precomputed into `eta_predictions`: one entry
+         *     per strait or port ahead and one for the port the crew reports, soonest first. A port that is
+         *     both comes once, as reported. Each entry carries distance / speed (`eta_naive_h`) and the
+         *     method label.
          */
         get: operations["analytics_eta_api_analytics_eta_get"];
         put?: never;
@@ -564,8 +563,10 @@ export interface paths {
          * @description The ETAs being served right now, soonest first, with the model that serves each.
          *
          *     Reads `eta_predictions` (rewritten by the analytics job) and joins the live AIS feed for
-         *     the vessel name. `method` is what serves the row: 'naive' (distance / speed) unless the
-         *     model chain beat it in that case (`/api/analytics/eta-gate`), then 'ml' or 'physics'. A row
+         *     the vessel name. `method` is what serves the row: 'ml' for ports under 48 h
+         *     (`analytics.eta_recent`), 'naive' (distance / speed) for straits. When that model has no
+         *     estimate, the choice of `/api/analytics/eta-gate` stands, 'physics' included. A port both
+         *     guessed from the course and reported by the crew is listed once, as reported. A row
          *     whose `eta_naive_h` is 48 h or more is too far out to publish as a time. Remaining hours are recomputed against the clock, so a prediction a
          *     few hours old still reads correctly. An ETA the ship can no longer make from where it was last
          *     heard is left out and counted in `n_out_of_reach` (`runner_eta.out_of_reach`), and the rows too
