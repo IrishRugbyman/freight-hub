@@ -22,7 +22,7 @@ export function GateCard() {
             : ''}
           This table rules the nightly record that the live score counts, which a fixed test judges on 8
           February 2027. The list above already uses a newer model for ports: on 708 port calls of 26
-          November to 11 December 2026 that it had not seen, its median error was 1.3 h, against 2.0 h for
+          November to 11 December 2026 that it was not trained on, its median error was 1.2 h, against 2.0 h for
           this table&apos;s choices. Those calls came from the ship feed used until 24 December. In
           this table, the older model keeps a case only if its average error on the same calls is lower than distance over
           speed (p below 0.05 after correcting for every case tested) and its typical error is no worse.

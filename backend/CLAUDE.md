@@ -297,7 +297,8 @@ a model swap is a data change, not a code change.
 8,000 trees the one-pass call is about 7 times slower (CHANGELOG 2026-12-21).
 
 **The site shows `eta_recent` for ports under 48 h, and its ranges for ports and straits** (2026-12-30). It is
-a small model refitted every night on the last 60 days, applied to the frame after `eta_gate`. The nightly
+a small model refitted every night on the last 60 days, applied to the frame after `eta_gate`. Approaches to ports only the crews name are not in
+`eta_samples`: `reported_rows` finds them in the hourly positions of the last 30 days, most of the 3.5 min a refit takes. The nightly
 ledger call keeps the gate's numbers, with this model's beside them as `recent_*`: **never let them reach
 `p50_h`, `low_h` or `high_h` before the locked test of 2027-02-08**. Without a model file, or with one older
 than 7 days, the gate's ETAs are shown. `runner_eta.listed_twice` drops a port guessed from the course

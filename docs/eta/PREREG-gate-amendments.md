@@ -90,7 +90,8 @@ ships. The shadow port list of 04:12 copies the time shown for a port, which is 
 
 **What it sees.** It was designed on calls issued up to 2026-12-11. Its nightly refit learns from arrivals of covered nights, as the weekly
 retrain does, and logs its own error and that of distance / speed on replayed approaches. Those lines are not used to change anything before 2027-02-08. One was seen on 2026-12-30, in a
-rehearsal on a private copy: on the newest 20% of replayed port voyages, median 2.7 h against 4.0 h for distance / speed. Nothing in the model was changed after it.
+rehearsal on a private copy: on the newest 20% of replayed port voyages, median 2.7 h against 4.0 h for distance / speed. It was not used to change anything: the change of
+2026-12-31 (learning from the ports crews report) was decided on calls issued before 2026-11-26.
 
 **What does not change.** Data window, hypotheses, test, seed, thresholds, date. On that day, and outside the registered test, the new model is
 compared with the gate and with distance / speed on the same calls, before and after the change of feed.

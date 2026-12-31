@@ -20,7 +20,7 @@ that never saw them (split conformal, in log space).
 
 **The locked test of 2027-02-08** (`docs/eta/PREREG-gate.md`) judges what `eta_gate` serves. So
 the nightly ledger call keeps the gate's numbers, and this model's go beside them as ``recent_*``.
-Evidence and figures: `docs/CHANGELOG.md`, 2026-12-30.
+Evidence and figures: `docs/CHANGELOG.md`, 2026-12-30 and 2026-12-31.
 
     python -m analytics.eta_recent            # refit (nightly, after the derived stages)
     python -m analytics.eta_recent --dry-run  # fit and report, write nothing
@@ -43,7 +43,16 @@ import pandas as pd
 
 from analytics.destination_resolver import resolve
 from analytics.eta_gate import VAGUE_FROM_H
-from analytics.eta_labels import ANALYTICS_DB, _default_ais_query
+from analytics.eta_labels import (
+    _CALL_GAP_H,
+    _PORT_MIN_DWELL_H,
+    _PORT_REACH_NM,
+    _PORT_STOP_SOG_KN,
+    _REACH_MARGIN_NM,
+    _STOP_SPELL_GAP_H,
+    ANALYTICS_DB,
+    _default_ais_query,
+)
 from analytics.eta_ledger import EXPIRY_MIN_GRACE_H
 from quant_lib.freight.geo import haversine_nm_vec
 
@@ -53,6 +62,8 @@ MODEL_FILE = Path(__file__).resolve().parent / "models" / "eta_recent.json"
 
 #: Arrivals used for a fit, counted back from the newest.
 WINDOW_DAYS = 60
+#: Days of approaches to the ports crews report, which `eta_samples` does not hold.
+REPORTED_DAYS = 30
 #: A model older than this is not used: the nightly refit has been failing.
 MAX_AGE = timedelta(days=7)
 #: Share of voyages, the newest, that calibrates the ranges and checks the model.
@@ -80,7 +91,6 @@ MID_SEEDS = (0, 1, 2, 3)
 FEATURES = [
     "log_naive",
     "speed_kn",
-    "route_ratio",
     "length_m",
     "draught",
     "segment",
@@ -108,10 +118,14 @@ MIN_CLOSING = 0.2
 _MIN_ACTUAL_H = 1 / 12
 _FLOOR_H = 0.05
 _CHUNK_DAYS = 4
+#: Longest distance / speed learned from for a reported port.
+_REPORTED_LEAD_H = 72
+#: A destination text heard for fewer ship-hours than this is not looked up.
+_MIN_TEXT_HOURS = 6
 _HISTORY = timedelta(hours=25)
 
 #: What `observations` needs: one row per ETA to estimate.
-_OBS_COLS = ["obs_id", "mmsi", "t", "target_lat", "target_lon", "gc", "route", "naive"]
+_OBS_COLS = ["obs_id", "mmsi", "t", "target_lat", "target_lon", "gc", "naive"]
 
 
 # ---------------------------------------------------------------------------
@@ -127,7 +141,7 @@ SELECT mmsi, date_trunc('hour', coalesce(pos_ts, snapshot_ts)) AS h,
        any_value(segment) AS segment, arg_max(destination, snapshot_ts) AS destination
 FROM ais_snapshots
 WHERE snapshot_ts >= ? AND snapshot_ts < ? AND coalesce(pos_ts, snapshot_ts) >= ?
-  AND mmsi IN (SELECT UNNEST(?::BIGINT[]))
+  AND (? OR mmsi IN (SELECT UNNEST(?::BIGINT[])))
 GROUP BY 1, 2
 """
 
@@ -173,8 +187,10 @@ def _bearing(lat1, lon1, lat2, lon2) -> np.ndarray:
     )
 
 
-def _tracks(ais_query: Callable, since: datetime, until: datetime, mmsis: list[int]):
-    return ais_query(_TRACK_SQL, [since, until, since - timedelta(hours=1), mmsis])
+def _tracks(ais_query: Callable, since: datetime, until: datetime, mmsis: list[int] | None = None):
+    """Hourly positions of these ships, of every ship without ``mmsis``."""
+    everyone = mmsis is None
+    return ais_query(_TRACK_SQL, [since, until, since - timedelta(hours=1), everyone, mmsis or []])
 
 
 def _behaviour(obs: pd.DataFrame, tracks: pd.DataFrame) -> pd.DataFrame:
@@ -199,7 +215,6 @@ def _features(rows: pd.DataFrame, ports: dict[str, tuple[float, float] | None]) 
     return f.assign(
         log_naive=np.log(f["naive"]),
         speed_kn=speed,
-        route_ratio=f["route"] / f["gc"],
         bearing=_bearing(f["lat"], f["lon"], f["target_lat"], f["target_lon"]),
         closing_3h=f["closing_3h_kn"] / speed,
         closing_6h=f["closing_6h_kn"] / speed,
@@ -245,7 +260,7 @@ def training_rows(conn, ais_query: Callable, until: datetime | None = None) -> p
         return pd.DataFrame()
     obs = conn.execute(
         "SELECT row_number() OVER () AS obs_id, mmsi, target_id, target_type, arrival_ts, "
-        "       obs_ts AS t, remaining_h AS actual, gc_dist_nm AS gc, route_dist_nm AS route, "
+        "       obs_ts AS t, remaining_h AS actual, gc_dist_nm AS gc, "
         "       gc_dist_nm / s.sog AS naive, g.lat AS target_lat, g.lon AS target_lon "
         "FROM eta_samples s JOIN eta_targets g USING (target_id, target_type) "
         "WHERE arrival_ts > ? AND arrival_ts <= ? AND s.sog >= 1 AND hour(obs_ts) % 4 = 0 "
@@ -276,7 +291,112 @@ def training_rows(conn, ais_query: Callable, until: datetime | None = None) -> p
         tail = tracks[tracks["h"] >= b - _HISTORY]
     if not parts:
         return pd.DataFrame()
-    rows = obs.merge(pd.concat(parts, ignore_index=True), on="obs_id")
+    return _under_way(obs.merge(pd.concat(parts, ignore_index=True), on="obs_id"))
+
+
+_NM = """2 * 3440.065 * asin(least(1, sqrt(
+    pow(sin(radians({b}.lat - {a}.lat) / 2), 2)
+    + cos(radians({a}.lat)) * cos(radians({b}.lat)) * pow(sin(radians({b}.lon - {a}.lon) / 2), 2))))"""
+
+# Arrivals by the rule of `eta_labels._ArrivalMiner`, on hourly positions: per ship and port it
+# reported at some point, the first stop of `_PORT_MIN_DWELL_H` within reach on each visit.
+_REPORTED_SQL = f"""
+WITH pair AS (
+    SELECT DISTINCT t.mmsi, p.lat, p.lon FROM tracks t JOIN ports p USING (destination)
+), near AS (
+    SELECT t.mmsi, p.lat AS plat, p.lon AS plon, t.ts, t.sog, {_NM.format(a="t", b="p")} AS nm
+    FROM tracks t JOIN pair p USING (mmsi) WHERE abs(t.lat - p.lat) < 0.5
+), visit AS (
+    SELECT *, sum(CASE WHEN fresh THEN 1 ELSE 0 END) OVER w AS visit FROM (
+        SELECT *, coalesce(ts - lag(ts) OVER w > INTERVAL {_CALL_GAP_H:.0f} HOUR, true) AS fresh
+        FROM near WHERE nm <= {_PORT_REACH_NM + _REACH_MARGIN_NM}
+        WINDOW w AS (PARTITION BY mmsi, plat, plon ORDER BY ts))
+    WINDOW w AS (PARTITION BY mmsi, plat, plon ORDER BY ts)
+), spell AS (
+    -- A fix that is moving or out of reach, or a silence, ends a stop.
+    -- With one position an hour the ship stopped somewhere between the last two: take the middle.
+    SELECT *, ts - to_minutes(least(coalesce(date_diff('minute', prev, ts), 60), 60) // 2) AS since,
+           sum(CASE WHEN still AND was AND NOT late THEN 0 ELSE 1 END) OVER w AS spell FROM (
+        SELECT *, lag(still) OVER w AS was, lag(ts) OVER w AS prev,
+               ts - lag(ts) OVER w > INTERVAL {_STOP_SPELL_GAP_H:.0f} HOUR AS late
+        FROM (SELECT *, coalesce(nm <= {_PORT_REACH_NM} AND sog <= {_PORT_STOP_SOG_KN}, false)
+                     AS still FROM visit)
+        WINDOW w AS (PARTITION BY mmsi, plat, plon, visit ORDER BY ts))
+    WINDOW w AS (PARTITION BY mmsi, plat, plon, visit ORDER BY ts)
+), stop AS (
+    SELECT mmsi, plat, plon, visit, min(since) AS arrival_ts FROM spell WHERE still
+    GROUP BY mmsi, plat, plon, visit, spell
+    HAVING max(ts) - min(ts) >= INTERVAL {_PORT_MIN_DWELL_H:.0f} HOUR
+), arrival AS (
+    SELECT mmsi, plat, plon, visit, min(arrival_ts) AS arrival_ts FROM stop GROUP BY ALL
+), o AS (
+    SELECT t.mmsi, t.ts AS t, t.sog, p.lat AS target_lat, p.lon AS target_lon,
+           {_NM.format(a="t", b="p")} AS gc
+    FROM tracks t JOIN ports p USING (destination) WHERE hour(t.h) % 4 = 0 AND t.sog >= 1
+)
+SELECT o.mmsi, a.arrival_ts, o.t, o.target_lat, o.target_lon, o.gc, o.gc / o.sog AS naive,
+       date_diff('second', o.t, a.arrival_ts) / 3600.0 AS actual,
+       'reported:' || o.target_lat || ',' || o.target_lon AS target_id,
+       'destination' AS target_type
+FROM o ASOF JOIN arrival a
+  ON o.mmsi = a.mmsi AND o.target_lat = a.plat AND o.target_lon = a.plon AND o.t < a.arrival_ts
+WHERE o.gc > 0 AND actual > {_MIN_ACTUAL_H} AND naive < {_REPORTED_LEAD_H}
+  AND actual <= naive + greatest(naive, {EXPIRY_MIN_GRACE_H})
+"""
+
+
+def reported_rows(ais_query: Callable, until: datetime) -> pd.DataFrame:
+    """Past approaches to the port the crew was reporting, wherever it is, as `training_rows` has.
+
+    A quarter of the port ETAs on the site are for such ports. `eta_samples` holds only the 45
+    ports of `eta_targets`, so these come straight from the ships' hourly positions.
+    """
+    con = duckdb.connect()
+    try:
+        con.execute("SET threads = 2; SET memory_limit = '1500MB'")
+        start = until - timedelta(days=REPORTED_DAYS)
+        while start < until:
+            end = min(start + timedelta(days=_CHUNK_DAYS), until)
+            got = _tracks(ais_query, start, end)
+            if got is not None and not got.empty:
+                con.register("got", got)
+                new = con.execute("SELECT count(*) FROM duckdb_tables()").fetchone()[0] == 0
+                con.execute(
+                    "CREATE TABLE raw AS FROM got" if new else "INSERT INTO raw BY NAME FROM got"
+                )
+                con.unregister("got")
+            start = end
+        if not con.execute("SELECT count(*) FROM duckdb_tables()").fetchone()[0]:
+            return pd.DataFrame()
+        # A position received before midnight can be stored after it: one row per ship and hour.
+        con.execute(
+            "CREATE TABLE tracks AS FROM raw "
+            "QUALIFY row_number() OVER (PARTITION BY mmsi, h ORDER BY ts DESC) = 1; DROP TABLE raw"
+        )
+        texts = con.execute(
+            "SELECT destination, median(lat) AS lat, median(lon) AS lon FROM tracks "
+            "WHERE destination IS NOT NULL GROUP BY 1 HAVING count(*) >= ?",
+            [_MIN_TEXT_HOURS],
+        ).df()
+        found = [(r.destination, _port_of(r.destination, r.lat, r.lon)) for r in texts.itertuples()]
+        ports = pd.DataFrame(
+            [(d, *p) for d, p in found if p is not None], columns=["destination", "lat", "lon"]
+        )
+        if ports.empty:
+            return pd.DataFrame()
+        con.register("ports", ports)
+        obs = con.execute(_REPORTED_SQL).df()
+        if obs.empty:
+            return obs
+        obs["obs_id"] = np.arange(len(obs))
+        con.register("obs", obs[_OBS_COLS])
+        return _under_way(obs.merge(con.execute(_BEHAVIOUR_SQL).df(), on="obs_id"))
+    finally:
+        con.close()
+
+
+def _under_way(rows: pd.DataFrame) -> pd.DataFrame:
+    """Only the moments when the ship was closing on the target, or was not heard 3 h before."""
     closing = rows["closing_3h_kn"] / (rows["gc"] / rows["naive"])
     return rows[closing.isna() | (closing > MIN_CLOSING)].reset_index(drop=True)
 
@@ -317,12 +437,13 @@ def fit(rows: pd.DataFrame, now: datetime) -> dict:
     ports = crew_ports(rows)
     d = _features(rows, ports)
     d["y"] = np.log(d["actual"].clip(lower=_FLOOR_H) / d["naive"])
-    cut = d.drop_duplicates(["mmsi", "target_id", "arrival_ts"])["arrival_ts"].quantile(1 - HOLDOUT)
     model = {"trained_at": now.isoformat(), "ports": ports, "kinds": {}}
     for kind, g in (
         ("port", d[d.target_type != "chokepoint"]),
         ("strait", d[d.target_type == "chokepoint"]),
     ):
+        voyages = g.drop_duplicates(["mmsi", "target_id", "arrival_ts"])
+        cut = voyages["arrival_ts"].quantile(1 - HOLDOUT)
         old, new = g[g["arrival_ts"] < cut], g[g["arrival_ts"] >= cut]
         if len(old) < MIN_ROWS or len(new) < MIN_ROWS // 10:
             raise ValueError(f"too few rows to fit {kind}: {len(old)} and {len(new)} held out")
@@ -441,7 +562,6 @@ def estimate(preds: pd.DataFrame, ais_query: Callable, now: datetime, model: dic
             "target_lat": near["target_lat"].astype(float),
             "target_lon": near["target_lon"].astype(float),
             "gc": near["gc_dist_nm"].astype(float),
-            "route": near["route_dist_nm"].astype(float),
             "naive": naive[near.index],
             "target_type": near["target_type"],
         }
@@ -480,7 +600,9 @@ def run(dry_run: bool = False) -> bool:
         conn.close()
     if rows.empty:
         raise ValueError("no approaches to learn from")
-    model = fit(rows, now)
+    more = reported_rows(_default_ais_query, now)
+    log.info("eta recent: %d rows of known targets, %d of reported ports", len(rows), len(more))
+    model = fit(pd.concat([rows, more], ignore_index=True), now)
     if not good_enough(model):
         log.warning("eta recent: no better than distance / speed, the last model stays")
         return False

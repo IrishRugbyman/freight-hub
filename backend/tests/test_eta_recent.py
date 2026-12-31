@@ -23,7 +23,6 @@ def _obs(**kw) -> pd.DataFrame:
         "target_lat": 0.0,
         "target_lon": 0.0,
         "gc": 120.0,
-        "route": 132.0,
         "naive": 10.0,
         "target_type": "port",
     }
@@ -71,7 +70,6 @@ def test_speeds_are_relative_and_the_crews_port_is_a_distance():
     rows = _obs().merge(r._behaviour(_obs(), pd.DataFrame([_track(0, 2.1, sog=6.0)])), on="obs_id")
     f = r._features(rows, {"NLRTM": (1.0, 0.0)}).iloc[0]
     assert f.mean_24h == pytest.approx(0.5)
-    assert f.route_ratio == pytest.approx(1.1)
     assert f.crew_port_nm == pytest.approx(60.04, abs=0.1)
     assert f.bearing == pytest.approx(180.0)
     assert np.isnan(r._features(rows, {"NLRTM": None}).iloc[0].crew_port_nm)
@@ -89,6 +87,79 @@ def test_widening_narrows_a_range_that_holds_too_much():
     y = np.linspace(-1, 1, 1001)
     w = r.widening(y, np.full(1001, -5.0), np.full(1001, 5.0))
     assert w == pytest.approx(-4.2, abs=0.01)
+
+
+# ---------------------------------------------------------------------------
+# Approaches to the port the crew reports
+# ---------------------------------------------------------------------------
+
+T0 = datetime(2026, 10, 20)
+
+
+def _voyage(speeds_and_nm, start=T0, **kw) -> list[dict]:
+    """One hourly position per (speed, nm north of the port at (0, 0))."""
+    out = []
+    for i, (sog, nm) in enumerate(speeds_and_nm):
+        h = start + timedelta(hours=i)
+        row = _track(0, nm / 60.04, sog=sog) | {"h": h, "ts": h + timedelta(minutes=30)}
+        out.append(row | kw)
+    return out
+
+
+def _sail(nm: float) -> list[tuple[float, float]]:
+    """In at 12 kn from ``nm`` away, up to the last position 12 nm or more from the port."""
+    return [(12.0, d) for d in np.arange(nm, 11.9, -12.0)]
+
+
+@pytest.fixture
+def reported(monkeypatch):
+    """`reported_rows` over a list of positions, with NLRTM at (0, 0)."""
+    monkeypatch.setattr(r, "_port_of", lambda text, *_: (0.0, 0.0) if text == "NLRTM" else None)
+
+    def run(rows):
+        d = pd.DataFrame(rows)
+
+        def ais_query(_sql, params):
+            return d[(d["ts"] >= params[0]) & (d["ts"] < params[1])]
+
+        return r.reported_rows(ais_query, T0 + timedelta(days=10))
+
+    return run
+
+
+def test_reported_arrival_is_the_first_stop_and_a_later_shift_to_berth_is_not_one(reported):
+    # Moving at 09:30 and at anchor 8 nm off at 10:30, so there since 10:00. It stays 6 h, then to the berth and still there for 6 h.
+    track = _sail(120) + [(0.1, 8.0)] * 6 + [(5.0, 4.0)] + [(0.0, 0.5)] * 6
+    got = reported(_voyage(track))
+    assert set(got["arrival_ts"]) == {pd.Timestamp(T0 + timedelta(hours=10))}
+    first = got.sort_values("t").iloc[0]
+    assert first.actual == pytest.approx(
+        (pd.Timestamp(got.arrival_ts[0]) - first.t) / pd.Timedelta("1h")
+    )
+    assert (first.naive, first.gc) == (pytest.approx(first.gc / 12), pytest.approx(120, abs=60))
+
+
+def test_reported_port_passed_without_a_long_enough_stop_is_no_arrival(reported):
+    past = [(12.0, -d) for d in np.arange(12, 100, 12.0)]
+    assert reported(_voyage(_sail(120) + past)).empty
+    assert reported(_voyage(_sail(120) + [(0.1, 8.0)] * 2 + past)).empty
+
+
+def test_reported_port_reached_twice_gives_each_approach_its_own_arrival(reported):
+    leg = _sail(120) + [(0.1, 2.0)] * 5
+    away = _voyage([(12.0, 200.0)] * 30, start=T0 + timedelta(hours=15))
+    got = reported(_voyage(leg) + away + _voyage(leg, start=T0 + timedelta(hours=60)))
+    near = got[got["gc"] < 125]
+    assert near["arrival_ts"].nunique() == 2
+    assert near["actual"].max() < 12
+
+
+def test_reported_port_counts_only_while_the_crew_names_it(reported):
+    named = reported(_voyage(_sail(120) + [(0.1, 2.0)] * 6))
+    other = _voyage(_sail(120), destination="ELSEWHERE")
+    then = _voyage([(0.1, 2.0)] * 8, start=T0 + timedelta(hours=10))
+    assert len(named) > 0
+    assert reported(other + then).empty
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +184,6 @@ def _rows(n: int, seed: int = 0) -> pd.DataFrame:
             "actual": naive * ratio,
             "naive": naive,
             "gc": naive * 12,
-            "route": naive * 12,
             "target_lat": 0.0,
             "target_lon": 0.0,
             "lat": naive / 5,

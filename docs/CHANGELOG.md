@@ -4,6 +4,35 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2026-12-31 - Port ETAs: the model also learns from the ports crews report
+
+**The gap.** A quarter of the port ETAs under 48 h (292 of 1,086 real calls) go to a port the crew reports that is not one of the 45 in
+`eta_samples`. The model of 2026-12-30 had never seen an approach to any of them.
+
+**The fix** (`eta_recent.reported_rows`). Arrivals at those ports are found in the ships' hourly positions of the last 30 days, by the ledger's rule: the
+first stop of 2 h within 15 nm. With one position an hour, the arrival is dated midway between the last moving position and the first stopped one.
+Against the ledger's own miner, which reads every position, 83% of voyages agree within 1 h.
+
+Same calls, model fitted on arrivals up to 11-09. The choice was made on the calls issued before 11-26. The later ones had already been read for the
+2026-12-30 model and were read twice more here, so they are a weaker check than the first time:
+
+| Median error, ports under 48 h | Calls | Gate | 2026-12-30 | Now |
+|---|---|---|---|---|
+| Issued 11-09 to 11-25 | 1,099 | 1.87 h | 1.23 h | **1.12 h** |
+| Issued 11-26 to 12-11 | 708 | 1.95 h | 1.28 h | **1.17 h** |
+| of which reported ports outside the 45, first part | 292 | - | 1.72 h | 1.30 h |
+| of which reported ports outside the 45, second part | 188 | - | 1.45 h | 1.23 h |
+
+- **Mean error hardly moves**: 3.89 to 3.85 h, then 4.27 to 4.25 h. On the reported ports it falls by 0.24 h (0.07 to 0.40), then by 0.14 h
+  (-0.07 to 0.36). The other 45 ports are unchanged.
+- **Still open: 12 to 24 h.** The mean stays worse than the gate's on the second part, 10.1 against 8.8 h (75 calls), and better on the first, 8.1 against 8.8 h.
+- **Port ranges** hold 79% on the second part, with a median width of 9.3 h (gate 79%, 11.3 h). Their interval score stays worse, 22.0 against 20.4.
+- **Tried and dropped, on arrivals of 10-10 to 11-09**: how long past ships took from the same spot, how late a port has been running for two weeks, the
+  ship's own earlier calls there (each about 1% at best), weighting errors by hours (better past 24 h, worse under 6 h), eight other ways to set the
+  ranges, and 60 days of reported ports instead of 30.
+- The sea-route distance is no longer an input: without it the scores are the same.
+- **The nightly refit takes 3.5 min and 1 GB** (was 70 s), most of it reading what crews typed. The hourly step is unchanged at 12.5 s.
+
 ## 2026-12-30 - A better ETA for ports under two days out, ranges that fit straits, each port listed once
 
 **The model** (`analytics/eta_recent.py`). The served chain learns from every hour of every approach, ships not yet on their way
