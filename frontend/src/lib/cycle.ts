@@ -96,8 +96,8 @@ export function formatValue(value: number | null | undefined, unit: string): str
     case 'per_day':
       // Below ten a decimal carries the reading: 0.7 a day is not 1.
       return `${value.toFixed(value > 0 && value < 9.95 ? 1 : 0)}/day`
-    case 'per_year':
-      return `${value.toFixed(1)}/yr`
+    case 'mdwt':
+      return `${value.toFixed(1)}m dwt`
     default:
       return value.toLocaleString(undefined, { maximumFractionDigits: 0 })
   }

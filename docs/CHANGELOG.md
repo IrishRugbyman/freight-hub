@@ -4,6 +4,26 @@
 
 - [2026-Q2](changelog/2026-Q2.md) - 53 entries, 2026-06-10 to 2026-06-30
 
+## 2027-01-01 - Cycle board: the five overdue recorded figures updated, dry bulk past its threshold
+
+All five hand-recorded figures were past their review date. Each new one was read on a page that opened, not in a search result.
+
+| Figure | Was | Now | Source |
+|---|---|---|---|
+| Container rates (CCFI) | 1876.27 (10-23) | **1977.70** (12-31) | Shanghai Shipping Exchange |
+| Container orderbook | 38.3% (June) | **46%** (12-17) | BIMCO, published summary |
+| Dry-bulk orderbook | 14.0% (July) | **16.1%** (11-30) | Xclusiv; BIMCO's full report had 15.4% at end September |
+| Crude tanker orderbook | 27% (July) | **28%** (11-26) | BIMCO, two press reports |
+| Tanker demolition | 11.6 ships a year | **3.9m dwt**, January to November | Xclusiv weekly report |
+
+- **One state changed:** dry bulk goes from approaching to breached (threshold 15%). Its stage is now "Strong rates, supply discipline
+  broken", and its falsifier, an ordering wave, had already happened, so it was replaced by cancellations or enough recycling.
+- **The demolition tile measures something else now.** The old rate was our own arithmetic on 52 crude tankers over 4.5 years, and no free
+  crude-only count for 2026 was found. The new figure covers all tankers, so the threshold moved too: from 52 ships to 13.7m dwt, the 2021
+  level. It is the last recorded figure that was still unverified.
+- BIMCO's container and tanker reports are for members: those two come from its summary as published by the trade press.
+- The notes of the three cards were rewritten: the container one now mentions the return to Suez, the tanker one the fall in rates since October.
+
 ## 2026-12-31 - Port ETAs: the model also learns from the ports crews report
 
 **The gap.** A quarter of the port ETAs under 48 h (292 of 1,086 real calls) go to a port the crew reports that is not one of the 45 in

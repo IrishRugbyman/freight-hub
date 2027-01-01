@@ -94,7 +94,7 @@ describe('formatValue', () => {
     expect(formatValue(109.36, 'per_day')).toBe('109/day')
     expect(formatValue(0.7, 'per_day')).toBe('0.7/day')
     expect(formatValue(9.96, 'per_day')).toBe('10/day')
-    expect(formatValue(11.55, 'per_year')).toBe('11.6/yr')
+    expect(formatValue(3.94, 'mdwt')).toBe('3.9m dwt')
   })
 
   it('renders a dash rather than a zero when there is no value', () => {

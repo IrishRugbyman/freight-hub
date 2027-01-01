@@ -28,7 +28,7 @@
 #   none       qualitative threshold; state comes from `manual_state`
 
 meta:
-  updated: 2026-12-28
+  updated: 2027-01-01
   warn_band_pct: 15.0   # within this % of the threshold -> "approaching"
 
 subsectors:
@@ -36,8 +36,10 @@ subsectors:
     name: Container
     stage: Event-driven tightness
     stage_note: >-
-      Premium persists, delivery wave has not arrived. A 38-39% orderbook with
-      deliveries peaking in 2029 sits under event-driven rates.
+      Rates are still more than double the 2019 level, but the supply answer is on order:
+      46% of the fleet, with record deliveries forecast for 2027 (3.7m TEU) and 2028
+      (5.5m TEU). Container ships have also been returning to Suez since September 2026,
+      which takes away the routing premium.
     headline_signal: container_rates
     orderbook_signal: container_orderbook
     coverage_note: >-
@@ -46,11 +48,11 @@ subsectors:
 
   - id: drybulk
     name: Dry bulk
-    stage: Early upcycle, supply cushion thinning
+    stage: Strong rates, supply discipline broken
     stage_note: >-
-      Rates are strong on rerouting-driven ton-miles, but the thin orderbook that was
-      the bull case is closing: 14% of fleet on a capacity basis and rising, with
-      ordering up more than 20% year on year against 3.8% fleet growth.
+      Rates are strong, but the thin orderbook that was the bull case is gone: 16.1% of
+      the fleet by capacity at the end of November 2026, up from 11.0% a year earlier,
+      against 3.9% fleet growth. The threshold on this one is breached.
     headline_signal: bdi
     orderbook_signal: drybulk_orderbook
     coverage_note: >-
@@ -60,10 +62,10 @@ subsectors:
     name: Tanker
     stage: Late expansion, ordering has overshot
     stage_note: >-
-      Earnings at multi-month highs, and the supply answer has already been ordered:
-      the crude orderbook is 27% of the fleet at a historic 130m dwt, with 151 VLCC
-      contracts booked by mid-2026, the largest tally since 1973. Scrapping is still
-      near zero. The threshold on this one is breached.
+      Rates are high but well below their October 2026 peak, and the supply answer has
+      already been ordered: the crude orderbook is 28% of the fleet at a record 137m dwt,
+      and VLCCs alone stand at 38.7% of their segment. Scrapping is still far below its
+      2021 level. The orderbook threshold is breached.
     headline_signal: bdti
     orderbook_signal: tanker_orderbook
     coverage_note: >-
@@ -78,8 +80,8 @@ signals:
     label: Container freight (CCFI, SCFI alongside)
     tier: registered
     unit: index
-    value: 1876.27
-    value_note: CCFI composite (-2.4% w/w from 1922.64); SCFI stood at 3681.34 the same week (+1.76 pts)
+    value: 1977.70
+    value_note: CCFI composite (+0.9% w/w from 1960.81); SCFI stood at 4047.99 the same week (+166.79 pts)
     threshold_value: 900.0
     threshold_label: CCFI back to the 2019 hub (< 900) = event premium cleared
     direction: below
@@ -87,15 +89,15 @@ signals:
     falsifier: >-
       Rates stay elevated after rerouting ends, with cargo volumes confirming real
       demand rather than a routing premium.
-    source_label: Shanghai Shipping Exchange (2026-10-23)
+    source_label: Shanghai Shipping Exchange (2026-12-31)
     source_url: https://www.sse.net.cn/index/singleIndex?indexType=ccfi
-    as_of: 2026-10-23
+    as_of: 2026-12-31
     review_interval_days: 14
     verified: true
     verified_note: >-
-      Read off the SSE CCFI and SCFI pages on 2026-10-29: CCFI 1876.27 (prior 1922.64,
-      2026-10-16) and SCFI 3681.34 (prior 3679.58), both dated 2026-10-23. Supersedes the
-      2026-07-24 pair (1901.27 / 3062.95). The value stays the CCFI so that it shares
+      Read off the SSE CCFI and SCFI pages on 2027-01-01: CCFI 1977.70 (prior 1960.81,
+      2026-12-25) and SCFI 4047.99 (prior 3881.20), both dated 2026-12-31. Supersedes the
+      2026-10-23 pair (1876.27 / 3681.34). The value stays the CCFI so that it shares
       units with its own threshold.
     provenance: >-
       The weekly series is subscription-only; SSE publishes the latest two fixings free,
@@ -107,26 +109,28 @@ signals:
     label: Container orderbook, % of fleet
     tier: registered
     unit: pct
-    value: 38.3
-    value_note: 12.98m TEU across 1,592 ships; Clarksons puts it at 40% on a capacity basis
+    value: 46.0
+    value_note: >-
+      A record 15.9m TEU on order, 5.7m TEU of it contracted in 2026. BIMCO forecasts
+      deliveries of 3.7m TEU in 2027 and 5.5m TEU in 2028, both records.
     threshold_value: 25.0
     threshold_label: Back under 25% of fleet = the delivery overhang has cleared
     direction: below
     expected_lag: Rates fall 1-2 quarters after a delivery wave lands
     falsifier: Mass cancellation or postponement of the 2027-2029 orderbook.
-    source_label: Alphaliner via PortNews (2026-06-24)
-    source_url: https://en.portnews.ru/news/393287/
-    as_of: 2026-06-24
+    source_label: BIMCO via Cyprus Shipping News (2026-12-17)
+    source_url: https://cyprusshippingnews.com/2026/12/21/bimco-container-shipping-market-overview-outlook/
+    as_of: 2026-12-17
     review_interval_days: 90
     verified: true
     verified_note: >-
-      Confirmed 2026-07-26 against the Alphaliner figure as reported on 2026-06-24:
-      1,592 vessels, 12.98m TEU, 38.3% of the cellular fleet in service. The recorded
-      38.7% was the top of a secondary summary's range; corrected down.
+      Read on 2027-01-01 in the published text of BIMCO's December 2026 container outlook:
+      15.9m TEU, 46% of the current fleet. BIMCO's own page keeps the full report for
+      members. Supersedes Alphaliner's 38.3% of 2026-06-24. The source changed, so the two
+      are not strictly like for like, but BIMCO's own figure also rose, from 42% in September.
     provenance: >-
-      Alphaliner and Clarksons sell the primary data; this is the free trade-press
-      reporting of it, cross-checked against the Clarksons H1-2026 review (40%, capacity
-      basis rather than TEU).
+      Alphaliner and Clarksons sell the primary data; this is BIMCO's free summary of its
+      quarterly report, next due in March 2027.
 
   # ----------------------------------------------------------------- dry bulk
   - id: bdi
@@ -171,27 +175,27 @@ signals:
     label: Dry-bulk orderbook, % of fleet
     tier: registered
     unit: pct
-    value: 14.0
+    value: 16.1
     value_note: >-
-      Capacity basis, Clarksons mid-2026. By vessel count it is 11.0% (1,642 on order
-      against 14,908 in service), up from 9.5% a year earlier.
+      Capacity basis, ships above 10,000 dwt: 1,859 on order (177.6m dwt) against 15,219 in
+      service (1.106bn dwt), up from 11.0% a year earlier. Capesize and larger: 20.7%.
     threshold_value: 15.0
     threshold_label: Rising to 15%+ = supply discipline has broken
     direction: above
     expected_lag: Deliveries land 2-3 years after ordering
-    falsifier: A dry-bulk ordering wave triggered by the current earnings level.
-    source_label: Clarksons H1-2026 review; Breakwave Advisors (2026-07-07)
-    source_url: https://www.breakwaveadvisors.com/insights/2026/7/7/dry-bulk-orderbook-accelerates-as-greek-owners-lead-newbuilding-momentum
-    as_of: 2026-07-07
+    falsifier: >-
+      Cancellations, or enough recycling of the 10% of the fleet aged 21 and over to offset
+      the 2027-2028 deliveries.
+    source_label: Xclusiv Shipbrokers via Breakwave Advisors (2026-12-09)
+    source_url: https://www.breakwaveadvisors.com/insights/2026/12/9/dry-bulk-fleet-expansion-can-recycling-offset-the-upcoming-delivery-wave
+    as_of: 2026-11-30
     review_interval_days: 60
     verified: true
     verified_note: >-
-      Corrected on 2026-07-26, and this one was materially wrong. The recorded ~7%
-      "multi-year low" is not the current market: Clarksons' H1-2026 review puts the
-      bulker orderbook at 14% of fleet, and Breakwave has the count-based ratio rising
-      from 9.5% to 11.0% year on year with the orderbook up more than 20% while the
-      fleet grew 3.8%. The falsifier that was written for this signal - a dry-bulk
-      ordering wave - is the thing that has been happening.
+      Read on 2027-01-01 in Xclusiv's own article, figures as of 2026-11-30. BIMCO's October
+      2026 report, read in full, had 15.4% (169.3m dwt) at the end of September, so two
+      sources put it past the threshold. Supersedes Clarksons' 14% of mid-2026. The old
+      falsifier, an ordering wave, has happened and was replaced.
 
   # ------------------------------------------------------------------- tanker
   - id: bdti
@@ -236,59 +240,55 @@ signals:
     label: Tanker orderbook, % of fleet
     tier: registered
     unit: pct
-    value: 27.0
+    value: 28.0
     value_note: >-
-      Crude tanker orderbook 130m dwt, a historic peak. Clarksons puts all tankers at
-      25% and BIMCO had crude at 22% in Q1 - every read is now north of the threshold.
+      Crude tankers: a record 137m dwt on order. Product tankers stand at 22%. Xclusiv puts
+      all tankers above 10,000 dwt at 28.9% on 2026-11-30, up from 16.7% a year earlier.
     threshold_value: 20.0
     threshold_label: Above 20% = the ordering response has overshot the cycle
     direction: above
     expected_lag: Deliveries land 2-3 years after ordering
     falsifier: Ordering stalls on yard slot scarcity and fuel-technology uncertainty.
-    source_label: BIMCO via IndexBox (2026-07-09)
-    source_url: https://www.indexbox.io/blog/crude-tanker-ordering-hits-record-high-in-2026/
-    as_of: 2026-07-09
+    source_label: BIMCO via Hellenic Shipping News (2026-11-26)
+    source_url: https://www.hellenicshippingnews.com/tanker-rates-face-two-year-decline-regardless-of-middle-east-conflict-bimco/
+    as_of: 2026-11-26
     review_interval_days: 60
     verified: true
     verified_note: >-
-      Corrected on 2026-07-26, and this one flips the read. The recorded 14.7% was from
-      2025-11 and the market has run away from it: crude tanker orderbook 130m dwt =
-      27% of the operational fleet, with 151 VLCC contracts booked by mid-2026 - the
-      largest annual tally since 1973. The threshold is breached, not approached.
+      Read on 2027-01-01 in two press reports of BIMCO's November 2026 tanker outlook, which
+      agree on 28%; the full report is for members. Cross-checked against Xclusiv's weekly
+      report of 2026-12-14. Supersedes BIMCO's 27% (130m dwt) of 2026-07-09.
 
   - id: tanker_scrapping
     subsector: tanker
     category: capacity
-    label: Crude tanker demolition
+    label: Tanker demolition, January to November 2026
     tier: registered
-    unit: per_year
-    value: 11.6
+    unit: mdwt
+    value: 3.9
     value_note: >-
-      52 crude tankers demolished across 2022 to mid-2026 (7 VLCC, 16 Suezmax, 23
-      Aframax), which is 11.6 a year over 4.5 years. Effectively nothing against a
-      fleet with ~500 vessels already past 20.
-    threshold_value: 52.0
+      All tankers, crude and product. Eleven months of 2026 broadly match the whole of 2025;
+      138.3m dwt of the fleet is already 21 years old or more.
+    threshold_value: 13.7
     threshold_label: >-
-      A single year beating the entire 2022-2026 total (52) = the demolition wave has
-      started
+      A year back at the 2021 level (13.7m dwt) = the demolition wave has started
     direction: above
     expected_lag: Coincident with, or just after, the freight-rate peak
     falsifier: >-
       The dark fleet absorbs the old tonnage, so the compliant fleet never scraps and
       the age profile stops signalling anything.
-    source_label: Crude tanker demolition tally 2022 to mid-2026, via Hellenic Shipping News
-    source_url: https://www.hellenicshippingnews.com/crude-tanker-scrapping-the-calm-before-the-storm/
-    as_of: 2026-07-09
+    source_label: Xclusiv Shipbrokers weekly report (2026-12-14)
+    source_url: https://www.hellenicshippingnews.com/wp-content/uploads/2026/12/xclusiv-2026_12_14_.pdf
+    as_of: 2026-11-30
     review_interval_days: 90
-    verified: false
+    verified: true
+    verified_note: >-
+      Read in the broker's own report on 2027-01-01: 3.9m dwt reported demolished in the
+      first eleven months of 2026, against 13.7m dwt in 2021.
     provenance: >-
-      Promoted from a published gap on 2026-07-27, but only part way. The annual rate
-      is our own arithmetic on a cumulative multi-year tally (52 / 4.5 years), and the
-      publisher blocks automated reads so the figure came through search rather than
-      from the page itself. Clarksons sells the authoritative demolition series. Cross
-      checks: the NGO Shipbreaking Platform counted 88 ships dismantled in Q1 2026 and
-      71 in Q2 across all vessel types worldwide, and BIMCO expects tanker scrapping to
-      stay subdued through 2026 and only surge from 2028.
+      Replaces a crude-only count (52 ships over 2022 to mid-2026, Drewry) that we had turned
+      into a yearly rate ourselves. No free crude-only count for 2026 was found, so this
+      covers every tanker type, and its threshold moved with it.
 
   - id: tanker_fleet_age
     subsector: tanker
